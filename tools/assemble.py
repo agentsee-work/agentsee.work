@@ -544,10 +544,22 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
     # on episode 1) made every frame visit every branch, and one select per
     # chapter over a single decode let the decoder run the whole file ahead
     # of the encoder, fifty gigabytes of frames waiting on a concat.
+    #
+    # A branch reads forward only, so it also ends wherever the edit does not:
+    # a passage cut.py moved (edl "moves") is its own branch, seeked to where
+    # it was recorded. A select takes frames in the order they are decoded
+    # whatever order it is asked for them in, and the first episode with a
+    # move had the sound in the new order over the picture in the old one. A
+    # long jump forward ends the branch too, so it does not decode the minutes
+    # in between to throw them away.
     groups, cur = [], []
     for it, nf in zip(edl["items"], plan):
         if it["type"] == "src":
-            cur.append((round(it["t0"] * fps), nf))
+            sf_ = round(it["t0"] * fps)
+            if cur and not (cur[-1][0] <= sf_ <= cur[-1][0] + cur[-1][1] + 30 * fps):
+                groups.append(("src", cur))
+                cur = []
+            cur.append((sf_, nf))
         else:
             if cur:
                 groups.append(("src", cur))
