@@ -59,6 +59,11 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    quiet track, over a laugh or a hum, while the other talks) goes in
    `episode.json` as `ghosts` (`{spk, phrase, near}`), then
    `./tools/transcribe.py <slug> --merge-only --from-aligned` drops it.
+   A passage said in the wrong place (the clear explanation that only
+   comes once someone asks) is moved, not cut: `moves.json`,
+   `[{"from": "<its first words>", "to": "<its last words>", "after":
+   "<the words it lands after>", "why": ...}]` (or `before`). Read the
+   words either side of all three joins, and listen to them.
 5. **If the user has review notes** ("remove the 'nice' at the start of section two",
    "the cut after X is odd"): put editorial cuts in `removals.json` (and `keep: true` spans for cuts they did not want), re-cut, and
    if the setting itself is in doubt run `./tools/variants.py <slug>` and point

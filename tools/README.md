@@ -197,13 +197,15 @@ Each stage is its own tool with its own options; the ones worth knowing:
 The pipeline needs numpy, scipy, soundfile, Pillow and fontTools in the
 system Python (the versions are in `requirements/system.txt`), plus ffmpeg and headless Chrome. Staging needs boto3 in
 `build/venv-stage` (`python3 -m venv build/venv-stage && build/venv-stage/bin/pip install -r tools/requirements/stage.txt`)
-and the 1Password CLI. Two files in the episode folder steer the cut by hand, when a rule is not the
+and the 1Password CLI. Three files in the episode folder steer the cut by hand, when a rule is not the
 answer: `chapters.json` (`[{title, at: "first words of the section", after:
 "last words of the one before"}]`, quoted from the transcript, with `card:
 false` for a marker without a card; `{title, t0}` in source seconds is the
 old seam-finder and `exact: true` cuts right there) and `removals.json` (`[{phrase, near}]` or
 `[{t0, t1}]`, and `{keep: true, t0, t1}` for a span no rule may touch) for the
-"take that bit out" and "leave that alone" notes from a review.
+"take that bit out" and "leave that alone" notes from a review, and `moves.json`
+(`[{from: "first words of the passage", to: "its last words", after: "the words it lands after"}]`,
+or `before`, with `why`) for a passage that was said in the wrong place.
 
 Transcription and erm each run in their
 own venv, because their CUDA wheels do not belong in the system Python. Each

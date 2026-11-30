@@ -616,11 +616,12 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
 
 def src_to_out_safe(edl, t, shift):
     """The output second just before a cut at source second t."""
-    best = None
-    for it in edl["items"]:
-        if it["type"] == "src" and it["t1"] <= t + 1e-3:
-            best = it["out"] + (it["t1"] - it["t0"])
-    return None if best is None else best + shift
+    last = max(
+        (it for it in edl["items"] if it["type"] == "src" and it["t1"] <= t + 1e-3),
+        key=lambda it: it["t1"],  # the latest in the recording, wherever a move set it down
+        default=None,
+    )
+    return None if last is None else last["out"] + (last["t1"] - last["t0"]) + shift
 
 
 def contact(video, out):

@@ -447,7 +447,9 @@ def speech_intervals(words, merge_gap=0.3, pad=0.0, limit=None):
 
 # ── edit list ─────────────────────────────────────────────────────────────────
 #
-# An EDL is a list of items in output order. A `src` item keeps source
+# An EDL is a list of items in output order, which is the recording's order
+# unless cut.py moved a passage (the EDL then lists its `moves`, and nothing
+# may assume source times rise along the list). A `src` item keeps source
 # seconds t0..t1; a `card` item inserts `dur` seconds of something that is not
 # the recording (a chapter card, with silence under it). Each item records
 # `out`, the output second it starts at, which is derived — so it is written
@@ -482,6 +484,9 @@ def sub_edl(edl, t0, t1):
             items.append({"type": "src", "t0": round(max(it["t0"], t0), 3), "t1": round(min(it["t1"], t1), 3)})
     if not items:
         items = [{"type": "src", "t0": t0, "t1": t1}]
+    # A clip is the passage as it was said. Where the episode moved part of it
+    # elsewhere (cut.py's moves), the clip keeps the order of the recording.
+    items.sort(key=lambda it: it["t0"])
     dur = edl_finalise(items)
     return {"items": items, "duration": dur}
 
@@ -504,6 +509,9 @@ def map_words(edl, words, shift=0.0):
         if o1 is None or o1 < om:
             o1 = om + min(w["t1"] - mid, 0.15)
         out.append({**w, "t0": round(o0 + shift, 3), "t1": round(o1 + shift, 3)})
+    if edl.get("moves"):
+        # a passage was set down elsewhere: the words come back as they are heard
+        out.sort(key=lambda w: w["t0"])
     return out
 
 
