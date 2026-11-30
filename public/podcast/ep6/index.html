@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The last junior-to-senior out of Saigon — AgentSee Podcast, episode 6</title>
+<meta name="description" content="Besar Krasniqi, the show&#x27;s first guest, came into software through an apprenticeship in 2021 and reckons he joined at the last point it was a good way in: he…">
+<link rel="canonical" href="https://agentsee.work/podcast/ep6/">
+<link rel="alternate" type="application/rss+xml" title="AgentSee Podcast" href="/podcast/feed.xml">
+
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://agentsee.work/podcast/ep6/">
+<meta property="og:title" content="The last junior-to-senior out of Saigon — AgentSee Podcast, episode 6">
+<meta property="og:description" content="Besar Krasniqi, the show&#x27;s first guest, came into software through an apprenticeship in 2021 and reckons he joined at the last point it was a good way in: he learned system design and load the slow way, just before agents started writing the code. He tells James and Abrar what the job is now: 95% of his time on the plan, an agent that can verify its own work, and pull requests he no longer reads line by line. The three of them argue over what is left: whether writing code is dead, who reviews what nobody typed, why engineers are being pulled into product, and why demand for them has not fallen. His advice to someone starting today is to learn how systems fit together, because the model never thinks it is wrong, and to stay ready to switch tools.">
+<meta property="og:image" content="https://agentsee.work/podcast/ep6/art.jpg">
+<meta property="og:image:width" content="1400">
+<meta property="og:image:height" content="1400">
+<meta property="og:site_name" content="AgentSee">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://agentsee.work/podcast/ep6/art.jpg">
+
+<meta name="theme-color" content="#f7f3ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 210'%3E%3Cpath d='M70 96C68 60 74 40 92 38c8 10 48 10 56 0 18 2 24 22 22 58z' fill='%231a1712'/%3E%3Cellipse cx='120' cy='96' rx='97' ry='14' fill='%231a1712'/%3E%3Cpath d='M44 142c28-38 124-38 152 0-28 36-124 36-152 0z' fill='%23f7f3ea' stroke='%231a1712' stroke-width='9' stroke-linejoin='round'/%3E%3Ccircle cx='120' cy='142' r='30' fill='%23a8431d'/%3E%3Ccircle cx='120' cy='142' r='13' fill='%231a1712'/%3E%3C/svg%3E">
+
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/seymour-face.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "PodcastEpisode", "url": "https://agentsee.work/podcast/ep6/", "name": "The last junior-to-senior out of Saigon", "datePublished": "2026-12-01", "description": "Besar Krasniqi, the show's first guest, came into software through an apprenticeship in 2021 and reckons he joined at the last point it was a good way in: he learned system design and load the slow way, just before agents started writing the code. He tells James and Abrar what the job is now: 95% of his time on the plan, an agent that can verify its own work, and pull requests he no longer reads line by line. The three of them argue over what is left: whether writing code is dead, who reviews what nobody typed, why engineers are being pulled into product, and why demand for them has not fallen. His advice to someone starting today is to learn how systems fit together, because the model never thinks it is wrong, and to stay ready to switch tools.", "duration": "PT52M28S", "image": "https://agentsee.work/podcast/ep6/art.jpg", "associatedMedia": {"@type": "MediaObject", "contentUrl": "https://media.agentsee.work/podcast/ep6/episode.mp3", "encodingFormat": "audio/mpeg"}, "partOfSeries": {"@type": "PodcastSeries", "name": "AgentSee Podcast", "url": "https://agentsee.work/podcast/", "webFeed": "https://agentsee.work/podcast/feed.xml"}, "author": [{"@type": "Person", "name": "Abrar Mahmood", "url": "https://www.linkedin.com/in/abrar-m-339b61386/"}, {"@type": "Person", "name": "Besar Krasniqi", "url": "https://www.linkedin.com/in/besar-krasniqi/"}, {"@type": "Person", "name": "James Hartt", "url": "https://www.linkedin.com/in/james-hartt-78519132/"}], "episodeNumber": 6}</script>
+</head>
+<body>
+
+<a class="skip" href="#opening">Skip to content</a>
+<header class="masthead">
+  <nav class="ear" aria-label="Listen to the podcast">
+    <a class="ear-label" href="/podcast/">Listen</a>
+    <a href="https://podcasts.apple.com/gb/podcast/agentsee-podcast/id6824580895">Apple Podcasts</a>
+    <a href="https://open.spotify.com/show/0YjxzDGgoCzjvEykcUAfPr">Spotify</a>
+    <a href="https://www.youtube.com/@agentseework">YouTube</a>
+    <a href="/podcast/feed.xml">RSS</a>
+  </nav>
+  <a class="nameplate home" href="/" aria-label="AgentSee, the front page">
+  <div class="mark" id="mark">
+    <svg viewBox="0 0 240 210" role="img" aria-label="An eye wearing a fedora">
+      <defs>
+        <clipPath id="eyeclip">
+          <path d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+        </clipPath>
+      </defs>
+
+      <g class="hat">
+        <path class="hat-crown" d="M70 96C68 58 74 36 92 34C100 44 140 44 148 34C166 36 172 58 170 96Z"/>
+        <path class="hat-band"  d="M69 62C100 69 140 69 171 62L170 90L70 90Z"/>
+        <path class="hat-buckle" d="M78 64L89 65.8L88.4 88L77.6 88Z"/>
+        <ellipse class="hat-brim" cx="120" cy="96" rx="97" ry="13.5"/>
+      </g>
+
+      <g class="eye" id="eye">
+        <path class="sclera" d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+        <g clip-path="url(#eyeclip)">
+          <g id="iris" class="iris">
+            <circle class="iris-outer" cx="120" cy="142" r="31"/>
+            <circle class="iris-inner" cx="120" cy="142" r="22"/>
+            <circle class="pupil"      cx="120" cy="142" r="13.5"/>
+            <circle class="glint"      cx="109" cy="131" r="6"/>
+            <circle class="glint sm"   cx="132" cy="152" r="2.6"/>
+          </g>
+        </g>
+        <path class="eye-outline" vector-effect="non-scaling-stroke"
+              d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+      </g>
+    </svg>
+  </div>
+  <p class="wordmark">AgentSee</p>
+  </a>
+  <nav class="ear" aria-label="Follow AgentSee">
+    <span class="ear-label">Follow</span>
+    <a href="https://www.linkedin.com/company/agentseework">LinkedIn</a>
+    <a href="https://x.com/agentseework">X</a>
+    <a href="https://bsky.app/profile/agentsee.work">Bluesky</a>
+    <a href="https://mastodon.social/@agentseework">Mastodon</a>
+    <a href="https://www.instagram.com/agentsee.work/">Instagram</a>
+  </nav>
+</header>
+<div class="dateline">
+  <span class="edge">AgentSee Podcast</span>
+  <span class="mid">Episode 6 &middot; 1 December 2026</span>
+  <span class="edge">52 min 27 s &middot; Free, obviously</span>
+</div>
+
+<main>
+
+  <article class="lead" id="opening">
+    <h1>The last junior-to-senior out of Saigon</h1>
+    <p class="deck">Besar Krasniqi, the show&#x27;s first guest, came into software through an apprenticeship in 2021 and reckons he joined at the last point it was a good way in: he learned system design and load the slow way, just before agents started writing the code. He tells James and Abrar what the job is now: 95% of his time on the plan, an agent that can verify its own work, and pull requests he no longer reads line by line. The three of them argue over what is left: whether writing code is dead, who reviews what nobody typed, why engineers are being pulled into product, and why demand for them has not fallen. His advice to someone starting today is to learn how systems fit together, because the model never thinks it is wrong, and to stay ready to switch tools.</p>
+  </article>
+
+  <figure class="plate">
+    <audio controls preload="none" data-player src="https://media.agentsee.work/podcast/ep6/episode.mp3"></audio>
+    <figcaption>Episode 6, 52:28. Chapters and the transcript below seek the player.</figcaption>
+    <p class="links listen">
+      <a href="https://podcasts.apple.com/gb/podcast/agentsee-podcast/id6824580895">Listen on Apple Podcasts</a>
+      <a href="https://open.spotify.com/show/0YjxzDGgoCzjvEykcUAfPr">Listen on Spotify</a>
+      <a href="https://media.agentsee.work/podcast/ep6/episode.mp3" download>Download the mp3</a>
+      <a href="/podcast/feed.xml">RSS feed</a>
+    </p>
+  </figure>
+
+  <section class="section" id="chapters">
+    <p class="kicker">01 — Chapters</p>
+    <ol class="chapters">
+      <li><a href="#t=0" data-t="0">00:00</a><span>Our first guest</span></li>
+      <li><a href="#t=111" data-t="111">01:51</a><span>Screens, Python and A-levels</span></li>
+      <li><a href="#t=474" data-t="474">07:55</a><span>The apprenticeship, and C# by converter</span></li>
+      <li><a href="#t=721" data-t="721">12:01</a><span>ChatGPT as a better Stack Overflow</span></li>
+      <li><a href="#t=828" data-t="828">13:48</a><span>Cursor, and 95% planning</span></li>
+      <li><a href="#t=1080" data-t="1080">18:00</a><span>Not there yet</span></li>
+      <li><a href="#t=1176" data-t="1176">19:36</a><span>Worried when Claude Code came out</span></li>
+      <li><a href="#t=1349" data-t="1349">22:29</a><span>Writing code is dead</span></li>
+      <li><a href="#t=1503" data-t="1503">25:04</a><span>Natural language, the next layer</span></li>
+      <li><a href="#t=1717" data-t="1717">28:38</a><span>Who reviews the code?</span></li>
+      <li><a href="#t=1921" data-t="1921">32:01</a><span>Standing up for work you didn&#x27;t type</span></li>
+      <li><a href="#t=2094" data-t="2094">34:54</a><span>Engineers in the product conversation</span></li>
+      <li><a href="#t=2218" data-t="2218">36:58</a><span>Tooling for the product team</span></li>
+      <li><a href="#t=2540" data-t="2540">42:21</a><span>How does the agent know what&#x27;s right?</span></li>
+      <li><a href="#t=2738" data-t="2738">45:38</a><span>Taste hasn&#x27;t moved</span></li>
+      <li><a href="#t=2952" data-t="2952">49:13</a><span>Advice for someone starting now</span></li>
+      <li><a href="#t=3081" data-t="3081">51:21</a><span>A Seymour of his own</span></li>
+      <li><a href="#t=3130" data-t="3130">52:10</a><span>Outro</span></li>
+    </ol>
+  </section>
+
+  <section class="section" id="notes">
+    <p class="kicker">02 — Show notes</p>
+    <div class="notes">
+      <h3>Mentioned</h3>
+      <ul>
+        <li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room: the show&#x27;s eye, and the poses a guest can choose from</a></li>
+        <li><a href="https://agentsee.work/podcast/ep4/">Episode 4: When code is the cheap part</a></li>
+        <li><a href="https://agentsee.work/podcast/ep2/">Episode 2: Vibe coding, and the rise of the product engineer</a></li>
+        <li><a href="https://cursor.com/">Cursor, the editor where it changed for Besar and Abrar</a></li>
+        <li><a href="https://www.anthropic.com/claude-code">Claude Code, the one that worried him</a></li>
+        <li><a href="https://pi.dev/">pi, the bare-bones terminal coding agent Besar uses</a></li>
+      </ul>
+      <h3>Of the questions on the site, this one touches</h3>
+      <ul>
+        <li><a href="/#premise">4.</a> Who is accountable for a system that nobody typed?</li>
+        <li><a href="/#premise">5.</a> How do you run acceptance testing on something produced faster than a person can read it?</li>
+        <li><a href="/#premise">6.</a> Where does the next generation of senior engineers come from, if the junior tier that grew them no longer exists?</li>
+        <li><a href="/#premise">8.</a> Do engineers still want the job? What is it now — author, reviewer, director, or something we don&#x27;t yet have a word for?</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="moments">
+    <p class="kicker">03 — Moments</p>
+    <p class="aside">The stretches that went out as clips. Each one seeks the player.</p>
+    <ol class="chapters">
+      <li><a href="#t=995" data-t="995">16:35</a><span>I joined engineering at the last point it was actually good</span></li>
+      <li><a href="#t=1226" data-t="1226">20:26</a><span>My wife can attest: I was quite worried when Claude Code first came out</span></li>
+      <li><a href="#t=1376" data-t="1376">22:56</a><span>Writing code is dead. There&#x27;ll be museums where people write it by hand</span></li>
+      <li><a href="#t=1838" data-t="1838">30:38</a><span>I don&#x27;t view my own PRs any more. I spend 95% of my time on the plan</span></li>
+      <li><a href="#t=2970" data-t="2970">49:31</a><span>AI never thinks it&#x27;s wrong. You need to be the one to challenge it</span></li>
+    </ol>
+  </section>
+
+  <section class="section" id="people">
+    <p class="kicker">04 — On this episode</p>
+    <div class="people">
+      <article class="person">
+        <div class="byline">
+          <img class="portrait" src="/assets/abrar-mahmood.jpg" alt="" width="256" height="256" loading="lazy" decoding="async">
+          <div>
+            <h3>Abrar Mahmood</h3>
+            <p class="role">Host</p>
+          </div>
+        </div>
+        <div class="body"><p>Software architect; co-founder of GradeDrive. London.</p>
+          <p class="links"><a href="https://www.linkedin.com/in/abrar-m-339b61386/">LinkedIn</a></p>
+        </div>
+      </article>
+      <article class="person">
+        <div class="byline">
+          <div>
+            <h3>Besar Krasniqi</h3>
+            <p class="role">Guest</p>
+          </div>
+        </div>
+        <div class="body">
+          <p class="links"><a href="https://www.linkedin.com/in/besar-krasniqi/">LinkedIn</a></p>
+          <p class="seyown"><a class="seyface" data-seymour="chain:doubletake" href="/seymour/#doubletake"><svg viewBox="0 0 240 210" role="img" aria-label="Seymour, doubletake"><defs><clipPath id="sey-p1"><path d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/></clipPath></defs><g class="hat" transform="rotate(2.500 120 100)"><path class="hat-crown" d="M70 96C68 58 74 36 92 34C100 44 140 44 148 34C166 36 172 58 170 96Z"/><path class="hat-band" d="M69 62C100 69 140 69 171 62L170 90L70 90Z"/><path class="hat-buckle" d="M78 64L89 65.8L88.4 88L77.6 88Z"/><ellipse class="hat-brim" cx="120" cy="96" rx="97" ry="13.5"/></g><g class="eye"><path class="sclera" d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/><g clip-path="url(#sey-p1)"><g class="iris" transform="translate(0.000 -1.000)"><circle class="iris-outer" cx="120" cy="142" r="31"/><circle class="iris-inner" cx="120" cy="142" r="22"/><circle class="pupil" cx="120" cy="142" r="13.5" transform="translate(120 142) scale(0.5500) translate(-120 -142)"/><circle class="glint" cx="109" cy="131" r="6" transform="translate(109 131) scale(1.0000) translate(-109 -131)"/><circle class="glint sm" cx="132" cy="152" r="2.6" transform="translate(132 152) scale(1.0000) translate(-132 -152)"/></g><g class="lid lid-top"><path class="lid-fill" d="M44 142C72 104.00 168 104.00 196 142 L196 -60 L44 -60 Z"/><path class="lid-edge" vector-effect="non-scaling-stroke" opacity="0.000" d="M44 142C72 104.00 168 104.00 196 142"/></g><g class="lid lid-bottom"><path class="lid-fill" d="M44 142C72 178.00 168 178.00 196 142 L196 340 L44 340 Z"/><path class="lid-edge" vector-effect="non-scaling-stroke" opacity="0.000" d="M44 142C72 178.00 168 178.00 196 142"/></g></g><path class="eye-outline" vector-effect="non-scaling-stroke" d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/></g></svg></a><span><b>doubletake</b> Besar&#8217;s Seymour, for good: the chain of poses Besar chose as a guest of the show. Did that say what I think. Fast. <a href="/seymour/#doubletake">See him pull it</a></span></p>
+        </div>
+      </article>
+      <article class="person">
+        <div class="byline">
+          <img class="portrait" src="/assets/james-hartt.jpg" alt="" width="256" height="256" loading="lazy" decoding="async">
+          <div>
+            <h3>James Hartt</h3>
+            <p class="role">Host</p>
+          </div>
+        </div>
+        <div class="body"><p>Lead software engineer, agentic engineering. Hove.</p>
+          <p class="links"><a href="https://www.linkedin.com/in/james-hartt-78519132/">LinkedIn</a></p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="transcript">
+    <p class="kicker">05 — Transcript</p>
+    <details class="transcript">
+      <summary>Read the transcript: 346 turns, 10,975 words</summary>
+      <p class="turn"><a class="at" href="#t=6" data-t="6">00:06</a><b class="who">Abrar Mahmood</b> All right. Hello and welcome to the AgentSee podcast. Today we have myself, Abrar, and we have, James.</p>
+      <p class="turn"><a class="at" href="#t=14" data-t="14">00:14</a><b class="who">James Hartt</b> Yes, I&#x27;m the host, James, and yeah, very excited to have our first guest.</p>
+      <p class="turn"><a class="at" href="#t=18" data-t="18">00:18</a><b class="who">Abrar Mahmood</b> Yep, we&#x27;ve got our first guest, Besar. Would you like to give a quick intro of yourself?</p>
+      <p class="turn"><a class="at" href="#t=23" data-t="23">00:23</a><b class="who">Besar Krasniqi</b> Yeah. Hey everyone. Yeah. My name is Besar. Yeah, software dev for coming up to five years now. And yeah, I&#x27;m really excited to meet everyone and, yeah, talk through the,</p>
+      <p class="turn"><a class="at" href="#t=32" data-t="32">00:32</a><b class="who">James Hartt</b> I tried my best to learn your Albanian last name. Krasniqi, is that close?</p>
+      <p class="turn"><a class="at" href="#t=41" data-t="41">00:41</a><b class="who">Besar Krasniqi</b> Yeah, that&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=42" data-t="42">00:42</a><b class="who">James Hartt</b> Close,</p>
+      <p class="turn"><a class="at" href="#t=42" data-t="42">00:42</a><b class="who">Besar Krasniqi</b> Perfect, yeah,</p>
+      <p class="turn"><a class="at" href="#t=43" data-t="43">00:43</a><b class="who">James Hartt</b> Is</p>
+      <p class="turn"><a class="at" href="#t=43" data-t="43">00:43</a><b class="who">Abrar Mahmood</b> Krasnichi.</p>
+      <p class="turn"><a class="at" href="#t=43" data-t="43">00:43</a><b class="who">James Hartt</b> It?</p>
+      <p class="turn"><a class="at" href="#t=44" data-t="44">00:44</a><b class="who">Abrar Mahmood</b> Krasniqi,</p>
+      <p class="turn"><a class="at" href="#t=44" data-t="44">00:44</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=44" data-t="44">00:44</a><b class="who">Besar Krasniqi</b> It is perfect,</p>
+      <p class="turn"><a class="at" href="#t=45" data-t="45">00:45</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=46" data-t="46">00:46</a><b class="who">Abrar Mahmood</b> Very</p>
+      <p class="turn"><a class="at" href="#t=46" data-t="46">00:46</a><b class="who">Besar Krasniqi</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=46" data-t="46">00:46</a><b class="who">Abrar Mahmood</b> Nice. I didn&#x27;t want to butcher</p>
+      <p class="turn"><a class="at" href="#t=48" data-t="48">00:48</a><b class="who">Besar Krasniqi</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=48" data-t="48">00:48</a><b class="who">Abrar Mahmood</b> It. Right.</p>
+      <p class="turn"><a class="at" href="#t=49" data-t="49">00:49</a><b class="who">James Hartt</b> Yeah. I know, like, in that part of the world, like, a Q is a ch, right? Like,</p>
+      <p class="turn"><a class="at" href="#t=55" data-t="55">00:55</a><b class="who">Besar Krasniqi</b> Yeah, that&#x27;s amazing,</p>
+      <p class="turn"><a class="at" href="#t=56" data-t="56">00:56</a><b class="who">James Hartt</b> So,</p>
+      <p class="turn"><a class="at" href="#t=56" data-t="56">00:56</a><b class="who">Besar Krasniqi</b> That&#x27;s pretty</p>
+      <p class="turn"><a class="at" href="#t=58" data-t="58">00:58</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=58" data-t="58">00:58</a><b class="who">Besar Krasniqi</b> Perfect</p>
+      <p class="turn"><a class="at" href="#t=59" data-t="59">00:59</a><b class="who">Abrar Mahmood</b> Nice.</p>
+      <p class="turn"><a class="at" href="#t=59" data-t="59">00:59</a><b class="who">James Hartt</b> And it&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=59" data-t="59">00:59</a><b class="who">Abrar Mahmood</b> Well</p>
+      <p class="turn"><a class="at" href="#t=59" data-t="59">00:59</a><b class="who">James Hartt</b> Like</p>
+      <p class="turn"><a class="at" href="#t=59" data-t="59">00:59</a><b class="who">Abrar Mahmood</b> Done.</p>
+      <p class="turn"><a class="at" href="#t=59" data-t="59">00:59</a><b class="who">James Hartt</b> A soft R, like a sort of gr,</p>
+      <p class="turn"><a class="at" href="#t=62" data-t="62">01:02</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=62" data-t="62">01:02</a><b class="who">James Hartt</b> Like, rather than</p>
+      <p class="turn"><a class="at" href="#t=62" data-t="62">01:02</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=62" data-t="62">01:02</a><b class="who">James Hartt</b> A r, like,</p>
+      <p class="turn"><a class="at" href="#t=64" data-t="64">01:04</a><b class="who">Abrar Mahmood</b> Yep.</p>
+      <p class="turn"><a class="at" href="#t=64" data-t="64">01:04</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=65" data-t="65">01:05</a><b class="who">James Hartt</b> Like, yeah yeah yeah nice but yeah we work together all</p>
+      <p class="turn"><a class="at" href="#t=72" data-t="72">01:12</a><b class="who">Abrar Mahmood</b> Yep.</p>
+      <p class="turn"><a class="at" href="#t=72" data-t="72">01:12</a><b class="who">James Hartt</b> Three of us very quite briefly if you include me but Abrar and Besar worked for years right</p>
+      <p class="turn"><a class="at" href="#t=78" data-t="78">01:18</a><b class="who">Abrar Mahmood</b> Yep so we&#x27;ve been working together for quite a while quite closely it was all course at the same place so besar has of course moved on to another role as we have and we are looking to sort of go into a little bit in terms of your history besar and a little bit of how you sort of got into software and what sort of brought you to it. Your route into software was a little bit sort of out of the ordinary, as is mine. So kind of be interesting to delve into that a little bit and sort of see how you&#x27;ve developed into where you are at the moment.</p>
+      <p class="turn"><a class="at" href="#t=113" data-t="113">01:53</a><b class="who">Besar Krasniqi</b> I think that sounds good so yeah from my perspective like you know I think early on in my life I was always interested in computers and I think like speaking to my parents I think they sent they always say I spend an unhealthy amount time on my computer so I feel like that always is the like the perfect start for someone who&#x27;s destined to be a software engineer at least</p>
+      <p class="turn"><a class="at" href="#t=132" data-t="132">02:12</a><b class="who">Abrar Mahmood</b> Yeah. Yeah they never see</p>
+      <p class="turn"><a class="at" href="#t=134" data-t="134">02:14</a><b class="who">James Hartt</b> Screens</p>
+      <p class="turn"><a class="at" href="#t=134" data-t="134">02:14</a><b class="who">Abrar Mahmood</b> The</p>
+      <p class="turn"><a class="at" href="#t=134" data-t="134">02:14</a><b class="who">Besar Krasniqi</b> No</p>
+      <p class="turn"><a class="at" href="#t=134" data-t="134">02:14</a><b class="who">Abrar Mahmood</b> Good</p>
+      <p class="turn"><a class="at" href="#t=134" data-t="134">02:14</a><b class="who">James Hartt</b> And</p>
+      <p class="turn"><a class="at" href="#t=134" data-t="134">02:14</a><b class="who">Abrar Mahmood</b> In</p>
+      <p class="turn"><a class="at" href="#t=134" data-t="134">02:14</a><b class="who">James Hartt</b> Keyboards</p>
+      <p class="turn"><a class="at" href="#t=135" data-t="135">02:15</a><b class="who">Abrar Mahmood</b> It to start</p>
+      <p class="turn"><a class="at" href="#t=135" data-t="135">02:15</a><b class="who">James Hartt</b> And</p>
+      <p class="turn"><a class="at" href="#t=135" data-t="135">02:15</a><b class="who">Abrar Mahmood</b> With</p>
+      <p class="turn"><a class="at" href="#t=135" data-t="135">02:15</a><b class="who">James Hartt</b> Mouses</p>
+      <p class="turn"><a class="at" href="#t=135" data-t="135">02:15</a><b class="who">Abrar Mahmood</b> Do they</p>
+      <p class="turn"><a class="at" href="#t=136" data-t="136">02:16</a><b class="who">Besar Krasniqi</b> They don&#x27;t</p>
+      <p class="turn"><a class="at" href="#t=137" data-t="137">02:17</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=138" data-t="138">02:18</a><b class="who">Besar Krasniqi</b> So you know so yeah I think like I was always coding outside of like school work and work in general I think it was something that like I was always kept up-to-date with like tech and stuff like that even someone I was like pretty young like 14 15 had a few like GitHub repos nothing like particularly like nothing that I would share to this day but yeah it was just sort of like messing around with HTML CSS you know I think the basics and then I think I really started to get traction for it when I when I did A-levels so I picked computer science as my A-level when we started learning a bit more about Python I think Python is the perfect like starter language the syntax</p>
+      <p class="turn"><a class="at" href="#t=172" data-t="172">02:52</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=172" data-t="172">02:52</a><b class="who">Besar Krasniqi</b> Is very easy and it&#x27;s all just as like it reads in plain english so it&#x27;s quite like it&#x27;s a lot easier to learn</p>
+      <p class="turn"><a class="at" href="#t=178" data-t="178">02:58</a><b class="who">James Hartt</b> All the engine that you interacted with when you got invites that&#x27;s all Python</p>
+      <p class="turn"><a class="at" href="#t=183" data-t="183">03:03</a><b class="who">Besar Krasniqi</b> Yeah so yeah I think yeah even now like I think like we still rely so much on Python for all of like language work and ML work and stuff like that is still driven by Python so yeah definitely wouldn&#x27;t say it&#x27;s wasted knowledge but I&#x27;ll segue more into this but I think it really did like it put me a bit further back than everyone when I when I joined my first job joining into an object-oriented language like C# so yeah I did my A-levels and yeah I think at that point after my first year I had the choice of either going to university or so they were quite new at the time that apprenticeships were sort of like I wouldn&#x27;t say they were necessarily frowned upon they definitely weren&#x27;t like very prominent at the time like some people were doing them and some people were like oh but you know like because at the end of your apprenticeship you get a qualification and and it was the qualification is valued as the same as doing one module of a computer science degree. So, you know, how you have like however many modules you have over the like the three years that you do your normal degree.</p>
+      <p class="turn"><a class="at" href="#t=237" data-t="237">03:57</a><b class="who">James Hartt</b> Yep.</p>
+      <p class="turn"><a class="at" href="#t=237" data-t="237">03:57</a><b class="who">Besar Krasniqi</b> The apprenticeship, the certificate you get back is one module specifically for software development. Right. So obviously I was debating between the two. But ultimately, I think like for me, it just made more financial sense to basically just get in. And like I already sort of knew that I wanted to just work like I wanted to just get in and start coding so yeah like I&#x27;m very grateful that I had the opportunity to and yeah that I took that path to basically that I made that decision for myself and I think it worked out in the in the end quite well</p>
+      <p class="turn"><a class="at" href="#t=267" data-t="267">04:27</a><b class="who">Abrar Mahmood</b> So just rewinding a little bit so back so I&#x27;ve of course never sort of exposed myself to any of this so when you&#x27;re doing your A-levels and you&#x27;re doing Python what sort of stuff were you doing with Python back then</p>
+      <p class="turn"><a class="at" href="#t=278" data-t="278">04:38</a><b class="who">Besar Krasniqi</b> I think it was very basic the Python work that we were doing wasn&#x27;t like anything that I would say is consumer facing anything that you</p>
+      <p class="turn"><a class="at" href="#t=284" data-t="284">04:44</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=284" data-t="284">04:44</a><b class="who">Besar Krasniqi</b> Can like particularly share a lot of it is IDE terminal work but I think it was more just getting yourself comfortable with you know like I think my end of year project was like a snake game</p>
+      <p class="turn"><a class="at" href="#t=295" data-t="295">04:55</a><b class="who">Abrar Mahmood</b> Oh,</p>
+      <p class="turn"><a class="at" href="#t=295" data-t="295">04:55</a><b class="who">Besar Krasniqi</b> Which</p>
+      <p class="turn"><a class="at" href="#t=295" data-t="295">04:55</a><b class="who">Abrar Mahmood</b> Okay,</p>
+      <p class="turn"><a class="at" href="#t=296" data-t="296">04:56</a><b class="who">Besar Krasniqi</b> Is basically just like yeah it&#x27;s just like a snake game but all terminal based</p>
+      <p class="turn"><a class="at" href="#t=299" data-t="299">04:59</a><b class="who">Abrar Mahmood</b> Yeah, right</p>
+      <p class="turn"><a class="at" href="#t=300" data-t="300">05:00</a><b class="who">Besar Krasniqi</b> But then we did like few things around like maths equation solvers and stuff like that</p>
+      <p class="turn"><a class="at" href="#t=305" data-t="305">05:05</a><b class="who">Abrar Mahmood</b> Right</p>
+      <p class="turn"><a class="at" href="#t=305" data-t="305">05:05</a><b class="who">Besar Krasniqi</b> But I wouldn&#x27;t say anything that Anything that was particularly complex during that time?</p>
+      <p class="turn"><a class="at" href="#t=308" data-t="308">05:08</a><b class="who">Abrar Mahmood</b> Yeah oh nice yeah so I suppose it&#x27;s just kind of like all terminal based and getting familiar with the syntax</p>
+      <p class="turn"><a class="at" href="#t=315" data-t="315">05:15</a><b class="who">Besar Krasniqi</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=316" data-t="316">05:16</a><b class="who">Abrar Mahmood</b> Because I remember when I was at secondary school I was quite similar to you so in secondary school I was like the guy who was like everyone would come to like what people would describe as a reboot their computer which what they actually mean is format the computer and like reinstall the OS and I&#x27;ll do that quite a lot and then sort of in extension to that I was kind of working on my own stuff as well but I used to do I think it was IT class rather than computer science specifically back in secondary school and they would get us to do all of this stuff with Excel and I just absolutely hated it and</p>
+      <p class="turn"><a class="at" href="#t=352" data-t="352">05:52</a><b class="who">James Hartt</b> Microsoft Access will.</p>
+      <p class="turn"><a class="at" href="#t=353" data-t="353">05:53</a><b class="who">Abrar Mahmood</b> Yeah Microsoft Access as well but I absolutely hated it because</p>
+      <p class="turn"><a class="at" href="#t=357" data-t="357">05:57</a><b class="who">James Hartt</b> And</p>
+      <p class="turn"><a class="at" href="#t=357" data-t="357">05:57</a><b class="who">Abrar Mahmood</b> Not because I couldn&#x27;t do it it&#x27;s just because I was not interested in it in the slightest</p>
+      <p class="turn"><a class="at" href="#t=362" data-t="362">06:02</a><b class="who">James Hartt</b> Not even a visual basic macro or,</p>
+      <p class="turn"><a class="at" href="#t=365" data-t="365">06:05</a><b class="who">Abrar Mahmood</b> No I just</p>
+      <p class="turn"><a class="at" href="#t=365" data-t="365">06:05</a><b class="who">James Hartt</b> No.</p>
+      <p class="turn"><a class="at" href="#t=366" data-t="366">06:06</a><b class="who">Abrar Mahmood</b> Yeah I just could not be asked with any of that but meanwhile I was like at home coding modifications in C for a game so like I was doing stuff that was potentially more difficult but I enjoyed it more and that&#x27;s kind of what my motivation was and sort of pushed me through it but of course like on the surface of it at school I was really bad at it all so I kind of found that a little bit interesting that&#x27;s why I was kind of keen to know what you were doing</p>
+      <p class="turn"><a class="at" href="#t=393" data-t="393">06:33</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=393" data-t="393">06:33</a><b class="who">Abrar Mahmood</b> For computer science</p>
+      <p class="turn"><a class="at" href="#t=394" data-t="394">06:34</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=394" data-t="394">06:34</a><b class="who">James Hartt</b> They were actually getting you to do real programming tasks</p>
+      <p class="turn"><a class="at" href="#t=397" data-t="397">06:37</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=398" data-t="398">06:38</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=398" data-t="398">06:38</a><b class="who">Besar Krasniqi</b> Yeah. Yeah so we&#x27;re doing real programming tasks but I&#x27;d say like my my genuine love for like programming always came from problem solving and I think that&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=404" data-t="404">06:44</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=405" data-t="405">06:45</a><b class="who">Besar Krasniqi</b> Why like and we&#x27;ll move more into this but that&#x27;s why I think like this AI wave hasn&#x27;t really like made me like feel any less valued or like enjoying my job</p>
+      <p class="turn"><a class="at" href="#t=413" data-t="413">06:53</a><b class="who">Abrar Mahmood</b> Absolutely</p>
+      <p class="turn"><a class="at" href="#t=414" data-t="414">06:54</a><b class="who">Besar Krasniqi</b> Any less because the core problem is still problem solving so</p>
+      <p class="turn"><a class="at" href="#t=417" data-t="417">06:57</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=417" data-t="417">06:57</a><b class="who">Besar Krasniqi</b> I wouldn&#x27;t I wouldn&#x27;t I wouldn&#x27;t necessarily say like in my ala was computer science was my favorite subject my favorite subject was always maths but yeah career maths I think would have taken a bit of a detail from there so yeah I think I sort of found a healthy balance between doing something that was doing outside of work and confident in and sort of incorporating like something that I enjoy like a lot which is basically like stretching my mind and solving like hard problems through like a number of different solutions Right and that&#x27;s really what like computer science and like engineering in general really boils down to is you have a problem you need solve it</p>
+      <p class="turn"><a class="at" href="#t=448" data-t="448">07:28</a><b class="who">James Hartt</b> I second the maths love yeah</p>
+      <p class="turn"><a class="at" href="#t=450" data-t="450">07:30</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=450" data-t="450">07:30</a><b class="who">Abrar Mahmood</b> Yeah, about</p>
+      <p class="turn"><a class="at" href="#t=451" data-t="451">07:31</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=451" data-t="451">07:31</a><b class="who">James Hartt</b> I</p>
+      <p class="turn"><a class="at" href="#t=452" data-t="452">07:32</a><b class="who">Abrar Mahmood</b> It.</p>
+      <p class="turn"><a class="at" href="#t=452" data-t="452">07:32</a><b class="who">James Hartt</b> Did further maths A-levels and yeah it was my favorite and yeah biggest subject to A-levels yeah</p>
+      <p class="turn"><a class="at" href="#t=459" data-t="459">07:39</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=460" data-t="460">07:40</a><b class="who">James Hartt</b> So yeah I think I think that&#x27;s if you if you are very process orientated with programming you&#x27;re definitely having a hard time like it&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=468" data-t="468">07:48</a><b class="who">Besar Krasniqi</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=469" data-t="469">07:49</a><b class="who">James Hartt</b> Like if you loved the actual act of typing then, yeah, you&#x27;re mourning.</p>
+      <p class="turn"><a class="at" href="#t=477" data-t="477">07:57</a><b class="who">Abrar Mahmood</b> So I think like what would be good to understand just in terms of timelines so you did your apprenticeship when was that was that sort of</p>
+      <p class="turn"><a class="at" href="#t=484" data-t="484">08:04</a><b class="who">Besar Krasniqi</b> That was in 2021 so about five</p>
+      <p class="turn"><a class="at" href="#t=486" data-t="486">08:06</a><b class="who">Abrar Mahmood</b> Right</p>
+      <p class="turn"><a class="at" href="#t=486" data-t="486">08:06</a><b class="who">Besar Krasniqi</b> Years you know yeah</p>
+      <p class="turn"><a class="at" href="#t=488" data-t="488">08:08</a><b class="who">Abrar Mahmood</b> Okay 2021 and your apprenticeship what sort of stuff were you doing Was that the OOP you were talking about?</p>
+      <p class="turn"><a class="at" href="#t=494" data-t="494">08:14</a><b class="who">Besar Krasniqi</b> Yeah so that so yeah like I said like my initial first language that I was learning and coding was well I guess HTML CSS if we count that but you know like actual language that was genuinely learning was Python so when I got to my first job we did a two -week boot camp which is sort of just like a like a how to set up repos how to use GitHub and all these things was obviously working like doing all this in college wasn&#x27;t something that you like I&#x27;d already known how to use GitHub but like we had like certain ways like access private repos and talking us through like interactive rebases and all these bits but even during that time we were still being exposed to like these new tools I think I used to remember like I used to use a tool called like GitKraken obviously that&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=535" data-t="535">08:55</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=535" data-t="535">08:55</a><b class="who">Besar Krasniqi</b> No not really using that anymore but it was sort of like a UI interface for Git and so there&#x27;s like instilled practices we be learned from that but I would say like the hardest part about it was you get so reliant on like the way of working that I had in my initial place because it&#x27;s the first place that I actually did like commercial work so yeah when I first joined that I only knew Python and that was what I was comfortable with and we had to do all our boot camp in C# and I remember I was using a converter during the time so I was writing all my code in Python and then trying to convert it over to C# and the Code quality was absolutely terrible and majority of the time it didn&#x27;t work so yeah I basically had to spend a lot of time outside of work like understanding I mean obviously I understood the core principles from my A-level about like object-oriented programming but it&#x27;s different when like you actually have to do an application so yeah everyone around me was a little bit ahead</p>
+      <p class="turn"><a class="at" href="#t=585" data-t="585">09:45</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=585" data-t="585">09:45</a><b class="who">Besar Krasniqi</b> But yeah I pretty much caught up like as soon as I&#x27;ve started understanding the fundamentals of it I pretty much caught up with my whole class if not like a bit ahead of majority to the people in my apprenticeship and that&#x27;s when I first got moved so we were on an initial team where it was basically like all apprentice work very like very small things like change button colors and change like text copies for like these websites that we&#x27;re working on and obviously because I finished the boot camp so quickly and worked quite well I got moved on to my first like commercial project which is still live now I think basically just like the LNER are which you can book trains through</p>
+      <p class="turn"><a class="at" href="#t=619" data-t="619">10:19</a><b class="who">James Hartt</b> And</p>
+      <p class="turn"><a class="at" href="#t=619" data-t="619">10:19</a><b class="who">Besar Krasniqi</b> So</p>
+      <p class="turn"><a class="at" href="#t=619" data-t="619">10:19</a><b class="who">James Hartt</b> I see</p>
+      <p class="turn"><a class="at" href="#t=619" data-t="619">10:19</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=619" data-t="619">10:19</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=620" data-t="620">10:20</a><b class="who">Besar Krasniqi</b> Yeah I won&#x27;t go into too much detail about like what we&#x27;re doing specifically for them but yeah like that website&#x27;s still live and I</p>
+      <p class="turn"><a class="at" href="#t=625" data-t="625">10:25</a><b class="who">Abrar Mahmood</b> Nice.</p>
+      <p class="turn"><a class="at" href="#t=625" data-t="625">10:25</a><b class="who">Besar Krasniqi</b> Wouldn&#x27;t be surprised if there&#x27;s a few things that I&#x27;ve coded in there that might still be there</p>
+      <p class="turn"><a class="at" href="#t=629" data-t="629">10:29</a><b class="who">James Hartt</b> Nice yeah.</p>
+      <p class="turn"><a class="at" href="#t=630" data-t="630">10:30</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=630" data-t="630">10:30</a><b class="who">Abrar Mahmood</b> So just sort of coming back to the timeline, where does that take us to? Is that still sort of like around</p>
+      <p class="turn"><a class="at" href="#t=635" data-t="635">10:35</a><b class="who">Besar Krasniqi</b> So that&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=636" data-t="636">10:36</a><b class="who">Abrar Mahmood</b> 22,</p>
+      <p class="turn"><a class="at" href="#t=636" data-t="636">10:36</a><b class="who">Besar Krasniqi</b> My that&#x27;s my first</p>
+      <p class="turn"><a class="at" href="#t=636" data-t="636">10:36</a><b class="who">Abrar Mahmood</b> 23?</p>
+      <p class="turn"><a class="at" href="#t=637" data-t="637">10:37</a><b class="who">Besar Krasniqi</b> Year of apprenticeship so</p>
+      <p class="turn"><a class="at" href="#t=638" data-t="638">10:38</a><b class="who">Abrar Mahmood</b> Right.</p>
+      <p class="turn"><a class="at" href="#t=639" data-t="639">10:39</a><b class="who">Besar Krasniqi</b> After that you get another year of your apprenticeship so the apprenticeship is two years and at the end of it well there&#x27;s three options either you don&#x27;t get a contract offer and they tell you like okay like it&#x27;s time to move on the second is they offer you a role as a permanent software engineer and you just continue on as a normal engineer or the third is you basically continue as a software engineer but you continue on to what they call a degree apprenticeship which is basically like the next step where you partner with they part like the office partners with like a local university and you actually like attend you know like I think it&#x27;s like four to one day split or that&#x27;s what it was advertised that and I remember like I remember obviously so I got an offer from software to continue on and I remember thinking to myself yeah like I wasn&#x27;t really convinced with doing this like degree apprenticeship the salary was a little bit low during like obviously in comparison to the market but you were sort of locked in I think the apprenticeship route was about like three years or it might be two years because I already done the first two two years something like that and yeah I remember making that decision and going and saying like no like I want to go and like I actually want to go and work somewhere else and learn some other bits because I always had the like I&#x27;ve always worked in my career as like you learn from the people around you when you&#x27;re in a team and you&#x27;re the best in that team I don&#x27;t know if you&#x27;re learning as much as if for example going into like this new environment new space completely different thing and I think that segues on to where I met both of you guys so that was two two years after my apprenticeship.</p>
+      <p class="turn"><a class="at" href="#t=724" data-t="724">12:04</a><b class="who">Abrar Mahmood</b> All</p>
+      <p class="turn"><a class="at" href="#t=724" data-t="724">12:04</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=724" data-t="724">12:04</a><b class="who">Abrar Mahmood</b> Right so let&#x27;s fast forward a little bit so in terms of your first sort of involvement with using LLMs with your day-to-day work what was your first sort of experience with that and what were you thinking at the time when of course given the scenario you&#x27;ve done your apprenticeship you&#x27;re relatively new into the industry and you&#x27;ve now got these chat bots essentially that you can talk to and they&#x27;re giving you code what was your experience with that</p>
+      <p class="turn"><a class="at" href="#t=755" data-t="755">12:35</a><b class="who">Besar Krasniqi</b> Yeah I&#x27;d say it&#x27;s a bit yeah it was a little bit mixed I think at the in the initial time like so obviously going way back when I would always say like I was quite ahead of the curve of AI but that was because like I like I did so much work outside of work like I did so much coding outside of work where like I was always up-to-date so I remember</p>
+      <p class="turn"><a class="at" href="#t=771" data-t="771">12:51</a><b class="who">Abrar Mahmood</b> Yeah yeah.</p>
+      <p class="turn"><a class="at" href="#t=771" data-t="771">12:51</a><b class="who">Besar Krasniqi</b> Back in the back in the days where it was just like you had like ChatGPT and you were pasting code snippets and you were like tell me what this code is doing or help me you know do this and whatever right but it was nothing like what we have today like it didn&#x27;t understand any context or anything like that it was just and what I felt that was that was just like a like a sort of like light for like change between like googling I just think it was like a better version of like searching for code I always said it was like sort of like a replacement Stack Overflow like what I was using my apprenticeship right out in comparison now to like just copy and paste and code but I said that was the first time really and that was within my first year at our first company that we worked at so for me I think like the chat like ChatGPT really yeah like I don&#x27;t think it particularly like it like pushed me that much further until we then got introduced to Cursor which yeah if we&#x27;re talking about timelines I think that was probably about a year into my into my second job yeah and that&#x27;s when like we started getting these like integrated IDEs and felt like everything was changing</p>
+      <p class="turn"><a class="at" href="#t=830" data-t="830">13:50</a><b class="who">Abrar Mahmood</b> I felt like for me personally I think Cursor was probably the first time where like I started using it and</p>
+      <p class="turn"><a class="at" href="#t=837" data-t="837">13:57</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=837" data-t="837">13:57</a><b class="who">Abrar Mahmood</b> Was like wow this is actually very very powerful and like it&#x27;s not just it&#x27;s not just like autocomplete for your IDE it&#x27;s literally like it&#x27;s writing the code for you in terms of like large bits of features and like beyond just like functions or just like simple statements it&#x27;s like taking that a step forward and really like putting it all I think for me like one of the things that I found was difficult a very long time ago and we&#x27;ll go into this a little bit more in a bit but essentially it&#x27;s like you&#x27;ve got to really tell the agent what it is you want out of it rather than have the agent do the thinking for for you and I think that&#x27;s something that&#x27;s not really changed very much so I think that where I think it will be interesting to sort of go into is like when we get the agent to sort of help us with design and like what It looks like in terms of actually saying to the agent I&#x27;ve got I&#x27;ve got this feature I need to build like what does your involvement look like when you&#x27;re trying to get the agent help you design the feature so I don&#x27;t mean literally like well actually it could be visual design but I think technical design as well how</p>
+      <p class="turn"><a class="at" href="#t=912" data-t="912">15:12</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=913" data-t="913">15:13</a><b class="who">Abrar Mahmood</b> How do you think your sort of experiences with that at the moment</p>
+      <p class="turn"><a class="at" href="#t=916" data-t="916">15:16</a><b class="who">Besar Krasniqi</b> Yeah well I think like just to build on to my last point like I think moving on to this sort of like AI age where you know like we&#x27;re getting a lot more involvement I will say like initially like I will say like I was sort of always keeping myself a little bit more reserved so I don&#x27;t know I thought that there was when AI first came around there was sort of like a stigma around like people who use the AI to write code and it was like it&#x27;s not as good quality code as I&#x27;m writing and you know that you weren&#x27;t particularly comfortable raising PRs which were fully written by AI and you always need to be like you know I always</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">James Hartt</b> I</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">Besar Krasniqi</b> Went</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">James Hartt</b> Stand</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">Besar Krasniqi</b> In and</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">James Hartt</b> By</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">Besar Krasniqi</b> I</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">James Hartt</b> This</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">Besar Krasniqi</b> Changed</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">James Hartt</b> I&#x27;ve reviewed every line like I&#x27;ve</p>
+      <p class="turn"><a class="at" href="#t=948" data-t="948">15:48</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=948" data-t="948">15:48</a><b class="who">James Hartt</b> Read every line yeah</p>
+      <p class="turn"><a class="at" href="#t=949" data-t="949">15:49</a><b class="who">Besar Krasniqi</b> Yeah so like I feel like there was always a bit of a you know like you you know, someone will look at that and go, like, oh, this PR is all written by AI, where, like, now that&#x27;s completely, like, normal,</p>
+      <p class="turn"><a class="at" href="#t=959" data-t="959">15:59</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=959" data-t="959">15:59</a><b class="who">Besar Krasniqi</b> And the main bits that we are focused on are really about planning. So, coming on to, like, a broad question about what my involvement is, like, I&#x27;d say, like, my day-to-day, I spend 95 of my time planning. Execution is a very small part of what I do on my day-to-day now. So, yeah, like, context switching is completely normal. Switching between like four or five different tasks like at times completely normal yeah I&#x27;d say like I spend a lot of time a lot of time like reviewing designs but yeah I think and this is where I&#x27;m sort of going to go back to the timeline in which I&#x27;ve joined I think I joined engineering probably at the last point in which was like actually good because I spent so much of my apprenticeship learning about system designs working on the load and all these like really critical things where like AI might look like it gets it right but it like it really doesn&#x27;t and even with these crazy models now like you know like the you know the new ChatGPT models and Opus 5.5 and Fable who like who basically work on a like a lesser prompt when they&#x27;re not they work better when they don&#x27;t have as much guidance and they&#x27;re just able to do whatever you still need to be able to look at that and go like does this fit my architecture does this fit you know the people that we&#x27;re going out to the load that I&#x27;m expecting etc and I still think we&#x27;re not there yet and I think like that&#x27;s a general agreement between like engineering that my current role is like it&#x27;s really bloody good but it&#x27;s still not there yet where you can go and say like you write out my design and execute and do like and you just basically give it like a product feature and say like I want this like banner to show at this point in time and just let it go and do it but yeah that&#x27;s just those are like that&#x27;s my observation from my day-to-day working</p>
+      <p class="turn"><a class="at" href="#t=1060" data-t="1060">17:40</a><b class="who">James Hartt</b> Yeah, especially if you&#x27;re dealing with systems like you are. Not that we&#x27;ll go into them but yeah like the scale of DoorDash and like you there&#x27;s just so much interlocking things going in there you can never evaluate a full thing you can never give it everything that it needs but yeah it&#x27;s yeah thanks for that</p>
+      <p class="turn"><a class="at" href="#t=1082" data-t="1082">18:02</a><b class="who">Abrar Mahmood</b> I personally think that&#x27;s very interesting because so when you say we&#x27;re not quite there yet what do you define as there as in what do you expect what you expect it to do.</p>
+      <p class="turn"><a class="at" href="#t=1094" data-t="1094">18:14</a><b class="who">Besar Krasniqi</b> I think I think we&#x27;re going to get to a point where AI will be able to take product requirements and something that isn&#x27;t particularly engineered fleshed out and be able to make a decision like based on like previous implementations and historic data and everything like around like what your repo was and repo pulled in and I think at that point you&#x27;ll be able to make a very good evaluation of like how it should implement stuff and what&#x27;s your preferred way of implementing now I&#x27;m not saying there&#x27;s like I&#x27;m not entirely sure and I can&#x27;t say for sure like there&#x27;ll ever be a time where like engineering can be completely automated but I wouldn&#x27;t be surprised like as these you know as these LLMs get like a lot smarter and they&#x27;re trained on more data and you know like they&#x27;re built for these specific purposes that like certain parts of engineering just gets like completely automated and engineers move on to these new roles where you encompass a lot around you and like even in my current role like I&#x27;m feeling a lot more of that where engineer like I&#x27;m predominantly a back-end engineer and now we&#x27;re taken on more front -end work and now we&#x27;re taking on a bit of experimentation work etc so I feel like what&#x27;s happening is engineers are encompassing a lot more of like a lot more domain knowledge and a lot more around you rather than just being specifically focused on like delivering a feature if that sense so that&#x27;s why like that&#x27;s personally why I see like engineering going but yeah who&#x27;s to tell what the future might hold</p>
+      <p class="turn"><a class="at" href="#t=1179" data-t="1179">19:39</a><b class="who">Abrar Mahmood</b> So how do you feel about like so of course like when AI first became a really big thing there was a huge split in terms of like how people feel about it of course it was it was a little bit I guess like controversial I suppose so there were there was a whole camp that were like oh my god this is going to take over my job and then there was this whole camp that are like okay this is amazing this is going to mean I can do a million things more and like what are we doing with it I suppose I suppose that because you are of course on this on this podcast right now you&#x27;re probably in the latter but do you think there&#x27;s any part of you still in the former in terms of like oh my god like what&#x27;s going to happen with AI and</p>
+      <p class="turn"><a class="at" href="#t=1223" data-t="1223">20:23</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1223" data-t="1223">20:23</a><b class="who">Abrar Mahmood</b> Where</p>
+      <p class="turn"><a class="at" href="#t=1223" data-t="1223">20:23</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1223" data-t="1223">20:23</a><b class="who">Abrar Mahmood</b> What does this mean for me</p>
+      <p class="turn"><a class="at" href="#t=1225" data-t="1225">20:25</a><b class="who">Besar Krasniqi</b> That&#x27;s an interesting question I definitely will say and I think my wife can and can attest to that like I was quite worried when Claude Code first came out so in terms of like course and stuff like that still a lot of handholding but Claude Code was the first time where I really saw being given like given a prompt it just comes back out with like all this code and like do you know I mean and I think it really builds into like the development or like the way that we&#x27;ve seen engineering just sort of like break up or like go on to its next steps so you know like before we had like people writing in assembly code and then we got like higher level language right where we got people</p>
+      <p class="turn"><a class="at" href="#t=1260" data-t="1260">21:00</a><b class="who">Abrar Mahmood</b> Absolutely.</p>
+      <p class="turn"><a class="at" href="#t=1260" data-t="1260">21:00</a><b class="who">Besar Krasniqi</b> Writing in Python C# etc now we&#x27;re on the next stage of that which is writing in natural language you can tell it do this and it can just compile that down for you so I think for me I definitely I definitely don&#x27;t like I&#x27;m still reserved about like how I feel about like engineering in general I definitely think engineering two or three years ago like that engineering will die out that sort of engineering where you know you&#x27;re like taking a product and you know breaking it down and you know like you&#x27;re writing out all the code that would definitely die out I definitely agree with that but what I don&#x27;t</p>
+      <p class="turn"><a class="at" href="#t=1290" data-t="1290">21:30</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1291" data-t="1291">21:31</a><b class="who">Besar Krasniqi</b> Agree what I don&#x27;t think will happen is like the need for like the I&#x27;m not sure about software engineering as in the job title but the need for the skills that software engineers have specifically like the higher end of senior plus like that I think that regardless of what comes out of AI I think there there&#x27;ll be the next like that there&#x27;ll be like another job role that encompasses like all of these attributes and skills that we&#x27;ve used you might just be applying them differently but yeah I definitely will say like there is still part of me that goes like damn this thing is really good especially like when I&#x27;m working through I think that the front -end engineers are feeling it a lot more when like you know like some like boss back-end is just coming in and just raising a bunch of like these iOS PRs about in no context as to how to write any of this like an Xcode. It doesn&#x27;t have to deal with any of the hardships of writing in that IDE and just raising like a bunch of PRs. I definitely feel like they&#x27;re feeling it. But that being said, I always think that back-end engineers can adopt front -end engineer work, but going the other way around is very tricky.</p>
+      <p class="turn"><a class="at" href="#t=1352" data-t="1352">22:32</a><b class="who">Abrar Mahmood</b> So I think two things that really sort of stood out for me there so I think firstly I think it&#x27;s really important the fact that you&#x27;ve pointed out the need for the software engineering skills in particular because I don&#x27;t think software engine like my opinion is I don&#x27;t think software engineering in terms of what the role responsibilities are at the moment are surviving in any way like writing code is dead no one&#x27;s writing code</p>
+      <p class="turn"><a class="at" href="#t=1379" data-t="1379">22:59</a><b class="who">James Hartt</b> Commercially</p>
+      <p class="turn"><a class="at" href="#t=1379" data-t="1379">22:59</a><b class="who">Abrar Mahmood</b> Like</p>
+      <p class="turn"><a class="at" href="#t=1380" data-t="1380">23:00</a><b class="who">James Hartt</b> Like</p>
+      <p class="turn"><a class="at" href="#t=1380" data-t="1380">23:00</a><b class="who">Abrar Mahmood</b> It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1381" data-t="1381">23:01</a><b class="who">James Hartt</b> It will there&#x27;ll be museums where people are employed to write code by hand and you can</p>
+      <p class="turn"><a class="at" href="#t=1386" data-t="1386">23:06</a><b class="who">Abrar Mahmood</b> Probably</p>
+      <p class="turn"><a class="at" href="#t=1386" data-t="1386">23:06</a><b class="who">James Hartt</b> Go and watch them like a like what those sort of like western kind of like theme parks</p>
+      <p class="turn"><a class="at" href="#t=1393" data-t="1393">23:13</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1394" data-t="1394">23:14</a><b class="who">James Hartt</b> Or like or going like I mean no denigration to the Amish community but kind of like that like</p>
+      <p class="turn"><a class="at" href="#t=1400" data-t="1400">23:20</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1400" data-t="1400">23:20</a><b class="who">James Hartt</b> It will be like it&#x27;ll just be a curiosity like</p>
+      <p class="turn"><a class="at" href="#t=1404" data-t="1404">23:24</a><b class="who">Abrar Mahmood</b> Yeah. So yeah I think like it&#x27;s just not commercially viable to write code so like just</p>
+      <p class="turn"><a class="at" href="#t=1409" data-t="1409">23:29</a><b class="who">James Hartt</b> Yeah yeah.</p>
+      <p class="turn"><a class="at" href="#t=1410" data-t="1410">23:30</a><b class="who">Abrar Mahmood</b> I don&#x27;t think anyone&#x27;s doing that and I think the skills that software engineers or I would say good software engineers have are very transferable to a lot of different industries and I think these skills are very important regardless of whether whether you are writing the code yourself, or you are running a team to write the code. So I think like, I think a good idea is like, say, for example, you&#x27;ve got a tech lead that is speccing out tickets. And in the traditional world, pre-AI, you still wouldn&#x27;t be writing the code anyway. So if you were to substitute that for AI agents, the role of that tech lead is still kind of in place so I think that&#x27;s kind of what I see happening at the moment especially with what my day-to-day looks like so I&#x27;m still spending time thinking about what this feature actually is less and less so from a technical perspective as the models get better but more so how they fit into the product and that&#x27;s kind of how the role of a product engineer sort of comes into it so so I would say, so I&#x27;m currently working three days a week somewhere where I would describe myself as a product engineer. I&#x27;m spending negligible time, to be honest, from a technical perspective, because I set up the tools in place to make sure the technical part is taken care of as much as possible so I can focus on the product. And I think for me, that&#x27;s kind of where the bottleneck is at the moment. I think the other point that you mentioned which I think is really important is the idea of layers of abstraction so I think like I&#x27;ve said this in the past as well but like you&#x27;ve got assembly then you&#x27;ve got your compiled languages and then you&#x27;ve got your interpreted languages and then you&#x27;ve got DSLs etc and now you&#x27;ve got natural language I think what would be interesting to know is have you ever put that idea to test because I know for example spec-driven development like if we look in like if we look at their sort of ideologies and spec-driven development my understanding is you have your specs out they are comprehensive specs and you can probably do the equivalent of git ignore the entire code base and you can just keep getting your agent to build from your specs and you should more or less like have the same output how far have you sort of gone with that sort of idea of natural language is the thing right now</p>
+      <p class="turn"><a class="at" href="#t=1562" data-t="1562">26:02</a><b class="who">Besar Krasniqi</b> Yeah I wouldn&#x27;t necessarily say like I wouldn&#x27;t necessarily say it&#x27;s like my the way that I&#x27;m only working I&#x27;ve definitely given only working in natural language ago but I definitely</p>
+      <p class="turn"><a class="at" href="#t=1572" data-t="1572">26:12</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1572" data-t="1572">26:12</a><b class="who">Besar Krasniqi</b> Think there&#x27;s parts and aspects of my job specifically working so we work primarily in go specifically working with a fun language like that where there are still bits in there that need to be a little bit of guidance and you need to sort of refer to parts of like parts of the code which are like for example like goroutines like you like AI understands them but the way in which they&#x27;re set up at like our companies like we have custom ways of dealing with them where like AI can be told how to do it but there&#x27;s still nuances in which you need to know about the language itself so I wouldn&#x27;t say like I&#x27;m fully on this like spec-driven only that way I think like AI seems to really love like test driven development as well like it seems to always really push like that might be a company -wide thing as well but it seems to always really push like test driven development so I think that we&#x27;re like we&#x27;re still in, like, or at least, like, personally, I&#x27;m still in between, but I will say, like, I spend a lot of time writing in natural language, I spend a lot of time, and I&#x27;m not even really, like, I&#x27;m not even really reviewing, like, the aspects of, like, the coding language, like, it can be writing in Python, Swift, C#, or Go, or whatever language, because we have multiple repos, use completely different languages, right, like, that is never something that I&#x27;m, like, particularly looking out for it&#x27;s more about like it&#x27;s more about and this obviously comes back to like understanding knowledge and experience where I can sort of look at a problem and go like okay this is probably going to touch this part of the code which is going to be you know handled by you know these goroutines or this like asynchronous part of the code which notoriously agents have got wrong if that makes sense so it&#x27;s sort of like a gotcha sort of thing but yeah I would say like I&#x27;d say yeah we I spend a lot of time like writing in natural language and a lot of my a lot of the tasks that I give to AI are back in natural language and not really but that being said like it really depends on workflows like I know a lot of engineers that like still like to plan out like even like even the code and you know the files it&#x27;s going to touch and the exact plus minus of everything in their plan</p>
+      <p class="turn"><a class="at" href="#t=1689" data-t="1689">28:09</a><b class="who">Abrar Mahmood</b> Really</p>
+      <p class="turn"><a class="at" href="#t=1690" data-t="1690">28:10</a><b class="who">Besar Krasniqi</b> But I&#x27;ve sort</p>
+      <p class="turn"><a class="at" href="#t=1690" data-t="1690">28:10</a><b class="who">Abrar Mahmood</b> Wow</p>
+      <p class="turn"><a class="at" href="#t=1690" data-t="1690">28:10</a><b class="who">Besar Krasniqi</b> Of yeah</p>
+      <p class="turn"><a class="at" href="#t=1691" data-t="1691">28:11</a><b class="who">Abrar Mahmood</b> I thought</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Besar Krasniqi</b> But</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Abrar Mahmood</b> The days</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Abrar Mahmood</b> Of</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Besar Krasniqi</b> I&#x27;ve</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Abrar Mahmood</b> That</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Besar Krasniqi</b> Sort</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Abrar Mahmood</b> That</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Besar Krasniqi</b> Of</p>
+      <p class="turn"><a class="at" href="#t=1692" data-t="1692">28:12</a><b class="who">Abrar Mahmood</b> Are gone yeah</p>
+      <p class="turn"><a class="at" href="#t=1693" data-t="1693">28:13</a><b class="who">Besar Krasniqi</b> Yes then you know like within their plan it&#x27;s still written like what files they&#x27;re going to change and how many</p>
+      <p class="turn"><a class="at" href="#t=1698" data-t="1698">28:18</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1698" data-t="1698">28:18</a><b class="who">Besar Krasniqi</b> Additions that&#x27;s going to have etc sort of like we used to have on Cursor where it would show you like the</p>
+      <p class="turn"><a class="at" href="#t=1702" data-t="1702">28:22</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1702" data-t="1702">28:22</a><b class="who">Besar Krasniqi</b> File change but now I&#x27;ve definitely moved away from that like I focus solely on making sure the design and implementation makes sense reading that and going okay cool I I&#x27;m fully confident that like what you come back with is going to be what I want and then</p>
+      <p class="turn"><a class="at" href="#t=1715" data-t="1715">28:35</a><b class="who">Abrar Mahmood</b> Interesting.</p>
+      <p class="turn"><a class="at" href="#t=1715" data-t="1715">28:35</a><b class="who">Besar Krasniqi</b> I just let it</p>
+      <p class="turn"><a class="at" href="#t=1716" data-t="1716">28:36</a><b class="who">Abrar Mahmood</b> Interesting</p>
+      <p class="turn"><a class="at" href="#t=1716" data-t="1716">28:36</a><b class="who">Besar Krasniqi</b> Do its thing yeah</p>
+      <p class="turn"><a class="at" href="#t=1720" data-t="1720">28:40</a><b class="who">Abrar Mahmood</b> So what I&#x27;d be really interested to know is of course you work at a larger organization I&#x27;ll be interested to know what your processes are for either reviewing code or even just validating the outputs of your models so because where I work three days a week that currently is a little bit of a problem for us and we&#x27;ve taken various approaches to try and to try and mitigate that but it is still an issue so I&#x27;ll be curious to know like what your thoughts are so sort</p>
+      <p class="turn"><a class="at" href="#t=1752" data-t="1752">29:12</a><b class="who">Besar Krasniqi</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1752" data-t="1752">29:12</a><b class="who">Abrar Mahmood</b> Of tackling those sorts problems</p>
+      <p class="turn"><a class="at" href="#t=1754" data-t="1754">29:14</a><b class="who">Besar Krasniqi</b> So, yeah, there&#x27;s a couple of things. Things here so I think for myself like automated PR reviews should be done on a like a confidence level so we have automated PR reviews but it&#x27;s done on A-level where the implementation needs to be very simple like for example changing the color for you changing the button color or it needs to be something like very low level and the confidence in the AI needs to be super like very high so obviously each AI has like you know like ways that it judges etc so that&#x27;s the first initial bottleneck of getting like these quick and easy PRs that really don&#x27;t need any intervention the larger PRs I think I think we tried doing automated PRs like for everything and we realized that like way too much low quality code was going in way too many</p>
+      <p class="turn"><a class="at" href="#t=1794" data-t="1794">29:54</a><b class="who">Abrar Mahmood</b> Interesting.</p>
+      <p class="turn"><a class="at" href="#t=1794" data-t="1794">29:54</a><b class="who">Besar Krasniqi</b> Things that weren&#x27;t really thought about way too many things that weren&#x27;t really thought about and like weren&#x27;t architecturally sound or going in and so I think yeah I think we&#x27;re still like I think what&#x27;s happened now is we&#x27;ve developed skills to review PRs so</p>
+      <p class="turn"><a class="at" href="#t=1806" data-t="1806">30:06</a><b class="who">Abrar Mahmood</b> Interesting.</p>
+      <p class="turn"><a class="at" href="#t=1806" data-t="1806">30:06</a><b class="who">Besar Krasniqi</b> There&#x27;s company -wide company -wide and repo-wide skills where basically you can give that like and it DoorDash and I don&#x27;t know I&#x27;m not sure how much we can really go into this but we have like specific teams working on like repo-specific investigators which have like loads of context about the file that you&#x27;re working on the people that change that file the team that owns that the project of that team and you know like the idea of that team and that&#x27;s what really has enhanced like these like to trust these automated reviews basically and then in terms of like validating my own work like I&#x27;ll be honest I don&#x27;t I don&#x27;t view my own PRs anymore I only I only look at the PR description to make sure it matches what my plan was I spent a I spend 95 of my time reading through my plan and giving and sort of like this like loop engineering giving my agent a way to verify what it&#x27;s done and then once I have that and I&#x27;m confident that like it knows how to verify at at that point I can leave that and move on to the next task but you have to remember this comes from a place of working efficiently and working quickly in an ideal world you&#x27;ll sit there and you&#x27;ll read through your PR and you&#x27;ll understand everything that&#x27;s going in but it&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1872" data-t="1872">31:12</a><b class="who">Abrar Mahmood</b> Interesting</p>
+      <p class="turn"><a class="at" href="#t=1872" data-t="1872">31:12</a><b class="who">Besar Krasniqi</b> Not practical</p>
+      <p class="turn"><a class="at" href="#t=1873" data-t="1873">31:13</a><b class="who">Abrar Mahmood</b> So I I&#x27;m I&#x27;m fully on the other camp I review as little as possible right you&#x27;re saying ideally we do that yeah that&#x27;s just not happening anymore like for</p>
+      <p class="turn"><a class="at" href="#t=1881" data-t="1881">31:21</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1882" data-t="1882">31:22</a><b class="who">Abrar Mahmood</b> Me those</p>
+      <p class="turn"><a class="at" href="#t=1882" data-t="1882">31:22</a><b class="who">Besar Krasniqi</b> I think</p>
+      <p class="turn"><a class="at" href="#t=1882" data-t="1882">31:22</a><b class="who">Abrar Mahmood</b> Days</p>
+      <p class="turn"><a class="at" href="#t=1882" data-t="1882">31:22</a><b class="who">Besar Krasniqi</b> I think</p>
+      <p class="turn"><a class="at" href="#t=1882" data-t="1882">31:22</a><b class="who">Abrar Mahmood</b> Are</p>
+      <p class="turn"><a class="at" href="#t=1882" data-t="1882">31:22</a><b class="who">Besar Krasniqi</b> So</p>
+      <p class="turn"><a class="at" href="#t=1883" data-t="1883">31:23</a><b class="who">Abrar Mahmood</b> Long</p>
+      <p class="turn"><a class="at" href="#t=1883" data-t="1883">31:23</a><b class="who">Besar Krasniqi</b> Too</p>
+      <p class="turn"><a class="at" href="#t=1883" data-t="1883">31:23</a><b class="who">Abrar Mahmood</b> Gone</p>
+      <p class="turn"><a class="at" href="#t=1883" data-t="1883">31:23</a><b class="who">Besar Krasniqi</b> I think so too I don&#x27;t do that anymore but in an</p>
+      <p class="turn"><a class="at" href="#t=1886" data-t="1886">31:26</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1886" data-t="1886">31:26</a><b class="who">Besar Krasniqi</b> Ideal world and they&#x27;ll do well when you&#x27;re working on your own product you&#x27;ll know exactly what&#x27;s in there and you&#x27;ll know exactly what&#x27;s being put in and you know exactly what the architecture decisions are and you&#x27;ll know exactly where this like that part that I&#x27;m saying this is like you know like if time wasn&#x27;t like time wasn&#x27;t a problem you just went you know you had loads of time to do whatever the hell you wanted right I don&#x27;t but for me I don&#x27;t I don&#x27;t view any of my PR like I view my PR description and I spend 95 of my time viewing my plan and making sure it has a way to validate it work it&#x27;s work</p>
+      <p class="turn"><a class="at" href="#t=1914" data-t="1914">31:54</a><b class="who">Abrar Mahmood</b> Interesting</p>
+      <p class="turn"><a class="at" href="#t=1914" data-t="1914">31:54</a><b class="who">Besar Krasniqi</b> Once I&#x27;m confident that it knows how to do that then I&#x27;m okay with leaving that and then like coming back to it when basically it just needs to get people to review it</p>
+      <p class="turn"><a class="at" href="#t=1924" data-t="1924">32:04</a><b class="who">James Hartt</b> Do you ever find like when you do need to say like defend your work in a stand -up do you find you&#x27;re doing sort of post hoc sort of diagram creation just so that you can at least present something like or just sort of like not be flummoxed because I found when I was a previous job like there was times in stand -ups where he&#x27;s just like yeah I didn&#x27;t I don&#x27;t remember anything about that like it&#x27;s like it&#x27;s but everyone was happy with it like and it&#x27;s gone it&#x27;s certainly gone merged and through to production but like and obviously that was normally for a very simple feature but like yeah do you find that you&#x27;re like you&#x27;re almost yeah doing revision on like and how does that look in your workflow to make just to make make sure that you&#x27;re like, yeah, you&#x27;re ready to present, ready to stand up for what you&#x27;ve done, what</p>
+      <p class="turn"><a class="at" href="#t=1971" data-t="1971">32:51</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1972" data-t="1972">32:52</a><b class="who">James Hartt</b> You&#x27;ve, what</p>
+      <p class="turn"><a class="at" href="#t=1972" data-t="1972">32:52</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1972" data-t="1972">32:52</a><b class="who">James Hartt</b> You&#x27;ve done,</p>
+      <p class="turn"><a class="at" href="#t=1972" data-t="1972">32:52</a><b class="who">Besar Krasniqi</b> I think</p>
+      <p class="turn"><a class="at" href="#t=1973" data-t="1973">32:53</a><b class="who">James Hartt</b> Quote unquote.</p>
+      <p class="turn"><a class="at" href="#t=1974" data-t="1974">32:54</a><b class="who">Besar Krasniqi</b> Yeah I think that makes sense like I said like we&#x27;ve moved away from writing code ourselves so the real like the real parts in which you need to question your eyes through your planning but the way that I&#x27;ve set up my flows is always like I think I think this is the hard part right because we&#x27;ve moved so much across from AI like even from ai&#x27;s beginning era to now like it was all about like how good your prompt was and all that sort of stuff and now these models like these Opus 5.5 Fable you know like these models work so much better when they don&#x27;t have this large restrictive prompt which you&#x27;re telling get exactly what you need to do and you you know like you&#x27;re not giving it any room to wiggle and</p>
+      <p class="turn"><a class="at" href="#t=2007" data-t="2007">33:27</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2007" data-t="2007">33:27</a><b class="who">Besar Krasniqi</b> They usually perform worse in that case so but the way that I have it is any part that needs any part where the AI agent isn&#x27;t 100 sure or isn&#x27;t confident and I&#x27;ve got repo-specific skills which is like this is where way you should be confident you know like basically like I&#x27;ve done a lot around my own workflow but whenever it needs like it needs help like it always asks questions and I think that&#x27;s the point where you can start thinking and go like okay cool like this is this is the reason why I&#x27;m going to do it this way this is the reason I&#x27;m going to do it this way but I wouldn&#x27;t necessarily say it&#x27;s something that you get called up on like I&#x27;d say very rarely have I ever had to defend the decision as to like why I&#x27;ve done it this way if it works and you know it&#x27;s performing well and we have metrics and we have the dashboards and we have the alerts then yeah it&#x27;s fine going in that way but that might just be more of a cut like a company cultural thing because</p>
+      <p class="turn"><a class="at" href="#t=2052" data-t="2052">34:12</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2053" data-t="2053">34:13</a><b class="who">Besar Krasniqi</b> The point is that we are supposed to work quick and we experiment quick and we see what works and what doesn&#x27;t and we you know like we add a feature see if it works remove it add another feature see if it works you know ship it that sort of thing so we work in a very quick pace so it&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2065" data-t="2065">34:25</a><b class="who">James Hartt</b> It does</p>
+      <p class="turn"><a class="at" href="#t=2066" data-t="2066">34:26</a><b class="who">Besar Krasniqi</b> Not</p>
+      <p class="turn"><a class="at" href="#t=2066" data-t="2066">34:26</a><b class="who">James Hartt</b> Feel like the</p>
+      <p class="turn"><a class="at" href="#t=2066" data-t="2066">34:26</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2067" data-t="2067">34:27</a><b class="who">James Hartt</b> The blame game has to shift when you&#x27;re not generating the code</p>
+      <p class="turn"><a class="at" href="#t=2071" data-t="2071">34:31</a><b class="who">Besar Krasniqi</b> I</p>
+      <p class="turn"><a class="at" href="#t=2071" data-t="2071">34:31</a><b class="who">James Hartt</b> But</p>
+      <p class="turn"><a class="at" href="#t=2071" data-t="2071">34:31</a><b class="who">Besar Krasniqi</b> Think I</p>
+      <p class="turn"><a class="at" href="#t=2071" data-t="2071">34:31</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2071" data-t="2071">34:31</a><b class="who">Besar Krasniqi</b> Think it&#x27;s hard right because obviously you&#x27;re still responsible for the area that you&#x27;re putting it into but what</p>
+      <p class="turn"><a class="at" href="#t=2075" data-t="2075">34:35</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2075" data-t="2075">34:35</a><b class="who">Besar Krasniqi</b> I&#x27;m trying to say is that like the main thing that you&#x27;re focused on is getting something out that matches what we need</p>
+      <p class="turn"><a class="at" href="#t=2080" data-t="2080">34:40</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2080" data-t="2080">34:40</a><b class="who">Besar Krasniqi</b> And then like productionizing that or making that into a fully-fledged feature that can come later and that might be different discussions about how we tie it into like different bits but yeah experimentation and like working in a quick environment is definitely something that&#x27;s that&#x27;s like appreciated at my job.</p>
+      <p class="turn"><a class="at" href="#t=2097" data-t="2097">34:57</a><b class="who">Abrar Mahmood</b> So in terms of like your actual involvement on the feature end -to -end so of course that we&#x27;ve spoken quite a lot about the engineering part but if we take a step back what does your involvement look like in terms of this is a customer problem we need to solve like are you quite involved in that part of it and actually building out the feature before even looking at the code base or the IDE, or is it more that&#x27;s still a separate part in terms of responsibilities in the business and then it&#x27;s handed over to you to start looking at the tech side of</p>
+      <p class="turn"><a class="at" href="#t=2132" data-t="2132">35:32</a><b class="who">Besar Krasniqi</b> Yeah I would say that it&#x27;s a little bit mix of both so it really depends on what you&#x27;re working on but I would say like it&#x27;s definitely changed throughout my period being here you know at the beginning it was very well defined product work and we were basically just engineers that are working on break it like this is our product issue and we need you to figure out the engineering solution for that how many teams are involved and whatever but now I&#x27;d definitely say like and it was actually something we were doing more our second job as well like a lot more of like this is the product issue how would you tackle it and I think there&#x27;s a lot more of that now where because our bandwidth is so much like we have so much more bandwidth to focus on these things because we&#x27;re not sitting there and typing out code and like all that sort of bit because we we have so much bandwidth like we can get involved in these conversations and because and we like because we&#x27;re not product I think we can offer like such a different viewpoint in terms of like what&#x27;s capable what can we get out quick what&#x27;s going to take a lot of time where can we cut corners and not cut corners in terms of like ship out a bad product but where can we like remove parts which you thought were integral but we&#x27;re telling you like it&#x27;s probably not going to affect much and a lot of this more of like data -driven product involvement where it&#x27;s like we can like you know like we can create these SQL queries and you know like look at the code base and look at the data and Snowflake and get all these things and come back to you and say like actually we don&#x27;t think that these events are gonna like you know like we actually don&#x27;t think this feature is gonna perform that well with this but I was just doing this and like that is a lot of why do as well</p>
+      <p class="turn"><a class="at" href="#t=2220" data-t="2220">37:00</a><b class="who">Abrar Mahmood</b> Do you guys do anything to like for product team enablement so rather than them coming to you to talk to Snowflake or any other services that you guys are working with or whatever do you guys do anything to enable the product team to have these tools to answer these questions themselves</p>
+      <p class="turn"><a class="at" href="#t=2240" data-t="2240">37:20</a><b class="who">Besar Krasniqi</b> Yeah I think I like tooling is a massive initiative I think it&#x27;s and I wouldn&#x27;t I wouldn&#x27;t say there&#x27;s anything to do with like the company that I work at I think it&#x27;s just in general like convincing product people and convincing people that aren&#x27;t engineering that tooling is like tooling is a good investment is always tough</p>
+      <p class="turn"><a class="at" href="#t=2256" data-t="2256">37:36</a><b class="who">Abrar Mahmood</b> Interesting</p>
+      <p class="turn"><a class="at" href="#t=2256" data-t="2256">37:36</a><b class="who">Besar Krasniqi</b> But it is something that you know with AI now like it&#x27;s so easy to create these tools it&#x27;s just</p>
+      <p class="turn"><a class="at" href="#t=2263" data-t="2263">37:43</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2263" data-t="2263">37:43</a><b class="who">Besar Krasniqi</b> About creating them in a way which doesn&#x27;t like doesn&#x27;t look like AI slop and doesn&#x27;t and actually like fulfills a purpose where like I found a lot of times and I&#x27;m not sure about like what your guys experiences but like AI can be very verbose in its way that It just like it does love to like add a lot of like very useless features a lot of bits where you like yes that is part of my code base but I don&#x27;t really need that in tooling but yeah I definitely say like there is a big initiative pushed towards like and this comes back to it like so much of our bandwidth has been freed up but people still want more bandwidth freed up so you can do more like more of these tasks where other people can&#x27;t do whereas like looking up for I don&#x27;t know looking up for what name this is or like this title of this page that we have like that shouldn&#x27;t need engineering involvement and like if we if we say like this is gonna take two days of engineering effort and then like we will never have to disturb engineers with this again like you know you always have to be able to sort of like justify why you want tooling but I definitely say that there is initiative for it</p>
+      <p class="turn"><a class="at" href="#t=2324" data-t="2324">38:44</a><b class="who">Abrar Mahmood</b> Interesting because with me and like where I&#x27;m working at like it&#x27;s completely the other side basically what I&#x27;m doing is doing as much as possible to enable product to ship to production themselves like</p>
+      <p class="turn"><a class="at" href="#t=2336" data-t="2336">38:56</a><b class="who">Besar Krasniqi</b> Mm-hmm.</p>
+      <p class="turn"><a class="at" href="#t=2336" data-t="2336">38:56</a><b class="who">Abrar Mahmood</b> Without any engineering involvement so like I&#x27;m so I&#x27;m kind of like flipping it all on its head somewhat so I&#x27;m doing that on one side and then the other side is being basically a product engineer and so these two things are basically just the kind of fit hand in hand so like it&#x27;s kind of like in some ways I&#x27;m enabling the product team to do engineering and I&#x27;m learning product domain context so it&#x27;s that&#x27;s kind of like where I see things going in some way as well and the really interesting thing there is I the problems I am trying to use AI to help me with the most is basically solving non-technical problems like I think like in terms of like what I&#x27;m working on like the technical side of it is like the models are just so good at it like I think for me with the models at the moment they&#x27;re very good and like they&#x27;re just so good at mechanical work and like grunt work so to speak</p>
+      <p class="turn"><a class="at" href="#t=2395" data-t="2395">39:55</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2396" data-t="2396">39:56</a><b class="who">Abrar Mahmood</b> But whenever there&#x27;s product decisions that need to be made or taste in whatever needs to be delivered that&#x27;s where real human involvement needs to come in and for me it feels like it&#x27;s the product team that really need to be pushing that I think like a lot of ancillaries are around it like for example like from a technical perspective you really need to know what you&#x27;re doing to make sure security is like absolutely more important than ever right now because of everything else that&#x27;s going on but like once you&#x27;ve got once you&#x27;ve got that tackled and you&#x27;ve got a process for working on that frequently and other sort of ancillaries around it like considering performance and having the reviews for that I feel like I&#x27;m now in a place where that&#x27;s kind of taken care of. What, how do I use AR to actually push the product forward? And I think that for me is the real challenge at the moment.</p>
+      <p class="turn"><a class="at" href="#t=2452" data-t="2452">40:52</a><b class="who">Besar Krasniqi</b> Yeah you know I think that makes sense like I said like I think where can I like where can I have a really big company like ours it&#x27;s hard to get to that point where you know like yeah we have so much engineering bandwidth right but I think it&#x27;s hard to say right because the need for the amount of work that we have still doesn&#x27;t match the amount of people that we have at like our company like</p>
+      <p class="turn"><a class="at" href="#t=2474" data-t="2474">41:14</a><b class="who">Abrar Mahmood</b> All right.</p>
+      <p class="turn"><a class="at" href="#t=2474" data-t="2474">41:14</a><b class="who">Besar Krasniqi</b> There is a massive initiative and I think like I mean you can read about this everywhere right with the like all these big tech companies they&#x27;re still all hiring they still all have loads of roles to fill and what they&#x27;ve done because obviously this comes back to the bit where you were like are you a bit worried about your job or not like initially yes but then you come back and see like what happened was they realized oh my god like we can do so much more of engineers now and it just created this massive fuel of like instead of shipping 100 products we want a thousand products instead</p>
+      <p class="turn"><a class="at" href="#t=2501" data-t="2501">41:41</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2502" data-t="2502">41:42</a><b class="who">Besar Krasniqi</b> And like it didn&#x27;t ever drive down the demand but for me yeah like I definitely think that I wouldn&#x27;t be surprised if that&#x27;s the next place to Go but I still like I&#x27;m of the opinion that to be able to ship but at least like more like more deeper features to like a good extent you&#x27;re always going to need to have like some sort some person has an idea of like about system design system architectures load etc rather than just like being able to just say like here you go to someone who has absolutely no knowledge and has only like product like product inference say like oh here you go like and we might come to that point but at least personally like from what I&#x27;ve seen it&#x27;s not close at least not close where we are</p>
+      <p class="turn"><a class="at" href="#t=2543" data-t="2543">42:23</a><b class="who">Abrar Mahmood</b> Because I think like for me like we&#x27;re never considering the technicals like of course there needs to be someone technically owning the area that&#x27;s working on it but like I think that what I&#x27;ve found to work really well is like having cues in the code base for existing patterns for the model to develop them to develop on and like when you have that in place that in addition to like repo skills which are very lightweight sorry repo agent guidelines which are very lightweight to kind of point the agent in the right direction so so, for example, like, if, for example, there was, like, a CSV download button on your app that allows you to download some stuff, like, rather than doing it in line in the HTTP request, you do it asynchronously and then, like, you push a notification to the user either by email or whatever and that&#x27;s the established pattern for that. Like, that&#x27;s a pattern that can get built on so that the next time you need to, the next time the agent is aware that they need to build something along the lines of like file downloading it&#x27;s got that pattern to reference and it doesn&#x27;t just build it in line as well so I found that with the models getting better and having the right cues in place it does stuff like that really well the reason sorry just backing up the reason why I asked the thing about the whole product thing is because I was interested to know like you spent a bit of time talking about making sure your agent can validate what it does. But one of the things that I&#x27;ve personally found quite interesting is how does the agent know what&#x27;s right? Because if they&#x27;ve implemented something, their interpretation of what needs to be implemented might have been wrong to start with, and therefore the validation wasn&#x27;t correct either. But of course, if you&#x27;ve got your feature requirements defined on paper to start with and obviously that&#x27;s probably a little bit easier whereas that with what I&#x27;m doing that&#x27;s not so airtight to start with</p>
+      <p class="turn"><a class="at" href="#t=2663" data-t="2663">44:23</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2663" data-t="2663">44:23</a><b class="who">Abrar Mahmood</b> The features quite loose so that you kind</p>
+      <p class="turn"><a class="at" href="#t=2666" data-t="2666">44:26</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2666" data-t="2666">44:26</a><b class="who">Abrar Mahmood</b> Of need to spec out the feature really well</p>
+      <p class="turn"><a class="at" href="#t=2668" data-t="2668">44:28</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2668" data-t="2668">44:28</a><b class="who">Abrar Mahmood</b> To start with</p>
+      <p class="turn"><a class="at" href="#t=2669" data-t="2669">44:29</a><b class="who">Besar Krasniqi</b> See I think that yeah I think that&#x27;s probably that&#x27;s probably like the biggest difference we have where like everything that I do has got like an end date and we know what we want from it</p>
+      <p class="turn"><a class="at" href="#t=2677" data-t="2677">44:37</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2678" data-t="2678">44:38</a><b class="who">Besar Krasniqi</b> And there&#x27;s no ambiguity with what and I think like there&#x27;s no ambiguity with what we need back from the agent and I think that&#x27;s the best way to work like when there&#x27;s ambiguity and you allow the agent to sort of like make its decision itself that&#x27;s where you can go sort of like it can go sort of like wayward and not always get back what you what you thought it would or what you would have liked whereas like if you&#x27;re very explicit and tell like this is exactly what I want and you know what you want back from that&#x27;s what I&#x27;m talking about validation where you know what the end goal should be</p>
+      <p class="turn"><a class="at" href="#t=2704" data-t="2704">45:04</a><b class="who">Abrar Mahmood</b> Interesting.</p>
+      <p class="turn"><a class="at" href="#t=2705" data-t="2705">45:05</a><b class="who">Besar Krasniqi</b> And you just need to let the agent know and then only at that point does it actually ever disturb you the main</p>
+      <p class="turn"><a class="at" href="#t=2710" data-t="2710">45:10</a><b class="who">Abrar Mahmood</b> Interesting.</p>
+      <p class="turn"><a class="at" href="#t=2710" data-t="2710">45:10</a><b class="who">Besar Krasniqi</b> Thing the main thing for me is that the agent needs to be in a state where it doesn&#x27;t need any guidance from me it doesn&#x27;t need to ping me and that&#x27;s the best way for me to work is like once I know that I&#x27;m confident like you&#x27;re able to verify the work and I&#x27;ve looked at the plan and I&#x27;m happy with it now at this point I don&#x27;t want you to ping me at all unless like something critical comes up or you&#x27;re you know you like you&#x27;re missing some sort of credentials or something like that like I want you to just go on and do it and let me focus on the next bit of work which I&#x27;m now working</p>
+      <p class="turn"><a class="at" href="#t=2741" data-t="2741">45:41</a><b class="who">Abrar Mahmood</b> I think that&#x27;s a really good point yeah because I think for me like I have the responsibility to do that bit before it as well now so like it&#x27;s kind of like I think for me the second part I spend less time on and I&#x27;m spending more time on the first part of that and I think like with the first part of it the part that I find really interesting is I remember back in like think it was in like 2021 or 2022 there was a big thing about like GPT -3 the model I think it wrote like a newspaper article or something and like it kind of like set the internet on fire a little bit it was like oh my god this AI model has written in this grammatically perfect newspaper article now what it read was actually like not very good like it was like it was kind of tasteless but I find that really interesting because like if you fast forward to now that&#x27;s sort of towards the end of 2026 if you get a model to write a newspaper article it might be incrementally better grammatically but in terms of taste I&#x27;m not sure how much it&#x27;s really moved on so I think like that&#x27;s why like in terms of where I see like the real sort of brains going into is I think the mechanical work of like writing stuff or like writing code or like doing things I think like that will quite quickly and perhaps even exponentially get better given how good it is already like I think that comes by no surprise but I think like the idea of like innovation and actually coming up with killer ideas is really where things are going because I&#x27;ve personally been trying to experiment as well so that one of the things that I&#x27;ve been trying to do is I&#x27;m finding it really difficult to understand the product in the in the domain that I&#x27;m kind of working in because it&#x27;s a very specific domain that I&#x27;ve never worked in before and for me to learn like everything about it to say for example I was working at like a business in like health for example there&#x27;s probably lots of rules and regulations sort of in that domain and yes I can go out and ask the agent to discover what these rules and regulations are but once I&#x27;ve got that information perhaps perhaps there&#x27;s something else that I&#x27;m supposed to be aware of before designing a feature that I don&#x27;t like I don&#x27;t know to us so it&#x27;s kind of like you don&#x27;t know what you don&#x27;t know and like I can&#x27;t really get an agent very easily to help me with that I can&#x27;t just say go find me five new features to implement like okay maybe I&#x27;ll get it to do some competitor analysis or whatever but like it&#x27;s not really going to come up with that real sort of innovation in terms of what needs to be done in a product to push it forward and I think that&#x27;s kind of what I&#x27;ve found quite challenging and interesting at the moment so I think like trying to come up with a technique to do that is it&#x27;s definitely going to be quite tricky but I think like the engineering side of it like things are moving so quickly and I think like the major bottleneck in engineering like for me is the whole review the whole reviewing sort of part of it like making sure what you&#x27;re actually building is correct I think that assuming you&#x27;ve got your written requirements for that then I think that&#x27;s a lot simpler but like but if you want to ask the question of does this feature actually solve the customer&#x27;s problem. I think that&#x27;s a harder question to answer. So that&#x27;s kind of why that I was kind of interested in the whole reviewing thing. Sorry, went on a bit there, you know. What would be good is if you have any advice for someone who&#x27;s sort of starting out into engineering and software today like what you think would be a good way to sort of get into it like and perhaps</p>
+      <p class="turn"><a class="at" href="#t=2967" data-t="2967">49:27</a><b class="who">Besar Krasniqi</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2968" data-t="2968">49:28</a><b class="who">Abrar Mahmood</b> Like what to focus on</p>
+      <p class="turn"><a class="at" href="#t=2969" data-t="2969">49:29</a><b class="who">Besar Krasniqi</b> Yeah I think I think from my perspective like understanding the system like system architecture is the number one thing so there&#x27;s a lot of times I think we can all we can all agree like AI is never wrong or it never thinks it&#x27;s wrong so it&#x27;s always coming back to you with very definitive answers of saying yes like this is it this is it and you need to be the one to challenge those and say like actually no I think it&#x27;s hard to like it&#x27;s hard to understand based on like the way the roles are moving like what&#x27;s the best way like what&#x27;s the best thing and most important thing to focus on but I think like from my perspective like if I was to do this all again like I would very much be focused on how to make most use most use of the tools around you so that means experimenting with like I this is my opinion and like I this isn&#x27;t like backed by date or anything but honestly like I don&#x27;t really feel too much of a difference between like all the top end of the models like the ChatGPT Opus like all of like all of the top end models seem to perform very similar and like even like the Chinese models that we&#x27;ve been messing around like Kimi and stuff like that like very good models I would say like learn the tools that you have and be comfortable always switching to like something new and like the new thing I think like in now there&#x27;s nothing set in stone there&#x27;s no one tool like I said like Cursor came in sort of dominated and then Claude came in sort of dominated and now we have like all these other apps like I use pi.dev which is basically just like a very yeah like a very bare bones and like super customizable like terminal based coding but so many so many different people use so many different things so be comfortable learning new bits I think that&#x27;s probably my most key advice is like and be comfortable with these AI tools don&#x27;t feel like afraid to like try out new things</p>
+      <p class="turn"><a class="at" href="#t=3070" data-t="3070">51:10</a><b class="who">Abrar Mahmood</b> And also enjoy problem solving</p>
+      <p class="turn"><a class="at" href="#t=3072" data-t="3072">51:12</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=3072" data-t="3072">51:12</a><b class="who">Besar Krasniqi</b> Yeah yeah I think that&#x27;s the main one if you don&#x27;t</p>
+      <p class="turn"><a class="at" href="#t=3074" data-t="3074">51:14</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=3074" data-t="3074">51:14</a><b class="who">Besar Krasniqi</b> Enjoy that I don&#x27;t think you&#x27;re gonna have a great</p>
+      <p class="turn"><a class="at" href="#t=3075" data-t="3075">51:15</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=3075" data-t="3075">51:15</a><b class="who">Besar Krasniqi</b> Time</p>
+      <p class="turn"><a class="at" href="#t=3076" data-t="3076">51:16</a><b class="who">James Hartt</b> Divorce</p>
+      <p class="turn"><a class="at" href="#t=3076" data-t="3076">51:16</a><b class="who">Abrar Mahmood</b> Absolutely</p>
+      <p class="turn"><a class="at" href="#t=3076" data-t="3076">51:16</a><b class="who">James Hartt</b> Yourself from process and try and get a higher level of enjoyment I did have one little thing I wanted to add like obviously you&#x27;re our first guest and this will come as a bit of surprise we&#x27;ll get better at introducing this is a guest but I thought there is our little logo for AgentSee is called Seymour so he sees more and basically if you could have a look at that I&#x27;ll send the link to you and you can pick a pose or a chain of emotions and that will be yours forevermore and we&#x27;ll find out a way to credit that&#x27;s yours so like a stupid little token gift to our first guest</p>
+      <p class="turn"><a class="at" href="#t=3116" data-t="3116">51:56</a><b class="who">Besar Krasniqi</b> Sounds good. All right,</p>
+      <p class="turn"><a class="at" href="#t=3119" data-t="3119">51:59</a><b class="who">James Hartt</b> So nice</p>
+      <p class="turn"><a class="at" href="#t=3120" data-t="3120">52:00</a><b class="who">Besar Krasniqi</b> Thanks so</p>
+      <p class="turn"><a class="at" href="#t=3120" data-t="3120">52:00</a><b class="who">James Hartt</b> And</p>
+      <p class="turn"><a class="at" href="#t=3120" data-t="3120">52:00</a><b class="who">Besar Krasniqi</b> Much everyone,</p>
+      <p class="turn"><a class="at" href="#t=3121" data-t="3121">52:01</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=3121" data-t="3121">52:01</a><b class="who">Abrar Mahmood</b> All right</p>
+      <p class="turn"><a class="at" href="#t=3121" data-t="3121">52:01</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=3121" data-t="3121">52:01</a><b class="who">Abrar Mahmood</b> Well</p>
+      <p class="turn"><a class="at" href="#t=3122" data-t="3122">52:02</a><b class="who">James Hartt</b> Great to talk to you okay</p>
+      <p class="turn"><a class="at" href="#t=3123" data-t="3123">52:03</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=3123" data-t="3123">52:03</a><b class="who">Besar Krasniqi</b> All right, thanks,</p>
+      <p class="turn"><a class="at" href="#t=3124" data-t="3124">52:04</a><b class="who">Abrar Mahmood</b> Thank you</p>
+      <p class="turn"><a class="at" href="#t=3124" data-t="3124">52:04</a><b class="who">Besar Krasniqi</b> Cheers,</p>
+      <p class="turn"><a class="at" href="#t=3124" data-t="3124">52:04</a><b class="who">Abrar Mahmood</b> Very much and</p>
+      <p class="turn"><a class="at" href="#t=3125" data-t="3125">52:05</a><b class="who">Besar Krasniqi</b> Cheers,</p>
+      <p class="turn"><a class="at" href="#t=3125" data-t="3125">52:05</a><b class="who">Abrar Mahmood</b> I&#x27;ll see you later</p>
+      <p class="turn"><a class="at" href="#t=3127" data-t="3127">52:07</a><b class="who">James Hartt</b> Perfect</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">Besar Krasniqi</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">James Hartt</b> Bye</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">Besar Krasniqi</b> You.</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">James Hartt</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">Besar Krasniqi</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">Abrar Mahmood</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">Besar Krasniqi</b> You.</p>
+      <p class="turn"><a class="at" href="#t=3128" data-t="3128">52:08</a><b class="who">Abrar Mahmood</b> You bye</p>
+      <p class="turn"><a class="at" href="#t=3129" data-t="3129">52:09</a><b class="who">James Hartt</b> You.</p>
+    </details>
+  </section>
+
+  <section class="section" id="contact">
+    <p class="kicker">06 — Classifieds</p>
+    <h2>Everything below reaches both of us directly. No sequence, no drip, no CRM.</h2>
+
+    <div class="classifieds">
+
+      <a class="ad" href="/twenty-questions/">
+        <span class="ad-head">Public notice</span>
+        <span class="ad-title">Twenty questions before you build</span>
+        <span class="ad-body">
+          Like the toy that guessed what you were thinking, but for software.
+          Think of something, answer twenty questions in your own assistant, and
+          it guesses what it should be, writes the brief, and asks who is going
+          to run it. Sometimes the answer is you.
+        </span>
+        <span class="ad-cue">Start &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:show@agentsee.work?subject=AgentSee%3A%20Come%20on%20the%20show">
+        <span class="ad-head">Wanted</span>
+        <span class="ad-title">Come on the show</span>
+        <span class="ad-body">
+          People who have run an agency, bought from one, or been chewed up by one.
+          Especially if your experience contradicts ours.
+        </span>
+        <span class="ad-cue">Pitch yourself &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:hello@agentsee.work?subject=AgentSee%3A%20Follow%20the%20build">
+        <span class="ad-head">Subscriptions</span>
+        <span class="ad-title">Follow the build</span>
+        <span class="ad-body">
+          Streams, episodes, and what we get wrong. Low volume, no marketing, and
+          we'll tell you when it stops being interesting.
+        </span>
+        <span class="ad-cue">Get the updates &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:hello@agentsee.work?subject=AgentSee%3A%20You%27re%20wrong">
+        <span class="ad-head">Corrections</span>
+        <span class="ad-title">Tell us we're wrong</span>
+        <span class="ad-body">
+          If you think the premise is nonsense, we would much rather hear it now than
+          in two years. The strongest disagreement gets a whole episode.
+        </span>
+        <span class="ad-cue">Take the swing &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:hello@agentsee.work?subject=AgentSee%3A%20Build%20and%20run">
+        <span class="ad-head">Situations vacant</span>
+        <span class="ad-title">Build it with us, then let us run it</span>
+        <span class="ad-body">
+          Operational software for a business that needs it working next year, not
+          just finished. Built with you in the room, then run by us on a monthly
+          retainer. You'll hear what we charge before you hear a pitch; the twenty
+          questions are the way in.
+        </span>
+        <span class="ad-cue">Start the conversation &rarr;</span>
+      </a>
+
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="colophon">
+    <span>AgentSee Podcast &middot; Episode 6</span>
+    <span>Released 1 December 2026</span>
+    <span>Set in Newsreader</span>
+  </div>
+  <nav class="links social" aria-label="AgentSee elsewhere">
+    <!-- rel="me" is load-bearing: Mastodon verifies a profile link by looking for
+         a reciprocal one here. Without it the field shows unverified. -->
+    <a href="/podcast/">Podcast</a>
+    <a href="/twenty-questions/">Twenty questions</a>
+    <a href="/seymour/">Seymour</a>
+    <a href="/shortformbegone/">ShortformBeGone</a>
+    <a rel="me" href="https://mastodon.social/@agentseework">Mastodon</a>
+    <a href="https://bsky.app/profile/agentsee.work">Bluesky</a>
+    <a href="https://www.youtube.com/@agentseework">YouTube</a>
+    <a href="https://www.twitch.tv/agentseework">Twitch</a>
+    <a href="https://www.instagram.com/agentsee.work/">Instagram</a>
+    <a href="https://x.com/agentseework">X</a>
+    <a href="https://www.linkedin.com/company/agentseework">LinkedIn</a>
+  </nav>
+  <p class="footer-note">
+    Printed by nobody. No trackers, no cookies, no analytics, no third-party requests
+    of any kind — this page loads only what it serves itself. If that ever changes,
+    it will say so right here, and in the <a href="/privacy/">privacy notice</a>.
+  </p>
+</footer>
+
+<script src="/assets/eye.js" defer></script>
+<script src="/assets/player.js" defer></script>
+<script src="/assets/seymour-data.js" defer></script>
+<script src="/assets/seymour-core.js" defer></script>
+<script src="/assets/seymour-face.js" defer></script>
+</body>
+</html>
