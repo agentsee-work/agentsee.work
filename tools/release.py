@@ -610,6 +610,12 @@ def main():
             files[k] = info
         elif name in ("episode.mp3", "episode.mp4"):
             warn(f"{name} missing: assemble has not rendered it")
+    off = (qc.get("picture") or {}).get("wrong") or []
+    if off:
+        warn(
+            f"episode.mp4: the picture is not the one the edit asks for at {len(off)} of "
+            f"{qc['picture']['checked']} moments checked (out/qc.json): render it again before anyone watches it"
+        )
     for c in clip_entries:
         for key in ("file", "poster", "poster_jpg", "captions"):
             p = out / c[key]

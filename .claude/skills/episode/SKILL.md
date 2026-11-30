@@ -73,8 +73,9 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    `episode.json` so `cut.py` reproduces that edit, then re-run cut, assemble
    and clips. Episode 0 chose `tightest`.
 6. **Check the QC.** `out/qc.json`: every deliverable within 1 LU of -16 LUFS
-   and under -1 dBTP, chapters present in the mp3, caption count sane. Look at
-   `out/contact.png`.
+   and under -1 dBTP, chapters present in the mp3, caption count sane,
+   `picture.wrong` empty (assemble stops the run when the video is not the
+   picture the edit asks for). Look at `out/contact.png`.
 7. **Clips.** `./tools/clips.py <slug> --propose 8`, read the candidates and
    the transcript, choose 3 to 5 passages that stand alone (a claim and a
    reason, ending on a line), write `clips.json`, run `./tools/clips.py <slug>`.
