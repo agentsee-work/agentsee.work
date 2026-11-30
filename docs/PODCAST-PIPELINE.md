@@ -353,6 +353,24 @@ The whole mix is then limited, normalised once more, and *measured*. `qc.json`
 holds measurements of the written files. See `THEME-MUSIC.md` for why not
 the forecast.
 
+The picture is measured too. The sound is cut from the edit list by one
+route and the picture by another, and for seven episodes nothing compared
+the two. The first episode with a moved passage went to review with every
+frame after the move wrong and every other number right: levels, captions,
+chapters. `assemble.py` now sets the finished video against the two-up at
+moments spread across the episode and each side of every join where the
+edit leaves the recording's order. At each, the frame the edit list asks
+for (or its neighbour, since a seek lands within a frame) has to be closer
+than the frames three and six frames and a second either side of it. A
+wrong moment stops the run, after `qc.json` has recorded it (`picture`),
+and `release.py` warns of it, which `approve` refuses.
+`./tools/assemble.py <slug> --check-picture` runs it again on what is
+rendered. It catches the picture of another moment, and a slip of three
+frames or more where somebody is moving; between people sitting still a
+slip looks the same as none. The lesson is the general one: a check on the words and
+the sound says nothing about the picture, so each deliverable gets its
+own measurement against the edit.
+
 ## The release
 
 Assemble and clips make the media. `release.py` makes everything a

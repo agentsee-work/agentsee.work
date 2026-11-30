@@ -626,6 +626,68 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
     return out
 
 
+def picture_check(edl, video, twoup, din, fps, moments=24):
+    """Is the picture the one the edit list asks for? The sound is cut from
+    the edit list by one route and the picture by another, and nothing else
+    compares the two: the first episode with a moved passage went to review
+    with every frame after the move wrong, and its levels, captions and
+    chapters all correct.
+
+    For moments spread across the episode, and one each side of every join
+    where the edit leaves the recording's order, the frame of the finished
+    video is set against the two-up: the frame the edit list puts there
+    (or its neighbour either side, since a seek lands within a frame), and
+    the frames three and six frames and a second before and after it. The
+    right one has to be the closest, and close. Returns what was checked and
+    the moments that were not right; small grey frames, a minute or two.
+
+    What it catches is the picture of another moment, and a slip of three
+    frames or more where somebody is moving. Between people who are sitting
+    still a slip looks the same as none."""
+    import subprocess
+
+    w, h = 160, 90
+    one = 1 / fps
+
+    def frame(path, t):
+        r = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{max(0.0, t):.3f}", "-i", str(path), "-frames:v", "1"]
+            + ["-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"],
+            capture_output=True,
+        )
+        return np.frombuffer(r.stdout, dtype=np.uint8).astype(np.int16) if len(r.stdout) == w * h else None
+
+    src = [it for it in edl["items"] if it["type"] == "src"]
+    long_ = [it for it in src if it["t1"] - it["t0"] >= 1.5 and it["out"] > 1.0]
+    pick = long_[:: max(1, len(long_) // moments)]
+    for a, b in zip(src, src[1:]):
+        if b["t0"] < a["t0"] or b["t0"] - a["t1"] > 30:  # where episode_video starts another branch
+            before = max((x for x in long_ if x["out"] <= a["out"]), key=lambda x: x["out"], default=None)
+            after = min((x for x in long_ if x["out"] >= b["out"]), key=lambda x: x["out"], default=None)
+            pick += [x for x in (before, after) if x is not None]
+    checked, wrong = 0, []
+    for it in sorted({id(x): x for x in pick}.values(), key=lambda x: x["out"]):
+        mid = (it["t1"] - it["t0"]) / 2
+        got = frame(video, din + it["out"] + mid)
+        near = [frame(twoup, it["t0"] + mid + off) for off in (0.0, -one, one)]
+        if got is None or near[0] is None:
+            continue  # past the end of a bounded render
+        checked += 1
+        far = [frame(twoup, it["t0"] + mid + off) for off in (-3 * one, 3 * one, -6 * one, 6 * one, -1.0, 1.0)]
+        right = min(float(np.abs(got - x).mean()) for x in near if x is not None)
+        others = [float(np.abs(got - x).mean()) for x in far if x is not None]
+        if right > 8.0 or (others and right > min(others) + 0.5):
+            wrong.append(
+                {
+                    "t": round(din + it["out"] + mid, 2),
+                    "src": round(it["t0"] + mid, 2),
+                    "right": round(right, 2),
+                    "others": [round(x, 2) for x in others],
+                }
+            )
+    return {"checked": checked, "wrong": wrong}
+
+
 def src_to_out_safe(edl, t, shift):
     """The output second just before a cut at source second t."""
     last = max(
@@ -666,6 +728,11 @@ def main():
         action="store_true",
         help="only captions, transcript, chapters and thumbnail, from the last render",
     )
+    ap.add_argument(
+        "--check-picture",
+        action="store_true",
+        help="render nothing: set out/episode.mp4 against the edit list again and record it in out/qc.json",
+    )
     ap.add_argument("--edl", help="an edit list other than edl.json")
     ap.add_argument("--tag", help="a variant: audio only, to out/variants/<tag>.mp3, nothing else touched")
     ap.add_argument("--fast", action="store_true", help="fast, lower-quality encodes")
@@ -700,6 +767,20 @@ def main():
             die(f"cue {v} not in {CUES.relative_to(ROOT)} — run cues.py / loop.py first")
     out = d / "out"
     out.mkdir(exist_ok=True)
+    if a.check_picture:
+        for p in (out / "episode.mp4", d / "mix" / "twoup.mp4", out / "qc.json"):
+            if not p.exists():
+                die(f"{p.relative_to(ROOT)} missing: nothing rendered to check")
+        qc = load_json(out / "qc.json")
+        qc["picture"] = picture_check(
+            edl, out / "episode.mp4", d / "mix" / "twoup.mp4", qc["timings"]["dialogue_in"], m["fps"]
+        )
+        save_json(out / "qc.json", qc)
+        ok = qc["picture"]["checked"] - len(qc["picture"]["wrong"])
+        print(f"  picture: the right frame at {ok} of {qc['picture']['checked']} moments checked against the edit")
+        for x in qc["picture"]["wrong"]:
+            print(f"    wrong at {hms(x['t'], frac=False)} (recording {hms(x['src'], frac=False)})")
+        return 1 if qc["picture"]["wrong"] else 0
     qc = {"slug": a.slug, "rendered": dt.datetime.now().isoformat(timespec="seconds")}
 
     # audio
@@ -881,12 +962,25 @@ def main():
         )
         contact(video, out / "contact.png")
         print(f"  {video.relative_to(ROOT)}  {qc['episode_mp4_duration']:.1f}s  {qc['episode_mp4']['lufs']:.1f} LUFS")
+        qc["picture"] = picture_check(edl, video, twoup, timings["dialogue_in"], m["fps"])
+        print(
+            f"  picture: the right frame at {qc['picture']['checked'] - len(qc['picture']['wrong'])} "
+            f"of {qc['picture']['checked']} moments checked against the edit"
+        )
 
     qc["timings"] = timings
     qc["chapters"] = chapters
     qc["edl"] = {"items": len(edl["items"]), "removed_seconds": edl["removed_seconds"], "duration": edl["duration"]}
     save_json(out / "qc.json", qc)
     print(f"{(out / 'qc.json').relative_to(ROOT)}")
+    if (qc.get("picture") or {}).get("wrong"):
+        # after qc.json is written, so the record of what was wrong is kept
+        die(
+            "the picture is not the one the edit asks for at "
+            + ", ".join(hms(x["t"], frac=False) for x in qc["picture"]["wrong"][:8])
+            + (" and more" if len(qc["picture"]["wrong"]) > 8 else "")
+            + ": the video is out of step with the sound; out/qc.json has every moment"
+        )
     for k in ("dialogue", "episode_wav", "episode_mp3", "episode_mp4"):
         if qc.get(k):
             flag = "" if abs(qc[k]["lufs"] - a.target) <= 1.0 and qc[k]["tp"] <= a.tp + 0.3 else "  OFF TARGET"
