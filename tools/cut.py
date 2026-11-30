@@ -32,6 +32,12 @@ found on a 2 ms energy envelope of the summed dialogue, and assemble.py
 crossfades 20 ms across each join. That is what makes a cut inaudible: not
 where the transcript thinks a word ends, but where the sound actually does.
 
+A passage can also be moved (moves.json beside removals.json): quoted by its
+first and last words (`from`, `to`) and the words it lands `after` or
+`before`. It is cut as everything else is and then set down in the new
+place, with the card of any chapter that starts inside it. The edit list is
+in output order, so a move is only another order of the same stretches.
+
 Chapters come from a chapters.json you write (or Riverside's guesses in the
 manifest) and become cards in the nearest seam after the chapter time; with
 no seam within --chapter-window the chapter is a marker only.
@@ -191,6 +197,12 @@ def main():
         help="removals.json: [{phrase, near} | {t0, t1}], editorial cuts; "
         "default is the episode's removals.json if it exists",
     )
+    ap.add_argument(
+        "--moves",
+        help="moves.json: [{from, to, after | before[, why, near, near_to]}], passages set down elsewhere; "
+        "default is the episode's moves.json if it exists",
+    )
+    ap.add_argument("--no-moves", action="store_true", help="leave every passage where it was said")
     ap.add_argument("--out", help="where to write the EDL (default edl.json)")
     ap.add_argument(
         "--quiet-join-db",
@@ -981,40 +993,40 @@ def main():
             reason[r0:r1] = 0
 
     # ── chapters ──────────────────────────────────────────────────────────
+    def find_quote(phrase, near, what):
+        """The word indexes (first, last) of a quoted phrase, matched on
+        one speaker's own run of words so a backchannel from the other
+        person in the middle of it does not break the match."""
+        want = [tok(x) for x in phrase.split() if tok(x)]
+        hits = []
+        for p in m["participants"]:
+            idx = [k for k, w in enumerate(words) if w["spk"] == p["short"]]
+            toks_ = [tok(words[k]["w"]) for k in idx]
+            for k in range(len(toks_) - len(want) + 1):
+                if toks_[k : k + len(want)] == want:
+                    hits.append((idx[k], idx[k + len(want) - 1]))
+        if not hits:
+            die(f"{what}: {phrase!r} is not in the transcript (check transcript/transcript.txt)")
+        if len(hits) > 1:
+            if near is None:
+                die(
+                    f"{what}: {phrase!r} is said {len(hits)} times, at "
+                    + ", ".join(hms(words[h[0]]["t0"]) for h in hits)
+                    + "; quote more of it, or add t0"
+                )
+            hits.sort(key=lambda h: abs(words[h[0]]["t0"] - near))
+        return hits[0]
+
+    def quietest(t_a, t_b):
+        i_a, i_b = max(0, int(t_a / HOP)), min(n, int(t_b / HOP))
+        if i_b <= i_a:
+            return t_a
+        return (i_a + int(np.argmin(env[i_a:i_b]))) * HOP
+
     chapters = []
     if not a.no_chapters:
         src = load_json(a.chapters) if a.chapters else m.get("chapters", [])
         kw = [words[i] for i in kept]
-
-        def find_quote(phrase, near, what):
-            """The word indexes (first, last) of a quoted phrase, matched on
-            one speaker's own run of words so a backchannel from the other
-            person in the middle of it does not break the match."""
-            want = [tok(x) for x in phrase.split() if tok(x)]
-            hits = []
-            for p in m["participants"]:
-                idx = [k for k, w in enumerate(words) if w["spk"] == p["short"]]
-                toks_ = [tok(words[k]["w"]) for k in idx]
-                for k in range(len(toks_) - len(want) + 1):
-                    if toks_[k : k + len(want)] == want:
-                        hits.append((idx[k], idx[k + len(want) - 1]))
-            if not hits:
-                die(f"{what}: {phrase!r} is not in the transcript (check transcript/transcript.txt)")
-            if len(hits) > 1:
-                if near is None:
-                    die(
-                        f"{what}: {phrase!r} is said {len(hits)} times, at "
-                        + ", ".join(hms(words[h[0]]["t0"]) for h in hits)
-                        + "; quote more of it, or add t0"
-                    )
-                hits.sort(key=lambda h: abs(words[h[0]]["t0"] - near))
-            return hits[0]
-
-        def quietest(t_a, t_b):
-            i_a, i_b = max(0, int(t_a / HOP)), min(n, int(t_b / HOP))
-            if i_b <= i_a:
-                return t_a
-            return (i_a + int(np.argmin(env[i_a:i_b]))) * HOP
 
         for i, c in enumerate(src):
             if i == 0 and c.get("t0", 0) <= head + 5 and not c.get("at"):
@@ -1105,6 +1117,59 @@ def main():
                 chapters.append({"title": c["title"], "t0": c["t0"], "card": False})
                 print(f"  chapter '{c['title']}' at {hms(c['t0'])}: no seam within {a.chapter_window}s, marker only")
 
+    # ── moves ─────────────────────────────────────────────────────────────
+    # A passage said late that belongs earlier (a guest explains the thing
+    # properly only once someone asks), or the other way about. The editor
+    # quotes its first and last words and the words it lands after or before;
+    # each of the three edges is the quietest moment between the quoted word
+    # and its neighbour. Nothing is removed by a move: the stretches that
+    # survive every other rule are set down in another order further on.
+    mv_path = pathlib.Path(a.moves) if a.moves else d / "moves.json"
+    moves = []
+    if mv_path.exists() and not a.no_moves:
+
+        def edge_before(i):
+            w = words[i]
+            prev = max((o["t1"] for o in words if o is not w and o["t1"] <= w["t0"] + 0.02), default=head)
+            lo, hi = max(prev + 0.02, w["t0"] - 0.5), w["t0"] - 0.02
+            return quietest(lo, hi) if hi - lo >= 0.02 else quietest(w["t0"] - 0.08, w["t0"] + 0.02)
+
+        def edge_after(i):
+            w = words[i]
+            nxt = min((o["t0"] for o in words if o is not w and o["t0"] >= w["t1"] - 0.02), default=tail)
+            lo, hi = w["t1"] + 0.02, min(nxt - 0.02, w["t1"] + 0.5)
+            return quietest(lo, hi) if hi - lo >= 0.02 else quietest(w["t1"] - 0.02, w["t1"] + 0.08)
+
+        for r in load_json(mv_path):
+            what = f"move {(r.get('why') or r.get('from'))!r}"
+            if not r.get("from") or not r.get("to") or bool(r.get("after")) == bool(r.get("before")):
+                die(
+                    f"{what}: wants 'from' and 'to' (the passage's first and last words) and one of 'after' or 'before'"
+                )
+            i_from, _ = find_quote(r["from"], r.get("near"), f"{what}, 'from'")
+            _, i_to = find_quote(r["to"], r.get("near"), f"{what}, 'to'")
+            b0, b1 = edge_before(i_from), edge_after(i_to)
+            if b1 <= b0:
+                die(f"{what}: 'to' ({hms(b1)}) is not after 'from' ({hms(b0)})")
+            if r.get("after"):
+                _, i_l = find_quote(r["after"], r.get("near_to"), f"{what}, 'after'")
+                land, side = edge_after(i_l), "after"
+            else:
+                i_l, _ = find_quote(r["before"], r.get("near_to"), f"{what}, 'before'")
+                land, side = edge_before(i_l), "before"
+            if b0 - 0.03 < land < b1 + 0.03:
+                die(f"{what}: it would land at {hms(land)}, inside or against itself ({hms(b0)} - {hms(b1)})")
+            if any(mv["t0"] < b1 and mv["t1"] > b0 for mv in moves):
+                die(f"{what}: overlaps another move")
+            moves.append(
+                {"t0": round(b0, 3), "t1": round(b1, 3), "to": round(land, 3), "side": side, "why": r.get("why", "")}
+            )
+            loud = [hms(x) for x in (b0, b1, land) if env[min(n - 1, int(x / HOP))] > thr + 8]
+            print(
+                f"  {what}: {hms(b0)} - {hms(b1)} ({b1 - b0:.1f}s) goes {side} {r.get(side)!r} ({hms(land)})"
+                + (f"; on sound, not silence, at {', '.join(loud)}: listen to that join" if loud else "")
+            )
+
     if a.debug:
         t_a, t_b = a.debug
         print(f"  debug {t_a:.2f}-{t_b:.2f}: t  reason prot silent dB")
@@ -1122,7 +1187,7 @@ def main():
             continue
         g0, g1 = c["seam"]
         mid = snap_quiet(env, (g0 + g1) / 2, -(g1 - g0) / 2 + 0.02, (g1 - g0) / 2 - 0.02)
-        card = {"type": "card", "name": None, "number": None, "title": c["title"], "dur": a.card_dur}
+        card = {"type": "card", "name": None, "number": None, "title": c["title"], "dur": a.card_dur, "_t0": c["t0"]}
         placed = False
         for k in range(len(items) - 1):
             if (
@@ -1144,6 +1209,45 @@ def main():
                     break
         if not placed:
             c["card"] = False
+    # the moves: each passage lifted out, with the card of any chapter that
+    # starts inside it, and set down at its landing. Every stretch is cut at
+    # the three edges first, and remembers where it stood (`_i`), so a join
+    # the move made is told from one the recording had.
+    eps = 0.03
+    for mv in moves:
+        for b in (mv["t0"], mv["t1"], mv["to"]):
+            for k, it in enumerate(items):
+                if it["type"] == "src" and it["t0"] + eps < b < it["t1"] - eps:
+                    items[k : k + 1] = [
+                        {"type": "src", "t0": it["t0"], "t1": round(b, 3)},
+                        {"type": "src", "t0": round(b, 3), "t1": it["t1"]},
+                    ]
+                    break
+    for k, it in enumerate(items):
+        it["_i"] = k
+    for mv in moves:
+        what = f"move {mv['why']!r} ({hms(mv['t0'])} - {hms(mv['t1'])})"
+        inside = [
+            k
+            for k, it in enumerate(items)
+            if (it["type"] == "src" and it["t0"] >= mv["t0"] - eps and it["t1"] <= mv["t1"] + eps)
+            or (it["type"] == "card" and mv["t0"] <= it["_t0"] < mv["t1"])
+        ]
+        if not any(items[k]["type"] == "src" for k in inside):
+            die(f"{what}: nothing of the passage survives the cut")
+        if inside != list(range(inside[0], inside[-1] + 1)):
+            die(f"{what}: the passage is not in one piece (another move went into it)")
+        block, rest = items[inside[0] : inside[-1] + 1], items[: inside[0]] + items[inside[-1] + 1 :]
+        if mv["side"] == "after":
+            before = [k for k, it in enumerate(rest) if it["type"] == "src" and it["t1"] <= mv["to"] + eps]
+            at = (max(before, key=lambda k: rest[k]["t1"]) + 1) if before else 0
+        else:
+            after = [k for k, it in enumerate(rest) if it["type"] == "src" and it["t0"] >= mv["to"] - eps]
+            at = min(after, key=lambda k: rest[k]["t0"]) if after else len(rest)
+        if at == inside[0]:
+            die(f"{what}: it is there already")
+        items = rest[:at] + block + rest[at:]
+        mv["seconds"] = round(sum(it["t1"] - it["t0"] for it in block if it["type"] == "src"), 3)
     num = 1
     for it in items:
         if it["type"] == "card":
@@ -1158,6 +1262,8 @@ def main():
             r0, r1 = int(p_["t1"] / HOP), int(q_["t0"] / HOP)
             why = (int(np.bincount(reason[r0:r1]).argmax()) or 3) if r1 > r0 else 3
             xf = 0.06 if why in (3, 4, 5) else 0.02
+            if q_["_i"] != p_["_i"] + 1:
+                xf = 0.06  # a join a move made: two rooms' worth of tone apart
         else:
             xf = 0.06
         if p_["type"] == "src":
@@ -1165,6 +1271,9 @@ def main():
         if q_["type"] == "src":
             # out of a card's silence the speech starts at once: a short fade
             q_["xf_in"] = 0.02 if p_["type"] == "card" else xf
+    for it in items:
+        it.pop("_i", None)
+        it.pop("_t0", None)
     duration = edl_finalise(items)
 
     out_chapters = [{"title": chapters[0]["title"] if chapters else "Start", "out": 0.0}]
@@ -1240,6 +1349,9 @@ def main():
         "source_seconds": round(tail - head, 3),
         "stats": stats,
     }
+    if moves:
+        # only when there are any: every reader that minds the order asks for this
+        edl["moves"] = moves
     save_json(edl_path, edl)
 
     print(f"{edl_path.relative_to(ROOT) if edl_path.is_relative_to(ROOT) else edl_path}")

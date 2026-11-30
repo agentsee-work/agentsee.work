@@ -145,6 +145,20 @@ that word out, leave that alone, start the section here — go in
 `removals.json`, by phrase near a time or by seconds, with `keep: true` for a
 span no rule may touch, and are applied before the rules.
 
+A passage can be moved as well as cut. On the second guest episode the guest
+described a project, the talk ran on for four minutes about what became of
+it, and only then did a host step back and ask what it was; the clear
+answer belonged before the story. `moves.json` names the passage by its
+first and last words (`from`, `to`) and the words it lands `after` or
+`before`, all quoted from the transcript like a chapter. `cut.py` cuts
+everything as it always does and then sets the passage's stretches down in
+the new place, with the card of any chapter that starts inside it. Nothing
+else had to learn much, because an edit list was already a list of stretches
+in output order: the captions and the transcript are sorted by when a word
+is heard, and a clip keeps the order of the recording. Each edge of a move is
+a join between two moments that were minutes apart, so listen to all three;
+`cut.py` says which of them fell on sound.
+
 The second review found words being clipped next to cuts. Two causes. The
 pause rule was measuring silence on the audio alone, and a soft word — "them",
 "the" — sits below the silence threshold, so a pause that ran into one ate
