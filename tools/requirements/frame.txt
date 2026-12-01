@@ -1,0 +1,11 @@
+# build/venv-frame: OpenCV, for finding each person's face in their camera (frame.py).
+#
+# Asked for: opencv-python-headless. numpy came with it.
+#
+# Frozen on 1 Dec 2026 from the venv episode 7 was framed in, with
+# `pip freeze`: Python 3.14.4 on Ubuntu 26.04, Linux x86_64 (glibc 2.43).
+# The face model is not a package: frame.py fetches YuNet
+# (face_detection_yunet_2023mar.onnx, opencv_zoo, MIT) to build/models/ and
+# checks its sha256.
+numpy==2.5.5
+opencv-python-headless==5.1.0.95

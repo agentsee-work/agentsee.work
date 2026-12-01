@@ -72,7 +72,10 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    `./tools/variants.py <slug> --choose <tag>`: it records the settings in
    `episode.json` so `cut.py` reproduces that edit, then re-run cut, assemble
    and clips. Episode 0 chose `tightest`.
-6. **Check the QC.** `out/qc.json`: every deliverable within 1 LU of -16 LUFS
+6. **Check the QC.** `framing` should show each face whole in its panel
+   nearly all the time (`whole_after`); look at `./tools/frame.py <slug>
+   --sheet` (`mix/framing.png`) when someone sat to one side or moved about,
+   and say if a panel still cuts a face. Then `out/qc.json`: every deliverable within 1 LU of -16 LUFS
    and under -1 dBTP, chapters present in the mp3, caption count sane,
    `picture.wrong` empty (assemble stops the run when the video is not the
    picture the edit asks for). Look at `out/contact.png`.
