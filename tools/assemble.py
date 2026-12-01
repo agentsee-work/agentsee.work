@@ -512,7 +512,7 @@ def frame_plan(items, fps):
     return plan
 
 
-def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=None, limit=None):
+def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=None, limit=None, travel=None):
     """The whole picture in one encode: the kept stretches of the two-up
     trimmed frame-exact and joined, chapter cards held for their length,
     the title and end cards faded in and out, the mixed audio (encoded
@@ -520,7 +520,11 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
     muxed in. It used to be two encodes — the joined
     stretches to an intermediate file, then that file between the cards —
     and the intermediate took a minute and a half on every render to be
-    thrown away."""
+    thrown away.
+
+    `travel` is the guest's eye leaving each card for the corner of the
+    picture (cards.travellers): {"title" or a card's name: (pattern, frames,
+    fit)}, laid over the talk from the frame the card ends on."""
     cards = d / "cards"
     title, end = cards / "title.mp4", cards / "end.mp4"
     for p in (title, end):
@@ -567,6 +571,10 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
             groups.append(("card", (it, nf)))
     if cur:
         groups.append(("src", cur))
+    # The eye that is still to play over the talk: (pattern, frames, the frame it has reached). A branch
+    # shorter than what is left hands the rest to the next one; a card puts its own in its place.
+    travel = travel or {}
+    riding = (*travel["title"][:2], 0) if travel.get("title") else None
     for i, (kind, g) in enumerate(groups):
         if kind == "src":
             first = g[0][0]
@@ -582,9 +590,20 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
             ]
             expr = "+".join(f"between(n,{sf_ - first},{sf_ + nf - 1 - first})" for sf_, nf in g)
             total_frames = sum(nf for _, nf in g)
-            filt.append(f"[{k}:v]select='{expr}',setpts=N/FRAME_RATE/TB,trim=end_frame={total_frames}[s{i}]")
+            cut_ = f"[{k}:v]select='{expr}',setpts=N/FRAME_RATE/TB,trim=end_frame={total_frames}"
+            if riding:
+                pattern, frames, at = riding
+                k += 1
+                cmd += ["-framerate", str(fps), "-start_number", str(at), "-i", pattern]
+                filt.append(f"{cut_}[b{i}]")
+                filt.append(f"[{k}:v]format=yuva420p,setpts=N/FRAME_RATE/TB[o{i}]")
+                filt.append(f"[b{i}][o{i}]overlay=0:0:eof_action=pass:format=yuv420[s{i}]")
+                riding = (pattern, frames, at + total_frames) if at + total_frames < frames else None
+            else:
+                filt.append(f"{cut_}[s{i}]")
         else:
             it, nf = g
+            riding = (*travel[it["name"]][:2], 0) if travel.get(it["name"]) else None
             cmd += ["-loop", "1", "-framerate", str(fps), "-t", str(it["dur"]), "-i", cards / f"{it['name']}.png"]
             filt.append(f"[{k}:v]format=yuv420p,setsar=1,trim=start_frame=0:end_frame={nf},setpts=PTS-STARTPTS[s{i}]")
         k += 1
@@ -955,7 +974,20 @@ def main():
                 f"  the encoder overshot {a.tp} dBTP: the video's audio dipped "
                 + ", ".join(f"{db:.1f} dB at {hms(t, frac=False)}" for t, db in sorted(dips.items()))
             )
-        video = episode_video(d, edl, twoup, d / "mix" / "episode.m4a", timings, chapters_path, a, m)
+        travel = {}
+        if guest:
+            # the guest's eye leaves each card for the corner and plays there, over the talk
+            from cards import travellers
+
+            names = ["title"] + [it["name"] for it in edl["items"] if it["type"] == "card"]
+            travel = travellers(d, guest, theme, m["fps"], names)
+            secs = round(next(iter(travel.values()))[1] / m["fps"], 2) if travel else 0
+            off = sorted(k for k, v in travel.items() if v[2] > 4.0)
+            print(f"  the eye leaves {len(travel)} cards for the corner, {secs}s each time")
+            if off:
+                print(f"  warning: the eye does not leave from where these cards drew it: {', '.join(off)}")
+            qc["travel"] = {"cards": len(travel), "seconds": secs, "off": off}
+        video = episode_video(d, edl, twoup, d / "mix" / "episode.m4a", timings, chapters_path, a, m, travel=travel)
         qc["episode_mp4"] = measure(video)
         qc["episode_mp4_duration"] = float(
             run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video]).stdout.strip()

@@ -103,7 +103,9 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    pose or chain of Seymour's the guest has claimed in the office, if they
    have, into `episode.json` as `"seymour"`: the cards, the art, the
    thumbnail and the clips are drawn with it from the next
-   `run --from cards`, and `approve` takes whatever they hold on the day and
+   `run --from cards`, the eye leaves the title card and each chapter card
+   for the top left corner and plays there over the talk (look at one such
+   moment in the video before it goes to review), and `approve` takes whatever they hold on the day and
    renders again if it changed. Say which it is when you report the
    episode's state; never set or change it by hand. When the guest has
    approved on the office, and the user says the assets are approved, and
