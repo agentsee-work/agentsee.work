@@ -287,7 +287,7 @@ def travel_axes(guest, rate):
 
     def ramp(a, b, secs):
         n = max(2, round(secs * rate))
-        return [lerp(a, b, ease(f / n)) for f in range(1, n + 1)]
+        return [lerp(a, b, ease(f / n)) for f in range(1, n)] + [dict(b)]
 
     if guest["chain"]:
         played = chain_frames(guest["chain"], rate)

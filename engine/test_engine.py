@@ -7537,7 +7537,11 @@ class FaceTest(unittest.TestCase):
             (title[0], title[-1]), (ea.step_axes("asleep"), ea.step_axes("wry")), "he wakes, and lands on theirs"
         )
         self.assertEqual(len(title), len(plain))
-        self.assertEqual((end[0], end[-1]), (ea.step_axes("wry"), ea.step_axes("closed")), "from theirs, he closes")
+        self.assertEqual(
+            (end[0], end[-1]), (ea.step_axes("wry"), ea.step_axes("asleep")), "from theirs, he goes to sleep"
+        )
+        lead = round(cards.END_LEAD * rate)
+        self.assertTrue(all(fr == end[0] for fr in end[:lead]), "still while the end card fades in")
         for name in ea.CHAINS:
             if name in ea.RESERVED_CHAINS:
                 continue
@@ -7546,7 +7550,22 @@ class FaceTest(unittest.TestCase):
             end = cards.card_frames("end", "signoff", rate, f, 19 * rate)
             self.assertLessEqual(len(title), 6 * rate, f"{name} fits the title card with a second to hold")
             self.assertEqual(title[0]["lt"], ea.step_axes("asleep")["lt"], f"{name}: he starts asleep")
-            self.assertEqual(end[-1], ea.step_axes("closed"), name)
+            self.assertEqual(end[-1], ea.step_axes("asleep"), name)
+            self.assertLessEqual(len(end), 18 * rate, f"{name} fits the end card with a second to hold")
+            played = cards.chain_frames(name, rate)
+            self.assertTrue(all(fr == played[0] for fr in end[:lead]), f"{name} waits for the card to fade in")
+            self.assertEqual(end[lead : lead + len(played)], played, f"{name} plays on the end card")
+            # the eye that leaves a card for the corner: from the card's pose into the chain, whole, then still
+            ride = cards.travel_axes(f, rate)
+            glide = round(cards.TRAVEL["glide"] * rate)
+            self.assertEqual(ride[glide : glide + len(played)], played, f"{name} plays whole in the corner")
+            self.assertEqual(ride[glide - 1], played[0], f"{name}: the glide lands on the chain's first step")
+            still = round((cards.TRAVEL["hold"] + cards.TRAVEL["fade"]) * rate)
+            self.assertEqual(len(ride), glide + len(played) + still)
+            self.assertTrue(all(fr == played[-1] for fr in ride[-still:]), f"{name} holds where the chain ends")
+        ride = cards.travel_axes(wry, rate)
+        self.assertEqual(ride[-1], ea.step_axes("wry"), "a pose: he ends on it")
+        self.assertIn(ea.step_axes("attentive"), ride, "having turned to attentive on the way")
         tight = cards.card_frames(
             "title", "intro", rate, self.show.face({"seymour": {"kind": "chain", "name": "lose-interest"}}), 4 * rate
         )
