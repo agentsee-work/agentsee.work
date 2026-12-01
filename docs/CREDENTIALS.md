@@ -497,6 +497,25 @@ minting another. Service accounts exist on every plan now, with lower rate
 limits below Business (1,000 reads and 100 writes an hour, 1,000 requests a
 day on Families); the engine uses a few dozen a day.
 
+And for a second: **the archive account**, on the workstation an episode is
+produced on. Putting a review round up, reading a guest's notes and
+approving all read or write the private archive, and through the app each
+one asks for a person at the screen, which a half-hour upload does not
+otherwise need. So those steps have their own, smaller credential, and
+staging, the one step that makes anything public, keeps the prompt.
+
+- An R2 token named `podcast-archive`: Object Read & Write on
+  `agentsee-podcast-archive` and no other bucket. Filed as `R2 archive token`
+  (API Credential: `username` the Access Key ID, `credential` the Secret
+  Access Key) in a vault of its own, **Archive**, with nothing else in it.
+- A service account, `Archive`, with read on the **Archive** vault and no
+  other. Its token is filed as `Archive service account` in **Security**,
+  and sits on the workstation at `~/.config/agentsee/archive-account`, mode
+  600. `tools/episode.py` hands it to `op run` with `tools/archive.env`.
+- What a thief of that file gets: the private archive, to read and to
+  write, until the service account is deleted in 1Password. Not the media
+  bucket, not Engineering. Deleting the file puts the prompts back.
+
 **The SSH agent.** 1Password can hold the key for `mail.agentsee.work` and
 require biometric confirmation per use, which is a real improvement over a key
 sitting in `~/.ssh` — the box is about to become somewhere both of us log into.
