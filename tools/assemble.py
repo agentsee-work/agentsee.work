@@ -261,9 +261,10 @@ def bus_signature(m, args):
     }
 
 
-def twoup_signature(m, args):
+def twoup_signature(m, args, framing=None):
     """What the two-up picture is a function of."""
     return {
+        "framing": {k: [v["x0"], v["moves"]] for k, v in (framing or {}).items()},
         "tracks": [
             [
                 p["short"],
@@ -453,12 +454,18 @@ def chapter_cards(d, edl, theme, guest=None):
     return made
 
 
-def two_up(d, m, args):
+def two_up(d, m, args, framing=None):
     """The full-length picture: every participant side by side, at the
-    arrangement the XML described (negative centre = left), no audio."""
+    arrangement the XML described (negative centre = left), no audio.
+
+    Each panel is a slice of one camera. `framing` (frame.plan) says where
+    each person's slice sits as the recording runs, so the panel looks at
+    the face; without it the slice is the middle of the camera."""
+    from frame import crop_x
+
     out = d / "mix" / "twoup.mp4"
     side = d / "mix" / "twoup.json"
-    sig = twoup_signature(m, args)
+    sig = twoup_signature(m, args, framing)
     if out.exists() and not args.force:
         cached = load_json(side) if side.exists() else None
         if cached == sig:
@@ -475,9 +482,11 @@ def two_up(d, m, args):
         # centre crop to the panel's aspect, then scale to the panel
         cw = min(w, int(h * pw / ph))
         ch = min(h, int(w * ph / pw))
+        pl = (framing or {}).get(p["short"])
+        x = f"'{crop_x(pl, w)}'" if pl and pl["slice"] == cw else f"(iw-{cw})/2"
         filt.append(
             f"[{i}:v]tpad=start_duration={video_offset(p)},"
-            f"crop={cw}:{ch}:(iw-{cw})/2:(ih-{ch})/2,"
+            f"crop={cw}:{ch}:{x}:(ih-{ch})/2,"
             f"scale={pw}:{ph}:flags=lanczos,setsar=1,fps={m['fps']}[p{i}]"
         )
     filt.append("".join(f"[p{i}]" for i in range(n)) + (f"hstack=inputs={n}[v]" if n > 1 else "null[v]"))
@@ -964,7 +973,26 @@ def main():
         made = chapter_cards(d, edl, theme, guest)
         if made:
             print(f"  chapter cards: {', '.join(made)}")
-        twoup = two_up(d, m, a)
+        # where each panel looks: at the face, a place per section of the edit (frame.py)
+        from frame import faces, plan
+
+        found = faces(d, m)
+        framing = plan(found, m["participants"], edl, len(m["participants"])) if found else None
+        if framing:
+            keep = ("sections", "glides", "whole_before", "whole_after")
+            qc["framing"] = {k: {x: v.get(x) for x in keep} for k, v in framing.items()}
+            print(
+                "  framing: the face whole in its panel "
+                + ", ".join(
+                    f"{k} {100 * (v.get('whole_after') or 0):.1f}%"
+                    f" (from the middle {100 * (v.get('whole_before') or 0):.1f}%)"
+                    for k, v in framing.items()
+                )
+            )
+        else:
+            qc["framing"] = None
+            print("  warning: no faces found (build/venv-frame?): each panel is cut from the middle of its camera")
+        twoup = two_up(d, m, a, framing)
         print(f"  {twoup.relative_to(ROOT)}")
         (d / "mix" / "cut.mp4").unlink(missing_ok=True)
         dips = aac_under(wav, d / "mix" / "episode.m4a", a.tp)

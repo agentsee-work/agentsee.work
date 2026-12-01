@@ -28,6 +28,7 @@ The podcast pipeline, one tool per stage, driven by `episode.py`:
 | `align.py` | Forced alignment of the verbatim words to the whole track: boundaries to a frame, which Whisper's are not; words with no sound under them marked as ghosts, and segments Whisper itself doubted while the other speaker was talking marked the same. |
 | `cut.py` | The edit as data: fillers, stammers, pauses, chapter cards, review notes. Writes `edl.json`. |
 | `cards.py` | Title and end cards animated through `eyeanim.py`'s chains; chapter cards. |
+| `frame.py` | Where each person's face is in their camera, and so where their panel looks: one place per section of the edit, a slow glide when someone settles elsewhere. `--sheet` to look at it. |
 | `assemble.py` | Gate, match and mix the voices, lay the cues, cut and compose the video. Every deliverable. |
 | `clips.py` | Vertical clips from `clips.json`, both hosts stacked, captions lit word by word. |
 | `office.py` | The guest office's records, read from the archive: `notes` seeds `removals.json` from the guest's confirmed cuts and the notes from what they gave; `approve` refuses without each guest's approval and, for a guest's episode, both hosts' approvals of the round on the engine, mints the episode number, redoes the render with it and records the approvals; `approve --dry-run` says what it would do and writes nothing. |

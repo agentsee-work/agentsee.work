@@ -54,6 +54,7 @@ from eplib import (
     video_offset,
     wrap_two,
 )
+from frame import clip_place, faces
 from show import CLIP_ZONES, build
 
 FONT_DIR = ROOT / "build" / "fonts"
@@ -200,7 +201,7 @@ def snap(t, words, before=True):
     return t
 
 
-def render_clip(d, m, words, bus, clip, idx, args, theme, plate, fontdir, edl):
+def render_clip(d, m, words, bus, clip, idx, args, theme, plate, fontdir, edl, found=None):
     out_dir = d / "out" / "clips"
     out_dir.mkdir(parents=True, exist_ok=True)
     t0, t1 = clip["t0"], clip["t1"]
@@ -261,8 +262,10 @@ def render_clip(d, m, words, bus, clip, idx, args, theme, plate, fontdir, edl):
             filt.append("".join(pieces) + f"concat=n={len(pieces)}:v=1:a=0[j{i}]")
         mine = speech_intervals([x for x in ws if x["spk"] == p["short"]], merge_gap=0.6, pad=0.1)
         on = "+".join(f"between(t,{a:.2f},{b:.2f})" for a, b in mine) or "0"
+        # the panel looks at the face: one place for the whole clip, from where the face was over it (frame.py)
+        x, y = clip_place(found, p, [(it["t0"], it["t1"]) for it in local["items"]], cw, ch)
         filt.append(
-            f"{src}crop={cw}:{ch}:(iw-{cw})/2:(ih-{ch})/2,"
+            f"{src}crop={cw}:{ch}:{x}:{y},"
             f"scale={pw}:{ph}:flags=lanczos,setsar=1,fps={m['fps']},"
             f"drawbox=x=0:y=0:w=8:h=ih:color={sig}@1.0:t=fill:enable='gt({on},0)'[v{i}]"
         )
@@ -379,12 +382,15 @@ def main():
     edl = load_json(d / "edl.json") if (d / "edl.json").exists() and not a.raw else None
     print("  " + ("following edl.json" if edl else "raw ranges, no edit applied"))
     bus = dialogue_sum(d, m)
+    found = faces(d, m)
+    if not found:
+        print("  warning: no faces found (build/venv-frame?): each panel is cut from the middle of its camera")
 
     def one(i, c):
         c = dict(c)
         c["t0"] = round(snap(c["t0"], words, before=True), 3)
         c["t1"] = round(snap(c["t1"], words, before=False), 3)
-        out, got, ncues, dur, nitems = render_clip(d, m, words, bus, c, i, a, theme, plate, FONT_DIR, edl)
+        out, got, ncues, dur, nitems = render_clip(d, m, words, bus, c, i, a, theme, plate, FONT_DIR, edl, found)
         lvl = f"{got['lufs']:.1f} LUFS" if got else "?"
         return (
             f"{out.relative_to(ROOT)}  {dur:.1f}s from {c['t1'] - c['t0']:.1f}s  "

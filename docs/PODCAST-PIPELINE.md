@@ -660,6 +660,41 @@ the WAV against it now that there is no XML (What Riverside is for, above).
 The audio is decoded once from the top and windowed in memory: a seek into a
 file's padding is not to be trusted to land where it was asked.
 
+**A panel cut from the middle of a camera is right only for someone who
+sits in the middle.** With three people each panel is a third of a camera's
+width, and a head with headphones fills most of that. Episode 7's guest sat
+to one side and moved: his face was cut by the edge of his panel for 30% of
+the kept time, and the hosts' for under 1%. `frame.py` finds each face twice
+a second (YuNet in OpenCV, `build/venv-frame`; about three minutes for a
+fifty-minute recording, kept in `mix/faces.json`) and plans where each
+person's slice sits:
+
+- **One place per section**, a section being what plays between two cards,
+  so the framing changes behind a card. A passage `cut.py` moved is a
+  section of its own. The place is the middle of where the face was over the
+  section's kept time. On episode 7 this alone took the guest's face from
+  whole in its panel 70.1% of the time to 97.9%.
+- **Still within a section, unless the face leaves for good.** When the face
+  is cut by the slice's edge for more than fifteen seconds (`frame.LEAN`)
+  the section is divided there, each part gets its place, and the slice
+  glides between them over two seconds. A lean and back is left alone.
+  Episode 7 has two glides, both the guest's, and reaches 99.4%; following
+  every six-second lean made nine glides for 99.7%, which is a camera that
+  will not sit still.
+
+`assemble.py` builds the two-up from the plan (the crop's x is an expression
+of time, so it is one encode as before), rebuilds it when the plan changes,
+and records `framing` in `qc.json`: per person, `sections`, `glides`, and
+the share of kept looks with the face whole in the panel from the middle of
+the camera (`whole_before`) and as planned (`whole_after`). A clip's panels
+are wider than tall, so `clips.py` takes one place per person for the whole
+clip, the face's middle across the panel and 45% of the way down it.
+`./tools/frame.py <slug> --sheet` draws `mix/framing.png`: each camera at
+eight moments with the middle slice in red and the planned one in green.
+Without the venv the render warns and cuts from the middle. Height is not
+planned: a panel of the episode is the camera's full height, so someone who
+sits low stays low.
+
 **720p.** Both cameras recorded at 1280x720, which is a studio setting as
 much as a camera limit. The two-up upscales each panel by half to fill
 1080p, as Riverside's own layout does. The clips do not upscale at all: two
@@ -787,6 +822,8 @@ python3 -m venv build/venv-transcribe     # only needed without erm
 build/venv-transcribe/bin/pip install -r tools/requirements/transcribe.txt
 python3 -m venv build/venv-stage          # boto3, for staging
 build/venv-stage/bin/pip install -r tools/requirements/stage.txt
+python3 -m venv build/venv-frame          # OpenCV, for finding faces: where each panel looks
+build/venv-frame/bin/pip install -r tools/requirements/frame.txt
 
 ./tools/episode.py new ep1 ~/Downloads/ep1 \
     --title "Running our own mail server, on purpose"   # a folder of track downloads; --guest <id> and --names
