@@ -506,10 +506,24 @@ draws the mark for the episode asks `show.face()`:
 |---|---|---|
 | Title card (`cards.py`) | wakes through `intro`, lands on the pose where it would land on `alert` | wakes to attentive, then plays the chain and holds where it ends |
 | Chapter cards (`cards.py`, `assemble.py`) | the pose | the chain's last pose; a chapter card is a still, so the chain does not play there |
-| End card (`cards.py`) | starts on the pose, then `signoff` closes it | plays the chain, then `signoff` closes it |
+| Over the talk, after the title card and every chapter card (`cards.travellers`, `assemble.py`) | leaves the card for the top left corner, turns to attentive on the way and back into the pose, holds, fades | leaves the card for the corner, plays the chain at its own pace, holds, fades |
+| End card (`cards.py`) | holds the pose, then goes to sleep | plays the chain twice, then goes to sleep |
 | Thumbnail (`assemble.py`), episode art (`release.py`) | the pose | the chain's last pose |
 | Clip plate, and so every clip and poster (`clips.py`) | the pose | the chain's last pose |
 | The episode's page (`site.py`) | beside the guest, moving | beside the guest, playing |
+
+The eye over the talk is there because a card shows him for under three
+seconds and holds him still: a guest with a chain saw it move twice in an
+episode. When a card ends he stays, glides from where the card drew him to
+the corner in 0.6 s, plays, holds a second and fades in half a second
+(`cards.TRAVEL`); about three and a half seconds for a short chain. The
+sclera is filled, and a soft roundel of the card's black travels behind
+him, because his lines are cream and a wall can be too. The card's length
+does not change. The frames are PNG sequences with alpha under
+`cards/travel/`, made again when the claim or a card's layout changes, and
+`qc.json` records them as `travel` (`cards`, `seconds`, and `off`: cards
+whose own eye the first frame does not sit on). The hosts' own episodes
+have none.
 
 The stills under `cards/` are kept from render to render, so
 `cards/face.json` records whose eye they were drawn with, and a change
