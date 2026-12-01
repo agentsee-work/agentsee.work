@@ -551,7 +551,11 @@ plain words rather than quoted), and an approve button each, recorded
 like the release's host signatures (who, when, from where, the hash of
 the round's record) and mirrored to `episodes/<slug>/review/hosts.json`,
 which the pipeline's `approve` and `stage` require of every host for a
-guest's episode. The
+guest's episode. `hosts_needed` in `config.json` lowers that for the weeks
+a host is away: with 1, either host's approval is enough, and the first
+host to tick a guest's times books the highest of those ticks without
+waiting for the other. Without the line every host is needed, as before.
+The release is not lowered: each version carries every host's signature. The
 approval is a second signature made and kept like the release's: the name
 typed, the address, the time, the IP and device, and the hash of the
 round's record, with the clips vetoed named as the review's `release.json`

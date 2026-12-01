@@ -50,6 +50,7 @@ from publish import bluesky, instagram, mastodon, threads, x, youtube
 
 DAY0 = (dt.date.today() + dt.timedelta(days=10)).isoformat()
 DAY1 = (dt.date.today() + dt.timedelta(days=11)).isoformat()
+ledger.CONFIG.pop("hosts_needed", None)  # the suite's gates take every host; a test that takes fewer says so
 EP_URL = "https://agentsee.work/podcast/ep9/"
 MEDIA = "https://media.agentsee.work/podcast/ep9/"
 
@@ -4735,6 +4736,41 @@ class EngineTest(unittest.TestCase):
         )
         self.assertIn("Abrar could not make any of them (away that fortnight)", m.get_content())
         self.assertIn("Declined: Abrar could not make any of them", drained()[1])
+        # One host is enough while the other is away (config.json's hosts_needed): the first ticks book the
+        # guest's highest among them, and a host who can do none leaves it to the other.
+        import review
+
+        was = dict(schedule.booking(c, gb["id"]))
+        with (
+            unittest.mock.patch.dict(ledger.CONFIG, {"hosts_needed": 1}),
+            unittest.mock.patch.object(schedule, "book") as booked,
+            unittest.mock.patch.object(schedule, "_decline", return_value="Declined") as declined,
+            unittest.mock.patch.object(schedule, "_tell"),
+        ):
+            c.execute("UPDATE booking SET state='asked', answers='{}', note=NULL WHERE id=?", (gb["id"],))
+            said = schedule.answer(c, schedule.booking(c, gb["id"]), "Abrar", [], "abrar@example.com")
+            self.assertEqual(said, "You can do none of them; waiting for James")
+            self.assertFalse(schedule.hopeless(c, schedule.booking(c, gb["id"])))
+            self.assertFalse(declined.called)
+            said = schedule.answer(c, schedule.booking(c, gb["id"]), "James", [1], "jameshartt@example.com")
+            self.assertTrue(said.startswith("Booked: "), said)
+            self.assertEqual(booked.call_args.args[4], 1)
+            c.execute("UPDATE booking SET answers='{}' WHERE id=?", (gb["id"],))
+            schedule.answer(c, schedule.booking(c, gb["id"]), "James", [1], "jameshartt@example.com")
+            self.assertEqual(booked.call_count, 2, "James alone books it, Abrar unasked")
+            c.execute("UPDATE booking SET answers='{}' WHERE id=?", (gb["id"],))
+            schedule.answer(c, schedule.booking(c, gb["id"]), "James", [], "jameshartt@example.com")
+            schedule.answer(c, schedule.booking(c, gb["id"]), "Abrar", [], "abrar@example.com")
+            self.assertEqual(declined.call_count, 1, "neither can: declined when the last has said so")
+            self.assertEqual(ledger.hosts_needed(), 1)
+            self.assertEqual(review.waiting_hosts(["Abrar"]), [])
+            self.assertEqual(review.hosts_word(), "one of the hosts")
+        self.assertEqual((ledger.hosts_needed(), review.waiting_hosts(["Abrar"])), (2, ["James"]))
+        self.assertEqual(review.hosts_word(you=True), "both of you")
+        c.execute(
+            "UPDATE booking SET state=?, answers=?, note=? WHERE id=?",
+            (was["state"], was["answers"], was["note"], gb["id"]),
+        )
         far = backup + dt.timedelta(days=21)
         c.execute(
             "INSERT INTO booking (id, guest, tz, choices, offered, answers, state, created_at, updated_at) "

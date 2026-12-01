@@ -257,9 +257,17 @@ def host_names():
     return list((load_json(p).get("hosts") or []) if p.exists() else [])
 
 
+def hosts_needed():
+    """How many of the hosts a round takes: config.json's `hosts_needed` (the engine's ledger.hosts_needed),
+    every host without it."""
+    p = ROOT / "engine" / "config.json"
+    n, names = (load_json(p).get("hosts_needed") if p.exists() else None), host_names()
+    return max(1, min(int(n), len(names))) if n else len(names)
+
+
 def unapproved(guests, d, cfg, hosts=None):
     """Why the office's records stand in the way, as lines; none when each guest has approved the
-    round that went for review, each host has approved it on the engine, the edit is still that
+    round that went for review, enough of the hosts have approved it on the engine, the edit is still that
     round's, and the approval is the one approve recorded."""
     why = []
     if not guests:
@@ -272,12 +280,18 @@ def unapproved(guests, d, cfg, hosts=None):
             for a in ((hosts or {}).get("approvals") or [])
             if (hosts or {}).get("round") == rev.get("round") and a.get("sha256") == sha
         }
-        for h in host_names():
-            if h not in ok:
-                why.append(
-                    f"{h} has not approved round {rev.get('round')} on the engine "
-                    f"(episodes/{cfg['slug']}/review/hosts.json)"
-                )
+        names, need = host_names(), hosts_needed()
+        where = f"(episodes/{cfg['slug']}/review/hosts.json)"
+        if need >= len(names):
+            for h in names:
+                if h not in ok:
+                    why.append(f"{h} has not approved round {rev.get('round')} on the engine {where}")
+        elif len(ok & set(names)) < need:
+            why.append(
+                f"{'no host has' if need == 1 else f'fewer than {need} hosts have'} approved round "
+                f"{rev.get('round')} on the engine: {'one' if need == 1 else need} of {', '.join(names)} "
+                f"is enough {where}"
+            )
     recorded = {g["id"]: g for g in ((cfg.get("approved") or {}).get("guests") or [])}
     for g in guests:
         a = g["approval"]

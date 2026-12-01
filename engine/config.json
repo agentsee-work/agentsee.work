@@ -35,6 +35,7 @@
   "guest": {"host": "see.agentsee.work"},
   "engine": {"host": "engine.agentsee.work"},
   "hosts": ["James", "Abrar"],
+  "hosts_needed": 1,
   "idea": {
     "model": "claude-opus-5-5",
     "max_turns": 20,

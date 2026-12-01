@@ -342,7 +342,7 @@ def announce(c, g, row, who="worker"):
         remind.compose(
             [
                 f'Review round {row["round"]} of "{title}" ({row["slug"]}) is in the archive and on the office. {told}',
-                f"Nothing goes out until {g['name'].split()[0]} and both of you have approved it. Watch, note and "
+                f"Nothing goes out until {g['name'].split()[0]} and {review.hosts_word(you=True)} have approved it. Watch, note and "
                 "approve at",
                 f"    {page}",
             ]

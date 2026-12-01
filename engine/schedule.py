@@ -79,7 +79,7 @@ WORDS_OF_RANK = ("gold", "silver", "bronze")  # the same, in a sentence
 CHOICE_OF_RANK = ("first choice", "first backup", "second backup")  # and in the guest's own terms
 STATES = {
     "asked": "the hosts are looking at it",
-    "booked": "both hosts accepted; the join link is out",
+    "booked": "accepted; the join link is out",
     "declined": "no time worked; the guest is asked to pick again",
     "withdrawn": "the guest took it back before an answer",
     "cancelled": "a host cancelled it",
@@ -95,8 +95,12 @@ Tick every one of them you can do, on the engine:
 
     {page}
 
-Once you have both answered, {name}'s highest choice that suits you both
-is booked. Nothing is booked until then."""
+{rule}"""
+
+ASK_RULE = (
+    "Once you have both answered, {name}'s highest choice that suits you both\nis booked. Nothing is booked until then.",
+    "The first of you to tick books {name}'s highest choice among the ticks:\none of you is enough.",
+)
 
 DECLINED_MAIL = """Hello {name},
 
@@ -451,7 +455,8 @@ def hopeless(c, b, taken=None):
     free = [i for i in open_choices(b) if not clashing(choices[i], taken, s)]
     if not free:
         return True
-    return any(p is not None and not any(i in free for i in p) for p in (picks_of(b, h) for h in HOSTS))
+    left = len(waiting_for(b))
+    return not any(len(can_do(b, i)) + left >= ledger.hosts_needed() for i in free)
 
 
 def _mail(c, who, to, subject, text, gid, attachments=(), copy=False):
@@ -481,7 +486,11 @@ def _ask_hosts(c, g, b, who):
     choices = choices_of(b)
     lines = [f"{MEDALS[i]} {describe(choices[i], b['tz'])}" for i in open_choices(b)]
     text = ASK_MAIL.format(
-        name=g["name"], first=lines[0], backups="".join(f"\n    {x}" for x in lines[1:]), page=_page(g)
+        name=g["name"],
+        first=lines[0],
+        backups="".join(f"\n    {x}" for x in lines[1:]),
+        page=_page(g),
+        rule=ASK_RULE[0 if ledger.every_host() else 1].format(name=g["name"]),
     )
     _mail(c, who, mail.settings()["copy_to"], f"A time to accept: {g['name']}", text, g["id"])
 
@@ -584,23 +593,25 @@ def answer(c, b, host, picks, who, note=None):
         detail={"booking": b["id"], "host": host, "picks": picks, "note": note},
         guest=g["id"],
     )
-    first = g["name"].split()[0]
-    if not picks:
-        why = f"{host} could not make any of them" + (f" ({note})" if note else "")
-        return _decline(c, b, g, who, why, by=host, note=note)
-    left = waiting_for(b)
-    if left:
-        _tell(c, g, "answered", host=host, picks=ranks(picks), waiting=left, page=_page(g))
-        return f"You can do {ranks(picks)}; waiting for {', '.join(left)}"
-    common = [i for i in opened if len(can_do(b, i)) == len(HOSTS) and not clashing(choices[i], taken, s)]
-    if common:
+    first, need, left = g["name"].split()[0], ledger.hosts_needed(), waiting_for(b)
+    free = [i for i in opened if not clashing(choices[i], taken, s)]
+    common = [i for i in free if len(can_do(b, i)) >= need]
+    if common and (need < len(HOSTS) or not left):
         book(c, b, g, who, common[0])
         return (
             f"Booked: {describe(choices[common[0]], b['tz'])}, {first}'s {CHOICE_OF_RANK[common[0]]}; "
             f"{first} has the confirmation"
         )
-    could = "; ".join(f"{h} {ranks(picks_of(b, h))}" for h in HOSTS)
-    return _decline(c, b, g, who, f"none of them suited both of us ({could})", note=note)
+    if any(len(can_do(b, i)) + len(left) >= need for i in free):
+        said = ranks(picks) or "none of them"
+        _tell(c, g, "answered", host=host, picks=said, waiting=left, page=_page(g))
+        return f"You can do {said}; waiting for {', '.join(left)}"
+    if not picks:
+        why = f"{host} could not make any of them" + (f" ({note})" if note else "")
+        return _decline(c, b, g, who, why, by=host, note=note)
+    could = "; ".join(f"{h} {ranks(picks_of(b, h)) or 'none'}" for h in HOSTS if picks_of(b, h) is not None)
+    us = "both" if len(HOSTS) == 2 else "all"
+    return _decline(c, b, g, who, f"none of them suited {us} of us ({could})", note=note)
 
 
 def _decline(c, b, g, who, why, by=None, note=None):
@@ -981,8 +992,8 @@ def time_page(c, g, msg=None, status=200, nxt=""):
     body = (
         '<article class="lead"><p class="kicker">The time</p><h1>A time to record</h1>'
         f'<p class="deck">{s["length_hours"]} hours over a video link, with James and Abrar. Pick the time you would '
-        "prefer and up to two backups, in your own time zone; London&#8217;s is shown beside each. Both hosts say which "
-        "they can do, your highest that suits both is booked, and you get a link that opens the studio when it is time.</p></article>"
+        "prefer and up to two backups, in your own time zone; London&#8217;s is shown beside each. "
+        f"{ledger.hosts_say()}, and you get a link that opens the studio when it is time.</p></article>"
     )
     return "The time", body + time_body(c, g, msg, nxt), status
 
@@ -1033,6 +1044,9 @@ def host_section(c, g, csrf, host):
         if mine is None:
             lead = (
                 f"Tick every time you can do, then accept. {esc(first)}&#8217;s highest that suits you both is booked."
+                if ledger.every_host()
+                else f"Tick every time you can do, then accept. {esc(first)}&#8217;s highest that you ticked is "
+                "booked at once: one of you is enough."
             )
             verb = "Accept the ticked times"
         else:

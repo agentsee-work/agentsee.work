@@ -27,6 +27,26 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "engine" / "config.json").read_text(encoding="utf-8"))
 ZONE = ZoneInfo(CONFIG["timezone"])
 
+
+def hosts_needed():
+    """How many of the hosts a gate takes: a round's approval, a time to record. config.json's
+    `hosts_needed`, for the weeks one of them is away; every host without it. The release is not such a
+    gate: each version carries every host's signature."""
+    hosts, n = CONFIG.get("hosts") or [], CONFIG.get("hosts_needed")
+    return max(1, min(int(n), len(hosts))) if n else len(hosts)
+
+
+def every_host():
+    return hosts_needed() >= len(CONFIG.get("hosts") or [])
+
+
+def hosts_say():
+    """How a time comes to be booked, as the guest is told it."""
+    if every_host():
+        return "Both hosts say which they can do, your highest that suits both is booked"
+    return "The hosts say which they can do, your highest that suits is booked"
+
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS episode (
   slug TEXT PRIMARY KEY, number TEXT, title TEXT, release TEXT, release_at TEXT,

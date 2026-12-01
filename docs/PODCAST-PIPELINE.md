@@ -483,7 +483,9 @@ go beside the render, `episodes/<slug>/review/hosts.json`, `{"slug",
 "round", "sha256", "hosts", "approvals": [{"host", "who", "at", "ip", "ua",
 "sha256"}]}`, the hash that of the review record; `approve` and `stage`
 refuse a guest's episode until every host in `engine/config.json`'s
-`hosts` has approved the round there.
+`hosts` has approved the round there, or as many of them as its
+`hosts_needed` says: 1 while one host is away, so either's approval is
+enough; take the line out when both are back.
 
 **A Seymour of their own (AGE-159).** A guest may claim one of the eye's
 poses or chains in the office, with their approval or later, and it is the

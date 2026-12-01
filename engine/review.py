@@ -438,6 +438,19 @@ def hosts():
     return list(ledger.CONFIG.get("hosts") or [])
 
 
+def waiting_hosts(done):
+    """The hosts a round still waits for: none once enough of them have approved (ledger.hosts_needed)."""
+    return [] if len(done) >= ledger.hosts_needed() else [h for h in hosts() if h not in done]
+
+
+def hosts_word(you=False):
+    """Whose approval a round takes beside the guest's: "both hosts", "one of the hosts"."""
+    n, of = ledger.hosts_needed(), "you" if you else "the hosts"
+    if ledger.every_host():
+        return ("both of you" if you else "both hosts") if n == 2 else ("all of you" if you else "every host")
+    return f"{'one' if n == 1 else n} of {of}"
+
+
 def host_approvals(c, gid, row):
     return c.execute(
         "SELECT * FROM host_approval WHERE guest=? AND slug=? AND round=? ORDER BY id", (gid, row["slug"], row["round"])
@@ -476,7 +489,7 @@ def approve_as_host(c, g, host, who, ip, ua, client=None):
         "round": row["round"],
         "title": title_of(row),
         "approved": done,
-        "waiting": [h for h in hosts() if h not in done],
+        "waiting": waiting_hosts(done),
         "guest_approved": bool(approval(c, g["id"], row)),
     }
 
@@ -783,7 +796,7 @@ def job_round(env, a, c=None):
         f'Review round {a["round"]} of "{a["title"]}" ({a["slug"]}) is in the archive; the engine saw it on '
         f"{a['when']}. {told} "
         + (f"Changed since the last round: {', '.join(changed)}. " if changed else "")
-        + f"Nothing goes out until {a['name']} and both hosts have approved it. The hosts' page: {a['page']}"
+        + f"Nothing goes out until {a['name']} and {hosts_word()} have approved it. The hosts' page: {a['page']}"
     )
     cm = linear.comment(env, a["issue"], body)
     return {"issue": a["issue"], "comment": cm["url"]}
@@ -814,7 +827,11 @@ def job_host_approved(env, a, c=None):
     if a.get("waiting"):
         text += f"; waiting for {', '.join(a['waiting'])}."
     else:
-        text += f", the last of the hosts ({', '.join(a['approved'])})."
+        text += (
+            f", the last of the hosts ({', '.join(a['approved'])})."
+            if len(a["approved"]) >= len(hosts())
+            else f", which is enough: {hosts_word()}."
+        )
         if a.get("guest_approved"):
             text += f" The guest has approved too: `episode.py approve {a['slug']}` has what it needs."
         else:
@@ -981,7 +998,7 @@ def hosts_body(c, g, row, host, csrf, word=""):
             f'<p><button type="submit" class="signal">Approve round {row["round"]} as {esc(host)}</button></p>'
             '<p class="muted">Recorded: you, the time, your address and device, and the hash of this round\'s record, '
             f"to episodes/{esc(row['slug'])}/review/hosts.json. `episode.py approve` refuses a guest's episode until the "
-            f"guest and both hosts have approved the round.</p>{word}</form>"
+            f"guest and {hosts_word()} have approved the round.</p>{word}</form>"
         )
     return section(
         "Approval", "The guest, and the hosts", guest_line + f'<ul class="hosts">{lines}</ul>' + form, anchor="approve"
