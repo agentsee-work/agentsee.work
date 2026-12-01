@@ -27,26 +27,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = json.loads((ROOT / "engine" / "config.json").read_text(encoding="utf-8"))
 ZONE = ZoneInfo(CONFIG["timezone"])
 
-
-def hosts_needed():
-    """How many of the hosts a gate takes: a round's approval, a time to record. config.json's
-    `hosts_needed`, for the weeks one of them is away; every host without it. The release is not such a
-    gate: each version carries every host's signature."""
-    hosts, n = CONFIG.get("hosts") or [], CONFIG.get("hosts_needed")
-    return max(1, min(int(n), len(hosts))) if n else len(hosts)
-
-
-def every_host():
-    return hosts_needed() >= len(CONFIG.get("hosts") or [])
-
-
-def hosts_say():
-    """How a time comes to be booked, as the guest is told it."""
-    if every_host():
-        return "Both hosts say which they can do, your highest that suits both is booked"
-    return "The hosts say which they can do, your highest that suits is booked"
-
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS episode (
   slug TEXT PRIMARY KEY, number TEXT, title TEXT, release TEXT, release_at TEXT,
@@ -139,7 +119,7 @@ CREATE TABLE IF NOT EXISTS approval (
 CREATE TABLE IF NOT EXISTS host_approval (
   id INTEGER PRIMARY KEY, guest TEXT NOT NULL REFERENCES guest(id) ON DELETE CASCADE, slug TEXT NOT NULL,
   round INTEGER NOT NULL, host TEXT NOT NULL, who TEXT NOT NULL, ip TEXT, ua TEXT, at TEXT NOT NULL,
-  sha256 TEXT NOT NULL, UNIQUE(slug, round, host));
+  sha256 TEXT NOT NULL, forced_at TEXT, UNIQUE(slug, round, host));
 CREATE TABLE IF NOT EXISTS credential (
   platform TEXT PRIMARY KEY, who TEXT, issued_at TEXT, expires_at TEXT, grant_expires_at TEXT, checked_at TEXT,
   refreshed_at TEXT, warned_at TEXT, state TEXT NOT NULL DEFAULT 'valid', note TEXT, updated_at TEXT NOT NULL);
@@ -153,6 +133,7 @@ CREATE TABLE IF NOT EXISTS claim (
 """
 
 MIGRATIONS = [
+    ("host_approval", "forced_at", "TEXT"),
     ("download", "country", "TEXT"),
     ("event", "guest", "TEXT"),
     ("guest", "signed_at", "TEXT"),

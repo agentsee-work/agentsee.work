@@ -277,7 +277,10 @@ def approve_cmd(a, d, cfg, guests, s3, buckets):
                 f"at {str(g['approval'].get('at', ''))[:16]}"
             )
     for h in (hosts or {}).get("approvals") or []:
-        print(f"  host: {h.get('host')} approved round {(hosts or {}).get('round')} at {str(h.get('at', ''))[:16]}")
+        print(
+            f"  host: {h.get('host')} approved round {(hosts or {}).get('round')} at {str(h.get('at', ''))[:16]}"
+            + (", and went ahead without the other" if h.get("forced") else "")
+        )
 
     taken = {**local_numbers(), **minted(s3, buckets["archive"])}
     n = choose_number(cfg, taken, a.number)
@@ -371,7 +374,9 @@ def approve_cmd(a, d, cfg, guests, s3, buckets):
         approved["seymour"] = cfg["seymour"]
     if hosts:
         approved["hosts"] = [
-            {"host": h.get("host"), "at": h.get("at"), "who": h.get("who")} for h in hosts.get("approvals") or []
+            {"host": h.get("host"), "at": h.get("at"), "who": h.get("who")}
+            | ({"forced": h["forced"]} if h.get("forced") else {})
+            for h in hosts.get("approvals") or []
         ]
     if waived:
         approved["waived"] = waived

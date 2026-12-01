@@ -342,7 +342,7 @@ def announce(c, g, row, who="worker"):
         remind.compose(
             [
                 f'Review round {row["round"]} of "{title}" ({row["slug"]}) is in the archive and on the office. {told}',
-                f"Nothing goes out until {g['name'].split()[0]} and {review.hosts_word(you=True)} have approved it. Watch, note and "
+                f"Nothing goes out until {g['name'].split()[0]} and both of you have approved it. Watch, note and "
                 "approve at",
                 f"    {page}",
             ]
@@ -1518,7 +1518,7 @@ def act(c, g, action, who, form=None):
                 picks = [i for i in range(3) if form.get(f"pick{i}")] if action == "accept" else []
                 if action == "accept" and not picks:
                     raise ValueError("Tick the times you can do, or say none of these")
-                msg = schedule.answer(c, b, host_name(who), picks, who, note)
+                msg = schedule.answer(c, b, host_name(who), picks, who, note, force=bool(form.get("force")))
         except schedule.ScheduleError as e:
             raise ValueError(str(e)) from None
         mirror(c, gid)
