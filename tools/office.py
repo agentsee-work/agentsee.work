@@ -424,7 +424,7 @@ def main():
     sys.stdout.reconfigure(line_buffering=True)
     boto3 = boto(__file__)
     if a.cmd == "claims":
-        s3, buckets = connect(boto3)
+        s3, buckets = connect(boto3, media=False)
         doc = fetch_board(s3, buckets["archive"])
         if doc is None:
             print(f"no {BOARD_KEY} in the archive yet: nobody has claimed a pose or a chain")
@@ -439,7 +439,7 @@ def main():
     cfg = load_json(d / "episode.json")
     if a.cmd == "approve" and not (d / "out" / "release.json").exists():
         die("no out/release.json: run the pipeline first")
-    s3, buckets = connect(boto3, a.slug)
+    s3, buckets = connect(boto3, a.slug, media=False)
     guests = guests_of(cfg, s3, buckets["archive"])
     fetch_board(s3, buckets["archive"])
     if a.cmd == "notes":

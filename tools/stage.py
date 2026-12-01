@@ -77,7 +77,7 @@ PUBLIC = {
 }
 PUBLIC_CLIP_SUFFIXES = {".mp4", ".png", ".jpg", ".vtt"}  # the JPEG poster is a Reel's cover (AGE-132)
 CACHE = "public, max-age=86400"
-ENV = ("R2_ACCOUNT_ID", "R2_ARCHIVE_BUCKET", "R2_MEDIA_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
+ENV = ("R2_ACCOUNT_ID", "R2_ARCHIVE_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
 
 
 def boto(script=__file__):
@@ -122,9 +122,8 @@ def refused(e, buckets, what):
             "has not expired"
         )
     elif status == 403:
-        why = (
-            "the token is not allowed this: it must be Object Read & Write, scoped to "
-            f"both {buckets['archive']} and {buckets['media']}"
+        why = "the token is not allowed this: it must be Object Read & Write, scoped to " + " and ".join(
+            buckets.values()
         )
     else:
         why = err.get("Message", "")
@@ -144,10 +143,12 @@ def source_in_archive(s3, buckets, slug, relp, p):
     return src if head.get("ContentLength") == p.stat().st_size else None
 
 
-def connect(boto3, slug="<slug>"):
-    """The S3 client for R2 and the two bucket names, from the environment `op run` filled. Refuses
-    early, and says why, when a credential is missing, misfiled or not allowed to read."""
-    for var in ENV:
+def connect(boto3, slug="<slug>", media=True):
+    """The S3 client for R2 and the bucket names, from the environment `op run` filled. Refuses
+    early, and says why, when a credential is missing, misfiled or not allowed to read. `media` is
+    False for what touches only the archive (a review round, the office's records), which the
+    archive account's token (tools/archive.env) can do and staging cannot be done with."""
+    for var in (*ENV, "R2_MEDIA_BUCKET") if media else ENV:
         if not os.environ.get(var):
             die(
                 f"{var} is not set: run under `op run --env-file=tools/stage.env`, "
@@ -175,8 +176,10 @@ def connect(boto3, slug="<slug>"):
         endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
         config=boto3.session.Config(connect_timeout=30, read_timeout=900),
     )
-    buckets = {"archive": os.environ["R2_ARCHIVE_BUCKET"], "media": os.environ["R2_MEDIA_BUCKET"]}
-    # Cheap, before anything is uploaded: can the token read both buckets?
+    buckets = {"archive": os.environ["R2_ARCHIVE_BUCKET"]}
+    if media:
+        buckets["media"] = os.environ["R2_MEDIA_BUCKET"]
+    # Cheap, before anything is uploaded: can the token read the buckets this needs?
     for b, name in buckets.items():
         try:
             s3.list_objects_v2(Bucket=name, MaxKeys=1)
@@ -460,7 +463,7 @@ def main():
             print(f"  a file the archive holds at episodes/{a.from_archive}/out/ at the same size is copied, not put")
         return 0
 
-    s3, buckets = connect(boto3, a.slug)
+    s3, buckets = connect(boto3, a.slug, media=not a.review)  # a review round goes to the archive alone
     guests = guests_of(cfg, s3, buckets["archive"])
     if not a.review:
         why = unapproved(guests, d, cfg, hosts_of(cfg, s3, buckets["archive"]))
