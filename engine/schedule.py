@@ -557,11 +557,12 @@ def withdraw(c, b, g, who, replaced=False):
 
 
 # ─── the hosts answer ────────────────────────────────────────────────────────
-def answer(c, b, host, picks, who, note=None):
+def answer(c, b, host, picks, who, note=None, force=False):
     """One host's answer: the choices they can do, by index; none means none of them. Both answered books the
     guest's highest-ranked choice both ticked, or declines the request when there is none; a host who can do
     none declines it at once, since the other's answer cannot change that. A host can answer again until the
-    other has. Returns the sentence for the screen."""
+    other has. `force` books the guest's highest among this host's ticks at once, without the hosts who have
+    not answered: for the weeks one of them is away, asked for each time. Returns the sentence for the screen."""
     if host not in HOSTS:
         raise ScheduleError(f"This engine's hosts are {' and '.join(HOSTS)}; you are {who}")
     if b["state"] != "asked":
@@ -573,18 +574,27 @@ def answer(c, b, host, picks, who, note=None):
             raise ScheduleError(f"That is not one of {g['name'].split()[0]}'s times")
         if clashing(choices[i], taken, s):
             raise ScheduleError(f"{describe(choices[i], b['tz'])} clashes with another recording since; untick it")
+    if force and not picks:
+        raise ScheduleError("Tick the time to book")
     note = " ".join((note or "").split())[:200]
     answers = answers_of(b)
-    answers[host] = {"picks": picks, "at": ledger.now(), "note": note}
+    answers[host] = {"picks": picks, "at": ledger.now(), "note": note} | ({"force": True} if force else {})
     b = _update(c, b["id"], answers=json.dumps(answers))
     ledger.event(
         c,
         "booking:answered",
         who,
-        detail={"booking": b["id"], "host": host, "picks": picks, "note": note},
+        detail={"booking": b["id"], "host": host, "picks": picks, "note": note, "force": bool(force)},
         guest=g["id"],
     )
     first = g["name"].split()[0]
+    without = [h for h in waiting_for(b) if h != host]
+    if force and without:
+        book(c, b, g, who, picks[0])
+        return (
+            f"Booked: {describe(choices[picks[0]], b['tz'])}, {first}'s {CHOICE_OF_RANK[picks[0]]}, without "
+            f"waiting for {' and '.join(without)}; {first} has the confirmation"
+        )
     if not picks:
         why = f"{host} could not make any of them" + (f" ({note})" if note else "")
         return _decline(c, b, g, who, why, by=host, note=note)
@@ -1018,6 +1028,19 @@ def summary(c, gid):
     return f'<span class="muted">asked; waiting for {esc(", ".join(waiting_for(b)))}</span>'
 
 
+def _force_button(b, host, first):
+    """The way round a host who is away: book this host's ticks now. Nothing when no other host is waited for."""
+    others = [h for h in waiting_for(b) if h != host]
+    if not others:
+        return ""
+    names = esc(" and ".join(others))
+    return (
+        f'<p><button type="submit" name="force" value="1">Book it now, without {names}</button> '
+        f'<span class="muted">For when {names} cannot answer: {esc(first)}&#8217;s highest among your ticks is '
+        "booked at once.</span></p>"
+    )
+
+
 def host_section(c, g, csrf, host):
     """The Booking section of a guest's page on the engine: the request as it stands and, while it is asked,
     the tiles the host ticks; the table once it is settled."""
@@ -1041,7 +1064,7 @@ def host_section(c, g, csrf, host):
         inner = (
             f'<form method="post" action="/guests/{gid}/accept" class="answer"><input type="hidden" name="_t" value="{esc(csrf)}">'
             f"<p>{lead}</p>{offer_tiles(c, b, host)}"
-            f'<p><button type="submit" class="signal">{verb}</button></p></form>'
+            f'<p><button type="submit" class="signal">{verb}</button></p>{_force_button(b, host, first)}</form>'
         )
         acts = (
             f'<form method="post" action="/guests/{gid}/decline" class="inline"><input type="hidden" name="_t" value="{esc(csrf)}">'

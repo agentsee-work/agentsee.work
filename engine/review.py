@@ -469,16 +469,65 @@ def approve_as_host(c, g, host, who, ip, ua, client=None):
         guest=g["id"],
     )
     mirror_hosts(c, g, row, client)
-    done = [r["host"] for r in host_approvals(c, g["id"], row)]
+    return _hosts_state(c, g, row, host)
+
+
+def _hosts_state(c, g, row, host, without=None):
+    rows = host_approvals(c, g["id"], row)
     return {
         "host": host,
         "slug": row["slug"],
         "round": row["round"],
         "title": title_of(row),
-        "approved": done,
-        "waiting": [h for h in hosts() if h not in done],
+        "approved": [r["host"] for r in rows],
+        "waiting": waiting_hosts(rows),
+        "without": without or [],
         "guest_approved": bool(approval(c, g["id"], row)),
     }
+
+
+def waiting_hosts(rows):
+    """The hosts a round still waits for: those who have not approved, and none once a host who has
+    went ahead without them."""
+    if any(r["forced_at"] for r in rows):
+        return []
+    done = [r["host"] for r in rows]
+    return [h for h in hosts() if h not in done]
+
+
+def went_ahead(rows):
+    """(the host who went ahead, the hosts not waited for), or None."""
+    by = next((r["host"] for r in rows if r["forced_at"]), None)
+    done = [r["host"] for r in rows]
+    return (by, [h for h in hosts() if h not in done]) if by else None
+
+
+def force_as_host(c, g, host, who, ip, client=None):
+    """A host who has approved the round goes ahead without the hosts who have not: theirs then stands
+    for the hosts', for the weeks one of them is away. Asked for each round, never a setting; recorded
+    on the host's own approval and in the mirror, where the pipeline reads it."""
+    row = current(c, g["id"])
+    if not row:
+        raise ReviewError("Nothing to approve yet")
+    rows = host_approvals(c, g["id"], row)
+    if not any(r["host"] == host for r in rows):
+        raise ReviewError(f"Approve round {row['round']} yourself first")
+    left = waiting_hosts(rows)
+    if not left:
+        raise ReviewError(f"Round {row['round']} is not waiting for a host")
+    c.execute(
+        "UPDATE host_approval SET forced_at=? WHERE guest=? AND slug=? AND round=? AND host=?",
+        (ledger.now(), g["id"], row["slug"], row["round"], host),
+    )
+    ledger.event(
+        c,
+        "host:forced",
+        who,
+        detail={"host": host, "without": left, "slug": row["slug"], "round": row["round"], "ip": ip},
+        guest=g["id"],
+    )
+    mirror_hosts(c, g, row, client)
+    return _hosts_state(c, g, row, host, without=left)
 
 
 def hosts_record(c, g, row):
@@ -490,6 +539,7 @@ def hosts_record(c, g, row):
         "hosts": hosts(),
         "approvals": [
             {"host": r["host"], "who": r["who"], "at": r["at"], "ip": r["ip"], "ua": r["ua"], "sha256": r["sha256"]}
+            | ({"forced": r["forced_at"]} if r["forced_at"] else {})  # went ahead without the other hosts
             for r in host_approvals(c, g["id"], row)
         ],
     }
@@ -811,7 +861,16 @@ def job_host_approved(env, a, c=None):
     text = (
         f'{a["host"]} approved review round {a["round"]} of "{a["title"]}" ({a["slug"]}) on the engine on {a["when"]}'
     )
-    if a.get("waiting"):
+    if a.get("without"):
+        text = (
+            f'{a["host"]} went ahead with review round {a["round"]} of "{a["title"]}" ({a["slug"]}) without '
+            f"{' and '.join(a['without'])}, on the engine on {a['when']}: {a['host']}'s approval stands for the hosts'."
+        )
+        if a.get("guest_approved"):
+            text += f" The guest has approved too: `episode.py approve {a['slug']}` has what it needs."
+        else:
+            text += " The guest has not approved yet."
+    elif a.get("waiting"):
         text += f"; waiting for {', '.join(a['waiting'])}."
     else:
         text += f", the last of the hosts ({', '.join(a['approved'])})."
@@ -860,8 +919,11 @@ def host_line(c, gid):
         )
     else:
         line += "; not approved yet"
-    done = [r["host"] for r in host_approvals(c, gid, row)]
+    rows = host_approvals(c, gid, row)
+    done, ahead = [r["host"] for r in rows], went_ahead(rows)
     line += f"; hosts approved: {esc(', '.join(done))}" if done else "; no host has approved yet"
+    if ahead:
+        line += f" ({esc(ahead[0])} went ahead without {esc(' and '.join(ahead[1]))})"
     return (
         line
         + f". {link(f'/guests/{gid}/review', 'Watch, note, approve')} "
@@ -966,14 +1028,29 @@ def hosts_body(c, g, row, host, csrf, word=""):
         guest_line += "</p>"
     else:
         guest_line = f"<p><b>{esc(g['name'])}</b> has not approved round {row['round']} yet.</p>"
-    done = {r["host"]: r for r in host_approvals(c, g["id"], row)}
+    rows = host_approvals(c, g["id"], row)
+    done, ahead, left = {r["host"]: r for r in rows}, went_ahead(rows), waiting_hosts(rows)
     lines = "".join(
         f"<li><b>{esc(h)}</b>: "
-        + (f"approved on {esc(when(done[h]['at']))} from {esc(done[h]['ip'] or '')}" if h in done else "not yet")
+        + (
+            f"approved on {esc(when(done[h]['at']))} from {esc(done[h]['ip'] or '')}"
+            if h in done
+            else (f"not waited for: {esc(ahead[0])} went ahead" if ahead else "not yet")
+        )
         + "</li>"
         for h in hosts()
     )
     form = ""
+    if host in done and left:
+        names = esc(" and ".join(left))
+        form = (
+            f'<form method="post" action="/guests/{g["id"]}/review/force" class="block confirm" data-live>'
+            f'<input type="hidden" name="_t" value="{esc(csrf)}">'
+            f'<p><button type="submit">Go ahead without {names}</button></p>'
+            f'<p class="muted">For when {names} cannot get to it: your approval of round {row["round"]} then stands '
+            "for the hosts', and `episode.py approve` asks for no other. Recorded as yours, for this round only; "
+            f"the next round waits for you both again.</p>{word}</form>"
+        )
     if host not in done:
         form = (
             f'<form method="post" action="/guests/{g["id"]}/review/approve" class="block" data-live>'

@@ -259,7 +259,8 @@ def host_names():
 
 def unapproved(guests, d, cfg, hosts=None):
     """Why the office's records stand in the way, as lines; none when each guest has approved the
-    round that went for review, each host has approved it on the engine, the edit is still that
+    round that went for review, each host has approved it on the engine (or one has, and went ahead
+    without the others there), the edit is still that
     round's, and the approval is the one approve recorded."""
     why = []
     if not guests:
@@ -272,8 +273,11 @@ def unapproved(guests, d, cfg, hosts=None):
             for a in ((hosts or {}).get("approvals") or [])
             if (hosts or {}).get("round") == rev.get("round") and a.get("sha256") == sha
         }
+        ahead = any(  # a host who approved went ahead without the others, on the engine (review.force_as_host)
+            a.get("forced") and a.get("host") in ok for a in ((hosts or {}).get("approvals") or [])
+        )
         for h in host_names():
-            if h not in ok:
+            if h not in ok and not ahead:
                 why.append(
                     f"{h} has not approved round {rev.get('round')} on the engine "
                     f"(episodes/{cfg['slug']}/review/hosts.json)"

@@ -1099,7 +1099,7 @@ class App(BaseHTTPRequestHandler):
                 except ValueError as e:
                     msg = str(e)
                 return self.redirect(f"/guests/{g['id']}?" + urllib.parse.urlencode({"msg": msg}))
-            m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/(note|cut|approve)", path)
+            m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/(note|cut|approve|force)", path)
             if m:  # a host's note, their word on its cut, or their approval of the round (review.py)
                 g = guests.guest(c, m.group(1))
                 if not g:
@@ -1113,6 +1113,8 @@ class App(BaseHTTPRequestHandler):
                     elif what == "cut":
                         yes = form.get("answer") == "yes"
                         guests.tell(c, g, "cut", who, **review.answer_cut(c, g, int(form.get("id") or 0), yes, by=host))
+                    elif what == "force":  # their approval stands for the hosts', without the one away
+                        guests.tell(c, g, "host_approved", who, **review.force_as_host(c, g, host, who, ip))
                     else:
                         guests.tell(c, g, "host_approved", who, **review.approve_as_host(c, g, host, who, ip, ua))
                 except review.ReviewError as e:
@@ -1120,7 +1122,7 @@ class App(BaseHTTPRequestHandler):
                         return guests.answer(self, 400, ok=False, error=str(e))
                     return self.redirect(f"/guests/{g['id']}/review?" + urllib.parse.urlencode({"msg": str(e)}))
                 guests.mirror(c, g["id"])
-                sec = "approve" if what == "approve" else "notes"
+                sec = "approve" if what in ("approve", "force") else "notes"
                 if guests.live(self):
                     row = review.current(c, g["id"])
                     if sec == "approve":

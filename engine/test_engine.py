@@ -4735,6 +4735,25 @@ class EngineTest(unittest.TestCase):
         )
         self.assertIn("Abrar could not make any of them (away that fortnight)", m.get_content())
         self.assertIn("Declined: Abrar could not make any of them", drained()[1])
+        # "Book it now, without Abrar": a host's ticks book at once when they say so, and only then.
+        was = dict(schedule.booking(c, gb["id"]))
+        c.execute("UPDATE booking SET state='asked', answers='{}', note=NULL WHERE id=?", (gb["id"],))
+        self.assertIn(
+            '<button type="submit" name="force" value="1">Book it now, without Abrar</button>',
+            req("GET", f"/guests/{grace}")[2],
+        )
+        with unittest.mock.patch.object(schedule, "book") as booked:
+            with self.assertRaises(schedule.ScheduleError):
+                schedule.answer(c, schedule.booking(c, gb["id"]), "James", [], "jameshartt@example.com", force=True)
+            said = schedule.answer(c, schedule.booking(c, gb["id"]), "James", [1], "jameshartt@example.com")
+            self.assertEqual((said, booked.called), ("You can do silver; waiting for Abrar", False))
+            said = schedule.answer(c, schedule.booking(c, gb["id"]), "James", [1], "jameshartt@example.com", force=True)
+            self.assertIn("without waiting for Abrar", said)
+            self.assertEqual(booked.call_args.args[4], 1)
+        c.execute(
+            "UPDATE booking SET state=?, answers=?, note=? WHERE id=?",
+            (was["state"], was["answers"], was["note"], gb["id"]),
+        )
         far = backup + dt.timedelta(days=21)
         c.execute(
             "INSERT INTO booking (id, guest, tz, choices, offered, answers, state, created_at, updated_at) "
@@ -5671,6 +5690,29 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(st, 303)
         self.assertEqual([r["n"] for r in json.loads(objs[f"guests/{gid}/notes.json"]["body"])["rounds"]], [1, 2])
         self.assertIn("Nothing to watch yet", review.not_yet(c, guests.guest(c, gid), "")[1])
+        # A host goes ahead without the other, for the weeks one is away: asked for on the round, after their
+        # own approval, and only theirs to ask; the mirror carries it for the pipeline.
+        linear.drain(c, env, log=lambda s: None)
+        os.environ["ENGINE_USER"] = "jameshartt@example.com"
+        st, h, body = req("POST", f"/guests/{gid}/review/force", {"_t": web.CSRF})
+        self.assertIn("msg=Approve+round+2+yourself+first", h["Location"])
+        self.assertNotIn("Go ahead without", req("GET", f"/guests/{gid}/review")[2])
+        req("POST", f"/guests/{gid}/review/approve", {"_t": web.CSRF})
+        self.assertIn('<button type="submit">Go ahead without Abrar</button>', req("GET", f"/guests/{gid}/review")[2])
+        self.assertNotIn("forced", json.loads(objs["episodes/ada-engines/review/hosts.json"]["body"])["approvals"][0])
+        st, h, body = req("POST", f"/guests/{gid}/review/force", {"_t": web.CSRF})
+        self.assertEqual(h["Location"], f"/guests/{gid}/review#approve")
+        rec = json.loads(objs["episodes/ada-engines/review/hosts.json"]["body"])
+        self.assertEqual([(x["host"], bool(x.get("forced"))) for x in rec["approvals"]], [("James", True)])
+        body = req("GET", f"/guests/{gid}/review")[2]
+        self.assertIn("<b>Abrar</b>: not waited for: James went ahead", body)
+        self.assertNotIn("Go ahead without", body)
+        self.assertIn("hosts approved: James (James went ahead without Abrar)", req("GET", f"/guests/{gid}")[2])
+        st, h, body = req("POST", f"/guests/{gid}/review/force", {"_t": web.CSRF})
+        self.assertIn("msg=Round+2+is+not+waiting+for+a+host", h["Location"])
+        linear.drain(c, env, log=lambda s: None)
+        self.assertIn("James went ahead with review round 2", fake.comments[-1][1])
+        self.assertIn("without Abrar", fake.comments[-1][1])
 
     def test_25b_reminders(self):
         """The office's notes (AGE-154): who is due one, by stage and quiet days; the letter for each stage; the

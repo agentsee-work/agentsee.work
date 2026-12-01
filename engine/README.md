@@ -551,7 +551,14 @@ plain words rather than quoted), and an approve button each, recorded
 like the release's host signatures (who, when, from where, the hash of
 the round's record) and mirrored to `episodes/<slug>/review/hosts.json`,
 which the pipeline's `approve` and `stage` require of every host for a
-guest's episode. The
+guest's episode. Both hosts is the rule; the way round it is asked for
+each time, for the weeks one of them is away. A host who has approved a
+round has a "Go ahead without" button under the approvals, which makes
+theirs stand for the hosts' on that round only (`forced` on their entry in
+`hosts.json`); and a host ticking a guest's times has "Book it now,
+without", which books the guest's highest among their own ticks at once.
+The release has no such way round: each version carries every host's
+signature. The
 approval is a second signature made and kept like the release's: the name
 typed, the address, the time, the IP and device, and the hash of the
 round's record, with the clips vetoed named as the review's `release.json`

@@ -1518,7 +1518,7 @@ def act(c, g, action, who, form=None):
                 picks = [i for i in range(3) if form.get(f"pick{i}")] if action == "accept" else []
                 if action == "accept" and not picks:
                     raise ValueError("Tick the times you can do, or say none of these")
-                msg = schedule.answer(c, b, host_name(who), picks, who, note)
+                msg = schedule.answer(c, b, host_name(who), picks, who, note, force=bool(form.get("force")))
         except schedule.ScheduleError as e:
             raise ValueError(str(e)) from None
         mirror(c, gid)
