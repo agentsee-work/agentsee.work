@@ -1,5 +1,12 @@
 // Written by tools/site.py: whose each claimed pose and chain is (AGE-159). Do not edit this.
 window.SEYMOUR_CLAIMS = {
- "chain": {},
+ "chain": {
+  "doubletake": {
+   "guest": "b006c1ea",
+   "href": "/podcast/ep6/",
+   "owner": "Besar Krasniqi",
+   "what": "Episode 6"
+  }
+ },
  "pose": {}
 };

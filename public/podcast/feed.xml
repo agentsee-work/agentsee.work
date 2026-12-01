@@ -30,6 +30,46 @@
     <podcast:person role="host" href="https://www.linkedin.com/in/james-hartt-78519132/" img="https://agentsee.work/assets/james-hartt.jpg">James Hartt</podcast:person>
     <podcast:person role="host" href="https://www.linkedin.com/in/abrar-m-339b61386/" img="https://agentsee.work/assets/abrar-mahmood.jpg">Abrar Mahmood</podcast:person>
     <item>
+      <title>The last junior-to-senior out of Saigon</title>
+      <itunes:title>The last junior-to-senior out of Saigon</itunes:title>
+      <link>https://agentsee.work/podcast/ep6/</link>
+      <guid isPermaLink="false">4e8b2879-ae04-4fc4-973b-d5e43c06b67e</guid>
+      <pubDate>Tue, 01 Dec 2026 06:00:00 +0000</pubDate>
+      <description><![CDATA[<p>Besar Krasniqi, the show&#x27;s first guest, came into software through an apprenticeship in 2021 and reckons he joined at the last point it was a good way in: he learned system design and load the slow way, just before agents started writing the code. He tells James and Abrar what the job is now: 95% of his time on the plan, an agent that can verify its own work, and pull requests he no longer reads line by line. The three of them argue over what is left: whether writing code is dead, who reviews what nobody typed, why engineers are being pulled into product, and why demand for them has not fallen. His advice to someone starting today is to learn how systems fit together, because the model never thinks it is wrong, and to stay ready to switch tools.</p>
+<p>With Besar Krasniqi, Software Dev @ DoorDash.</p>
+<p>Chapters:</p><ul><li>00:00 Our first guest</li><li>01:51 Screens, Python and A-levels</li><li>07:54 The apprenticeship, and C# by converter</li><li>12:01 ChatGPT as a better Stack Overflow</li><li>13:48 Cursor, and 95% planning</li><li>18:00 Not there yet</li><li>19:36 Worried when Claude Code came out</li><li>22:29 Writing code is dead</li><li>25:03 Natural language, the next layer</li><li>28:37 Who reviews the code?</li><li>32:01 Standing up for work you didn&#x27;t type</li><li>34:54 Engineers in the product conversation</li><li>36:58 Tooling for the product team</li><li>42:20 How does the agent know what&#x27;s right?</li><li>45:38 Taste hasn&#x27;t moved</li><li>49:12 Advice for someone starting now</li><li>51:21 A Seymour of his own</li><li>52:10 Outro</li></ul>
+<p>Mentioned:</p><ul><li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room: the show&#x27;s eye, and the poses a guest can choose from</a></li><li><a href="https://agentsee.work/podcast/ep4/">Episode 4: When code is the cheap part</a></li><li><a href="https://agentsee.work/podcast/ep2/">Episode 2: Vibe coding, and the rise of the product engineer</a></li><li><a href="https://cursor.com/">Cursor, the editor where it changed for Besar and Abrar</a></li><li><a href="https://www.anthropic.com/claude-code">Claude Code, the one that worried him</a></li><li><a href="https://pi.dev/">pi, the bare-bones terminal coding agent Besar uses</a></li></ul>
+<p>Of the questions on the site, this one touches:</p><ul><li>4. Who is accountable for a system that nobody typed?</li><li>5. How do you run acceptance testing on something produced faster than a person can read it?</li><li>6. Where does the next generation of senior engineers come from, if the junior tier that grew them no longer exists?</li><li>8. Do engineers still want the job? What is it now — author, reviewer, director, or something we don&#x27;t yet have a word for?</li></ul>
+<p>AgentSee is two people building a company in public, with agents doing the work.</p>
+<p><a href="https://agentsee.work">https://agentsee.work</a>  ·  hello@agentsee.work</p>
+<p>Subscribe: <a href="https://agentsee.work/podcast/feed.xml">https://agentsee.work/podcast/feed.xml</a></p>]]></description>
+      <content:encoded><![CDATA[<p>Besar Krasniqi, the show&#x27;s first guest, came into software through an apprenticeship in 2021 and reckons he joined at the last point it was a good way in: he learned system design and load the slow way, just before agents started writing the code. He tells James and Abrar what the job is now: 95% of his time on the plan, an agent that can verify its own work, and pull requests he no longer reads line by line. The three of them argue over what is left: whether writing code is dead, who reviews what nobody typed, why engineers are being pulled into product, and why demand for them has not fallen. His advice to someone starting today is to learn how systems fit together, because the model never thinks it is wrong, and to stay ready to switch tools.</p>
+<p>With Besar Krasniqi, Software Dev @ DoorDash.</p>
+<p>Chapters:</p><ul><li>00:00 Our first guest</li><li>01:51 Screens, Python and A-levels</li><li>07:54 The apprenticeship, and C# by converter</li><li>12:01 ChatGPT as a better Stack Overflow</li><li>13:48 Cursor, and 95% planning</li><li>18:00 Not there yet</li><li>19:36 Worried when Claude Code came out</li><li>22:29 Writing code is dead</li><li>25:03 Natural language, the next layer</li><li>28:37 Who reviews the code?</li><li>32:01 Standing up for work you didn&#x27;t type</li><li>34:54 Engineers in the product conversation</li><li>36:58 Tooling for the product team</li><li>42:20 How does the agent know what&#x27;s right?</li><li>45:38 Taste hasn&#x27;t moved</li><li>49:12 Advice for someone starting now</li><li>51:21 A Seymour of his own</li><li>52:10 Outro</li></ul>
+<p>Mentioned:</p><ul><li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room: the show&#x27;s eye, and the poses a guest can choose from</a></li><li><a href="https://agentsee.work/podcast/ep4/">Episode 4: When code is the cheap part</a></li><li><a href="https://agentsee.work/podcast/ep2/">Episode 2: Vibe coding, and the rise of the product engineer</a></li><li><a href="https://cursor.com/">Cursor, the editor where it changed for Besar and Abrar</a></li><li><a href="https://www.anthropic.com/claude-code">Claude Code, the one that worried him</a></li><li><a href="https://pi.dev/">pi, the bare-bones terminal coding agent Besar uses</a></li></ul>
+<p>Of the questions on the site, this one touches:</p><ul><li>4. Who is accountable for a system that nobody typed?</li><li>5. How do you run acceptance testing on something produced faster than a person can read it?</li><li>6. Where does the next generation of senior engineers come from, if the junior tier that grew them no longer exists?</li><li>8. Do engineers still want the job? What is it now — author, reviewer, director, or something we don&#x27;t yet have a word for?</li></ul>
+<p>AgentSee is two people building a company in public, with agents doing the work.</p>
+<p><a href="https://agentsee.work">https://agentsee.work</a>  ·  hello@agentsee.work</p>
+<p>Subscribe: <a href="https://agentsee.work/podcast/feed.xml">https://agentsee.work/podcast/feed.xml</a></p>]]></content:encoded>
+      <enclosure url="https://media.agentsee.work/podcast/ep6/episode.mp3" length="75660968" type="audio/mpeg"/>
+      <itunes:duration>3148</itunes:duration>
+      <itunes:episode>6</itunes:episode>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:image href="https://media.agentsee.work/podcast/ep6/episode-art.jpg"/>
+      <podcast:transcript url="https://media.agentsee.work/podcast/ep6/transcript.vtt" type="text/vtt" language="en"/>
+      <podcast:transcript url="https://media.agentsee.work/podcast/ep6/transcript.json" type="application/json" language="en"/>
+      <podcast:chapters url="https://media.agentsee.work/podcast/ep6/chapters.json" type="application/json+chapters"/>
+      <podcast:person role="host" href="https://www.linkedin.com/in/abrar-m-339b61386/" img="https://agentsee.work/assets/abrar-mahmood.jpg">Abrar Mahmood</podcast:person>
+      <podcast:person role="guest" href="https://www.linkedin.com/in/besar-krasniqi/">Besar Krasniqi</podcast:person>
+      <podcast:person role="host" href="https://www.linkedin.com/in/james-hartt-78519132/" img="https://agentsee.work/assets/james-hartt.jpg">James Hartt</podcast:person>
+      <podcast:soundbite startTime="995.178" duration="43.2">I joined engineering at the last point it was actually good</podcast:soundbite>
+      <podcast:soundbite startTime="1226.266" duration="44.0">My wife can attest: I was quite worried when Claude Code first came out</podcast:soundbite>
+      <podcast:soundbite startTime="1376.292" duration="27.8">Writing code is dead. There&#x27;ll be museums where people write it by hand</podcast:soundbite>
+      <podcast:soundbite startTime="1838.414" duration="35.8">I don&#x27;t view my own PRs any more. I spend 95% of my time on the plan</podcast:soundbite>
+      <podcast:soundbite startTime="2970.910" duration="19.5">AI never thinks it&#x27;s wrong. You need to be the one to challenge it</podcast:soundbite>
+    </item>
+    <item>
       <title>Shortform, begone: a lock you can&#x27;t pick</title>
       <itunes:title>Shortform, begone: a lock you can&#x27;t pick</itunes:title>
       <link>https://agentsee.work/podcast/ep5/</link>
