@@ -26,8 +26,9 @@ publish/         the publisher: __init__ runs what is due through an adapter
   hand.py        a card for a person to post, and a permalink to paste back
 vault.py         the credentials the engine writes, X's and Linear's rotating
                  refresh tokens, via op
-archive.py       the archive bucket: files fetched on demand, release records for an
-                 ingest without build/, the nightly ledger copy and its restore
+archive.py       the archive bucket: files fetched on demand and removed once no post
+                 needs them, release records for an ingest without build/, the
+                 nightly ledger copy and its restore
 collect.py       the collector: the edge's log into listens and clicks, each
                  platform's counts into dated snapshots; what the screens ask
 useragents.json  OPAWG's patterns for podcast apps, bots, libraries, browsers (MIT)
@@ -767,7 +768,13 @@ is no `build/`: the worker finds a staged episode in the archive bucket and
 brings it in from `release.json` and `staged.json` there, where `stage` put
 them (see "How an episode arrives"), and an adapter that needs a file
 gets it from the archive on demand, checked against the hash the ledger
-holds (`archive.py`). The ledger is copied to the archive nightly
+holds (`archive.py`). The copy does not stay: each minute the worker removes
+a fetched file once every post that carries it is with its platform, done
+by hand or skipped (`archive.tidy`, a `tidy` event per episode), and fetches
+it again if such a post comes back. The box's disk is 20 GB and a video
+about 3 GB, and six kept videos filled it on 2 December 2026, which stopped
+the engine. A `.part` left by a download that stopped goes when the engine
+next starts. The ledger is copied to the archive nightly
 (`snapshot_at` in `config.json`; Health shows the last) and `restore`
 brings it back on a rebuilt box. A merge to `main` deploys itself once the
 checks are green (`.github/workflows/check.yml`, `home/deploy.sh`); Health
