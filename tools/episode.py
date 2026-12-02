@@ -69,7 +69,7 @@ import sys
 from eplib import EPISODES, ROOT, die, load_json, save_json
 
 TOOLS = pathlib.Path(__file__).resolve().parent
-# The archive service account's token, on a machine that has one (docs/CREDENTIALS.md); mode 600.
+# The pipeline service account's token, on a machine that has one (docs/CREDENTIALS.md); mode 600.
 ACCOUNT = pathlib.Path.home() / ".config" / "agentsee" / "archive-account"
 STAGES = ["ingest", "transcribe", "fillers", "align", "cut", "cards", "assemble", "clips", "release"]
 # with erm installed: transcribe is skipped, align also merges the aligned
@@ -114,20 +114,20 @@ def stage_cmd(stage, slug, cfg, extra):
     die(f"unknown stage {stage}")
 
 
-def with_vault(cmd, archive=False):
+def with_vault(cmd):
     """The command under `op run`, unless the R2 credentials are in the environment already (a shell
     that did that itself).
 
-    Staging goes through tools/stage.env and the 1Password app, which asks a person at the screen: it
-    is the one step that makes anything public. What touches only the private archive (`archive`: a
-    review round, the guest's notes, the claims, an approval) goes through tools/archive.env as the
-    archive service account when this machine has its token at ACCOUNT, and nobody is asked; without
-    the file it goes the way staging does."""
+    On a machine that has the pipeline service account's token at ACCOUNT, every step that reaches R2
+    (a review round, the guest's notes, the claims, an approval, staging) goes through tools/archive.env
+    as that account, and nobody is asked. Without the file each goes through tools/stage.env and the
+    1Password app, which asks a person at the screen. What stops an unapproved episode is the gate in
+    stage.py and office.py, whichever way the token came."""
     if os.environ.get("AWS_SECRET_ACCESS_KEY"):
         return cmd
     if not shutil.which("op"):
         die("the 1Password CLI (op) is not on PATH; tools/stage.env needs it")
-    if archive and ACCOUNT.exists():
+    if ACCOUNT.exists():
         if ACCOUNT.stat().st_mode & 0o077:
             die(f"{ACCOUNT} can be read by others on this machine: chmod 600 it")
         os.environ["OP_SERVICE_ACCOUNT_TOKEN"] = ACCOUNT.read_text(encoding="utf-8").strip()
@@ -227,7 +227,7 @@ def main():
         return subprocess.call([str(c) for c in stage_cmd("ingest", a.slug, cfg, [])])
 
     if a.cmd == "claims":
-        return subprocess.call([str(c) for c in with_vault([TOOLS / "office.py", "claims"], archive=True)])
+        return subprocess.call([str(c) for c in with_vault([TOOLS / "office.py", "claims"])])
 
     d = EPISODES / a.slug
     if not d.exists():
@@ -268,11 +268,11 @@ def main():
             + (["--from-archive", a.from_archive] if a.from_archive else [])
         )
         if not a.dry_run:
-            cmd = with_vault(cmd, archive=True)
+            cmd = with_vault(cmd)
         return subprocess.call([str(c) for c in cmd])
 
     if a.cmd == "notes":
-        return subprocess.call([str(c) for c in with_vault([TOOLS / "office.py", "notes", a.slug], archive=True)])
+        return subprocess.call([str(c) for c in with_vault([TOOLS / "office.py", "notes", a.slug])])
 
     if a.cmd == "approve":
         if not (d / "out" / "release.json").exists():
@@ -287,7 +287,7 @@ def main():
         for flag in ("no_render", "despite_warnings", "despite_guests", "dry_run"):
             if getattr(a, flag):
                 cmd.append("--" + flag.replace("_", "-"))
-        return subprocess.call([str(c) for c in with_vault(cmd, archive=True)])
+        return subprocess.call([str(c) for c in with_vault(cmd)])
 
     if a.cmd == "stage":
         cmd = (

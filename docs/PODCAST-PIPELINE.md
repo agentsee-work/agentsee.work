@@ -552,10 +552,10 @@ episode whose files changed since the approval, carries every object's
 SHA-256 as metadata so a re-run puts only what changed, and records what
 went where in `out/staged.json`. The R2 token comes from the vault through
 `op run` and `tools/stage.env`, which asks a person at the screen; boto3
-lives in `build/venv-stage`. The steps that touch only the private archive
-(`review`, `notes`, `claims`, `approve`) ask nobody on a workstation that
-holds the archive service account's token: they go through
-`tools/archive.env` and a token that cannot reach the media bucket
+lives in `build/venv-stage`. On a workstation that holds the Archive
+service account's token, `review`, `notes`, `claims`, `approve` and
+`stage` ask nobody: they go through `tools/archive.env` and a token for
+the two podcast buckets alone
 (`docs/CREDENTIALS.md`, "The archive account"). Until an
 episode is staged its masters exist on the workstation only, so keep the
 Riverside package.
