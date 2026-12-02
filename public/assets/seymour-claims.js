@@ -6,6 +6,12 @@ window.SEYMOUR_CLAIMS = {
    "href": "/podcast/ep6/",
    "owner": "Besar Krasniqi",
    "what": "Episode 6"
+  },
+  "scrutinise": {
+   "guest": "da50dec2",
+   "href": "/podcast/ep7/",
+   "owner": "Toby Reid",
+   "what": "Episode 7"
   }
  },
  "pose": {}
