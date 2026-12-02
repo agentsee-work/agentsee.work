@@ -7235,6 +7235,65 @@ class EngineTest(unittest.TestCase):
         with self.assertRaisesRegex(media.MediaError, "R2_MEDIA_BUCKET is not set"):
             media.client(self.r2env)
 
+    def test_32_tidy(self):
+        """A copy fetched from the archive leaves the data dir once every post that carries it has gone to its
+        platform, been done by hand or been skipped (archive.tidy): not while one still waits, not a file the
+        archive does not hold, not a file no post carries; a stopped download's .part only when the process starts."""
+        c = self.c()
+        d = archive.out_dir("ep9")
+        video, clip = "episode.mp4", "clips/01-the-point.mp4"
+        for name in (video, clip):
+            self.assertTrue(c.execute("SELECT 1 FROM post WHERE episode='ep9' AND media=?", (name,)).fetchone(), name)
+        c.execute("BEGIN")
+        self.addCleanup(c.execute, "ROLLBACK")
+
+        def put(*names):
+            for name in names:
+                (d / name).parent.mkdir(parents=True, exist_ok=True)
+                (d / name).write_bytes(b"0123456789")
+
+        def posts(name, status):
+            c.execute("UPDATE post SET status=? WHERE episode='ep9' AND media=?", (status, name))
+
+        def held(name, archived):
+            c.execute("UPDATE deliverable SET archived=? WHERE episode='ep9' AND name=?", (archived, name))
+
+        said = []
+        put(video, clip, "transcript.txt", "episode.mp4.part")
+        held(video, 1)
+        held(clip, 1)
+        posts(video, "scheduled")
+        posts(clip, "published")
+        one = c.execute("SELECT id FROM post WHERE episode='ep9' AND media=? LIMIT 1", (clip,)).fetchone()["id"]
+        for waiting in archive.WAITING:  # one post of the clip's still to go: the clip stays, whichever way it waits
+            c.execute("UPDATE post SET status=? WHERE id=?", (waiting, one))
+            put(video)
+            self.assertEqual(archive.tidy(c, "tester", log=said.append), 10, waiting)
+            self.assertFalse((d / video).exists())
+            self.assertTrue((d / clip).exists(), waiting)
+        self.assertIn("ep9/episode.mp4 removed, 10 bytes", said[0])
+        self.assertTrue((d / "transcript.txt").exists(), "no post carries it")
+        self.assertTrue((d / "episode.mp4.part").exists(), "a download may be under way")
+        ev = c.execute("SELECT who, detail FROM event WHERE what='tidy' AND episode='ep9' ORDER BY id DESC").fetchone()
+        self.assertEqual((ev["who"], json.loads(ev["detail"])), ("tester", {"removed": {video: 10}}))
+
+        # a file the archive does not hold is the only copy this machine can reach
+        put(video)
+        held(video, 0)
+        self.assertEqual(archive.tidy(c, "tester"), 0)
+        self.assertTrue((d / video).exists())
+        held(video, 1)
+
+        # by hand, skipped, with the platform: all gone; and when the process starts, the .part with them
+        for i, status in enumerate(("hand", "skipped", "scheduled", "published")):
+            c.execute("UPDATE post SET status=? WHERE id=?", (status, one))
+            put(clip)
+            self.assertEqual(archive.tidy(c, "tester", parts=(i == 0)), 30 if i == 0 else 10, status)
+            self.assertFalse((d / clip).exists(), status)
+        self.assertFalse((d / video).exists())
+        self.assertFalse((d / "episode.mp4.part").exists())
+        self.assertEqual(archive.tidy(c, "tester", parts=True), 0, "nothing left to remove")
+
 
 class SeymourTest(unittest.TestCase):
     """A Seymour of their own (AGE-159), on a ledger of its own: one owner to a pose or chain and one to a

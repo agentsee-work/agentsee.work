@@ -1276,6 +1276,10 @@ def worker(stop, interval=60):
                     res = publish.run(c, posts, who="worker", log=lambda s: print(s, flush=True))
                     ledger.event(c, "publisher:run", "worker", detail={"results": res})
                 STATE["last_run"] = ledger.now()
+                try:  # what the archive holds and no post still has to send does not stay on this disk
+                    archive.tidy(c, who="worker", log=lambda s: print(s, flush=True))
+                except Exception as e:  # noqa: BLE001
+                    print(f"worker: tidy: {type(e).__name__}: {e}", flush=True)
                 if arrive.due():
                     try:  # its own guard: a bad look at the archive must not cost the minute's other work
                         arrive.attempt(c, who="worker", log=lambda s: print(s, flush=True))
@@ -1322,6 +1326,10 @@ def serve(port=8877, with_worker=True, ledger_path=None, host="127.0.0.1"):
         n = recover(c)
         if n:
             print(f"{n} post(s) were mid-attempt when the last process stopped; marked failed, for a look", flush=True)
+        try:  # nothing is downloading yet, so a .part is what a stopped process left
+            archive.tidy(c, parts=True, log=lambda s: print(s, flush=True))
+        except Exception as e:  # noqa: BLE001 — a full disk must not stop the engine starting
+            print(f"tidy: {type(e).__name__}: {e}", flush=True)
     finally:
         c.close()
     stop = threading.Event()

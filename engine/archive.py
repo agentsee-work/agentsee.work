@@ -8,6 +8,8 @@ on, and where it keeps the nightly copy of its own ledger.
                          fetches from the archive what is not here, checked
                          against the sha256 the ledger holds; adapters see a
                          path, as before
+  tidy(c)                those fetched copies removed once every post that
+                         carries them has gone, so the box's disk does not fill
   fetch_release(slug)    release.json and staged.json into the data dir, for
                          an ingest on a machine without build/
   snapshot(c)            a consistent copy of the ledger to
@@ -334,6 +336,62 @@ class Files:
 
     def __str__(self):
         return str(self.local)
+
+
+WAITING = ("planned", "due", "publishing", "failed")  # a post that may yet hand its file to a platform
+
+
+def tidy(c, who="engine", parts=False, log=None):
+    """The copies `Files` fetched, gone once nothing waits for them: a file
+    the archive holds, that posts carry, and that none of those posts still
+    has to send (each is with its platform, done by hand, or skipped). A
+    post that comes back (a skipped one put back on the plan) has `Files`
+    fetch it again. The box keeps its data on a 20 GB root disk and a
+    video is about 3 GB: on 2 December 2026 six of them filled it and the
+    engine could not start. Only the data dir is touched, never an
+    episode's own folder on a workstation.
+
+    `parts` also removes the `.part` a stopped download left; true only when
+    nothing can be downloading, which is when the process starts. Returns
+    the bytes freed."""
+    root = ledger.data_dir() / "episodes"
+    if not root.is_dir():
+        return 0
+    freed = 0
+    if parts:
+        for p in root.glob("*/out/**/*.part"):
+            try:
+                n = p.stat().st_size
+                p.unlink()
+            except OSError:
+                continue
+            freed += n
+            if log:
+                log(f"  tidy: {p.relative_to(root)} removed, {n:,} bytes of a download that stopped")
+    marks = ",".join("?" * len(WAITING))
+    done = c.execute(
+        "SELECT p.episode, p.media FROM post p JOIN deliverable d ON d.episode = p.episode AND d.name = p.media "
+        f"WHERE d.archived = 1 GROUP BY p.episode, p.media HAVING SUM(p.status IN ({marks})) = 0",
+        WAITING,
+    ).fetchall()
+    gone = {}
+    for r in done:
+        d = out_dir(r["episode"])
+        p = d / r["media"]
+        if not p.is_file() or p.is_symlink() or d.resolve() not in p.resolve().parents:
+            continue
+        try:
+            n = p.stat().st_size
+            p.unlink()
+        except OSError:
+            continue
+        freed += n
+        gone.setdefault(r["episode"], {})[r["media"]] = n
+        if log:
+            log(f"  tidy: {r['episode']}/{r['media']} removed, {n:,} bytes; every post that carries it has gone")
+    for slug, files in gone.items():
+        ledger.event(c, "tidy", who, episode=slug, detail={"removed": files})
+    return freed
 
 
 def fetch_release(slug, client=None):
