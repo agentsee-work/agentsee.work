@@ -52,6 +52,8 @@ import pathlib
 import re
 import shutil
 import sys
+import urllib.error
+import urllib.request
 from zoneinfo import ZoneInfo
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -351,11 +353,28 @@ def episodes(as_of):
         if missing:
             print(f"  {d.name}: not on the media host: {', '.join(missing)}. Left out")
             continue
+        if s.get("media_by") == "engine" and not on_media_host(s["media"]["episode.mp3"]["url"]):
+            print(
+                f"  {d.name}: staged to the archive, and its files are not on the media host yet: a host "
+                "publishes them on the engine's Episodes screen. Left out"
+            )
+            continue
         out.append((r, s, d))
     out.sort(key=lambda x: (x[0]["episode"]["release"], int(x[0]["episode"]["number"])))
     due = [e for e in out if e[0]["episode"]["release"] <= as_of]
     later = [e for e in out if e[0]["episode"]["release"] > as_of]
     return due, later
+
+
+def on_media_host(url):
+    """The media host answers for this file. A staging that left the public files to the engine
+    (stage.py without --media) says where they will be, not that they are there."""
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "agentsee-site/1"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status == 200
+    except urllib.error.URLError, OSError:
+        return False
 
 
 def media(s, relp):

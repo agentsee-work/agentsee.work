@@ -122,12 +122,13 @@ def file_sha256(path):
 
 
 class Client:
-    def __init__(self, env=None):
+    def __init__(self, env=None, bucket=None):
+        """The archive bucket, or the one named: the media host's, for engine/media.py."""
         env = os.environ if env is None else env
         missing = [k for k in NEED if not env.get(k)]
         if missing:
             raise ArchiveError(" / ".join(missing) + " not set: run under `op run --env-file=engine/engine.env`")
-        self.bucket = env["R2_ARCHIVE_BUCKET"]
+        self.bucket = bucket or env["R2_ARCHIVE_BUCKET"]
         self.key, self.secret = env["AWS_ACCESS_KEY_ID"], env["AWS_SECRET_ACCESS_KEY"]
         self.endpoint = (env.get("R2_ENDPOINT") or f"https://{env['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com").rstrip(
             "/"
@@ -270,10 +271,10 @@ class Client:
         with r:
             return json.load(r)
 
-    def put(self, key, path, content_type="application/octet-stream", metadata=None):
+    def put(self, key, path, content_type="application/octet-stream", metadata=None, headers=None):
         path = pathlib.Path(path)
         size, digest = path.stat().st_size, file_sha256(path)
-        h = {"content-type": content_type}
+        h = {"content-type": content_type, **(headers or {})}
         for k, v in (metadata or {}).items():
             h[f"x-amz-meta-{k}"] = v
         with path.open("rb") as f:

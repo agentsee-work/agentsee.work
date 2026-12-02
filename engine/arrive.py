@@ -57,6 +57,7 @@ import ingest
 import ledger
 import linear
 import mail
+import media
 import plan
 import publish
 from pages import button, esc, link, section, table, when
@@ -136,8 +137,17 @@ def set_aside(c, slug, who, aside=True):
     ledger.event(c, "arrive:aside" if aside else "arrive:back", who, episode=slug)
 
 
-def act(c, what, slug, who, **kw):
+def act(c, what, slug, who, replace=False, shelf=None, **kw):
     """One button on the Episodes screen. Returns the sentence it shows."""
+    if what == "publish":  # the staging's public files onto the media host (media.py), then a look
+        try:
+            said = media.publish(
+                c, slug, who, replace=replace, arch=kw.get("client"), shelf=shelf, env=kw.get("env"), check=check_guest
+            )
+        except (Verdict, media.MediaError, archive.ArchiveError, OSError, ValueError, KeyError, TypeError) as e:
+            ledger.event(c, "media:refused", who, episode=slug, detail=str(e))
+            return f"{slug}'s files were not published: {e}"
+        return said + ". " + sentence(attempt(c, who=who, **kw), slug)
     if what == "auto/off":
         switch(c, False, who)
         return "Automatic arrival is paused: the engine still looks, and brings nothing in without a host's word"
@@ -332,6 +342,8 @@ def judge(c, client, cand):
             "The number and the date are frozen once anything is out: stage it again with the old ones, or take "
             "those posts down by hand first"
         )
+    if media.wanted(s) and not media.done(c, slug, s):  # no button but "Publish its files" lets this one through
+        raise Wait(media.WAIT)
     if not (row and row["allowed_for"] and row["allowed_for"] == cand["staged_at"]):
         if ap.get("waived"):
             raise Wait(f"it was approved with the guests' approval waived ({ap['waived']}), so a host brings it in")
@@ -784,7 +796,14 @@ def panel(c, csrf):
             "aside": '<span class="muted">set aside</span>',
         }.get(r["state"], "waiting")
         acts = ""
-        if r["state"] in ("waiting", "aside"):
+        if r["state"] == "waiting" and r["why"] == media.WAIT:
+            acts += (
+                f'<form method="post" action="/episodes/{esc(r["slug"])}/publish" class="inline confirm">'
+                f'<input type="hidden" name="_t" value="{esc(csrf)}">'
+                '<button type="submit" class="signal">Publish its files</button> '
+                '<label><input type="checkbox" name="replace" value="1"> replace files already there</label></form>'
+            )
+        elif r["state"] in ("waiting", "aside"):
             acts += button(f"/episodes/{r['slug']}/bring", "Bring it in", csrf, confirm=True)
         if r["state"] == "aside":
             acts += button(f"/episodes/{r['slug']}/back", "Put it back", csrf)

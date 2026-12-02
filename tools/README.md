@@ -20,7 +20,7 @@ The podcast pipeline, one tool per stage, driven by `episode.py`:
 
 | | |
 |---|---|
-| `episode.py` | One episode start to finish: `new` writes episode.json and ingests, `run` does the rest; `review`, `notes`, `approve` and `stage` take it through the guest's office to the media host. |
+| `episode.py` | One episode start to finish: `new` writes episode.json and ingests, `run` does the rest; `review`, `notes`, `approve` and `stage` take it through the guest's office to the archive, from where a host publishes its public files on the engine. |
 | `ingest.py` | A folder of Riverside track downloads (or an old timeline package) → `manifest.json`: who is on which track, each WAV placed by its own video's audio, who sits where. |
 | `transcribe.py` | faster-whisper per track, on the GPU: every word timed, speaker known. |
 | `fillers.py` | erm per track: a verbatim transcript with every um as a timed token, and its acoustic cut list. Feeds `cut.py`. |
@@ -191,7 +191,8 @@ Each stage is its own tool with its own options; the ones worth knowing:
 ./tools/episode.py approve ep4 --number 7               # when plans changed; never a number another staged episode has
 ./tools/episode.py approve ep4 --dry-run                # the gate, the number, the clips that would go; nothing written
 ./tools/episode.py review rehearsal --from-archive ep3  # a rehearsal: the files ep3 staged are copied inside the bucket
-./tools/episode.py stage ep4                            # archive + public media, R2 token via op run (tools/stage.env); review, notes, claims and approve use tools/archive.env unprompted when ~/.config/agentsee/archive-account is there
+./tools/episode.py stage ep4                            # to the archive; a host then presses "Publish its files" on the engine's Episodes screen. Like review, notes, claims and approve it uses tools/archive.env unprompted when ~/.config/agentsee/archive-account is there
+./tools/episode.py stage ep4 --media                    # the old way: public files from here too, the podcast token via op run (tools/stage.env), a person at the screen
 ./tools/stage.py ep4 --dry-run                          # what would go, without credentials; --review --dry-run likewise
 ```
 

@@ -498,11 +498,19 @@ limits below Business (1,000 reads and 100 writes an hour, 1,000 requests a
 day on Families); the engine uses a few dozen a day.
 
 And for a second: **the archive account**, on the workstation an episode is
-produced on. Putting a review round up, reading a guest's notes and
-approving all read or write the private archive, and through the app each
-one asks for a person at the screen, which a half-hour upload does not
-otherwise need. So those steps have their own, smaller credential, and
-staging, the one step that makes anything public, keeps the prompt.
+produced on. Putting a review round up, reading a guest's notes, approving
+and staging all read or write the private archive, and through the app each
+one asks for a person at the screen, which an upload of hours does not
+otherwise need. So those steps have their own, smaller credential. Nothing
+on the workstation writes the media bucket unattended: staging leaves the
+public files in the archive, and the engine, which already holds the podcast
+token, puts them on the media host when a host says so on its Episodes
+screen (`engine/media.py`). For a day (2 December 2026) the archive token
+reached the media bucket too, so that staging could run unattended from the
+workstation; that put a credential able to overwrite or delete every
+published episode in a file on a laptop, and it was taken back. `stage
+--media`, the old way, still exists and uses the podcast token behind the
+prompt.
 
 - An R2 token named `podcast-archive`: Object Read & Write on
   `agentsee-podcast-archive` and no other bucket. Filed as `R2 archive token`
@@ -514,7 +522,10 @@ staging, the one step that makes anything public, keeps the prompt.
   600. `tools/episode.py` hands it to `op run` with `tools/archive.env`.
 - What a thief of that file gets: the private archive, to read and to
   write, until the service account is deleted in 1Password. Not the media
-  bucket, not Engineering. Deleting the file puts the prompts back.
+  bucket, not Engineering. Deleting the file puts the prompts back. The
+  worst they can do with it is stage something to the archive, which reaches
+  nobody until a host publishes it on the engine, and the engine checks each
+  file against the approval first.
 
 **The SSH agent.** 1Password can hold the key for `mail.agentsee.work` and
 require biometric confirmation per use, which is a real improvement over a key

@@ -60,6 +60,14 @@ def cmd_arrive(a):
     )
 
 
+def cmd_media(a):
+    import arrive
+
+    c = ledger.connect(a.ledger)
+    for slug in a.slug:
+        print(arrive.act(c, "publish", slug, who(), replace=a.replace))
+
+
 def cmd_seymour(a):
     """Who holds which of Seymour's poses and chains, and the archive's copies written again."""
     import seymour
@@ -409,6 +417,13 @@ def main():
     )
     p.add_argument("--dry-run", action="store_true", help="say what the look would do and change nothing")
     p.set_defaults(fn=cmd_arrive)
+    p = sub.add_parser(
+        "media",
+        help="a staged episode's public files from the archive to the media host (the Episodes screen's button)",
+    )
+    p.add_argument("slug", nargs="+")
+    p.add_argument("--replace", action="store_true", help="overwrite a file the media host holds with other bytes")
+    p.set_defaults(fn=cmd_media)
     p = sub.add_parser("plan", help="the day plan into posts, with short links")
     p.add_argument("slug", nargs="+")
     p.add_argument("--no-links", action="store_true", help="do not push the short links to KV")

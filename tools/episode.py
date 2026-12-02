@@ -118,11 +118,12 @@ def with_vault(cmd, archive=False):
     """The command under `op run`, unless the R2 credentials are in the environment already (a shell
     that did that itself).
 
-    Staging goes through tools/stage.env and the 1Password app, which asks a person at the screen: it
-    is the one step that makes anything public. What touches only the private archive (`archive`: a
-    review round, the guest's notes, the claims, an approval) goes through tools/archive.env as the
-    archive service account when this machine has its token at ACCOUNT, and nobody is asked; without
-    the file it goes the way staging does."""
+    What touches only the private archive (`archive`: a review round, the guest's notes, the claims,
+    an approval, and staging, which leaves the public files for the engine to publish) goes through
+    tools/archive.env as the archive service account when this machine has its token at ACCOUNT, and
+    nobody is asked. `stage --media`, which writes the media host from here, goes through
+    tools/stage.env and the 1Password app, which asks a person at the screen; so does everything on a
+    machine without the file."""
     if os.environ.get("AWS_SECRET_ACCESS_KEY"):
         return cmd
     if not shutil.which("op"):
@@ -201,10 +202,17 @@ def main():
         help="the gate, the number, the clips that would go; nothing written, nothing rendered",
     )
     sub.add_parser("claims", help="who holds which of Seymour's poses and chains, from the archive, for the site")
-    st = sub.add_parser("stage", help="upload the approved episode: archive and public media")
+    st = sub.add_parser(
+        "stage", help="upload the approved episode to the archive; a host publishes its public files on the engine"
+    )
     st.add_argument("slug")
     st.add_argument("--dry-run", action="store_true", help="list what would go; no credentials")
     st.add_argument("--no-source", action="store_true", help="stage without the Riverside package")
+    st.add_argument(
+        "--media",
+        action="store_true",
+        help="put the public files on the media host from here too: the podcast token, and a person at the screen",
+    )
     a = ap.parse_args()
 
     if a.cmd == "new":
@@ -294,9 +302,10 @@ def main():
             [TOOLS / "stage.py", a.slug]
             + (["--dry-run"] if a.dry_run else [])
             + (["--no-source"] if a.no_source else [])
+            + (["--media"] if a.media else [])
         )
         if not a.dry_run:
-            cmd = with_vault(cmd)
+            cmd = with_vault(cmd, archive=not a.media)
         return subprocess.call([str(c) for c in cmd])
 
     stages = [a.only] if a.only else STAGES[1:]
