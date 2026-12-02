@@ -1131,9 +1131,11 @@ class App(BaseHTTPRequestHandler):
                         html = review.notes_body(c, g, row, review.said("Sent.") if what == "note" else "", host, CSRF)
                     return guests.answer(self, 200, ok=True, sections=[{"id": sec, "html": html}])
                 return self.redirect(f"/guests/{g['id']}/review#{sec}")
-            m = re.fullmatch(r"/episodes/(look|auto/on|auto/off)|/episodes/([a-z0-9-]{1,61})/(bring|aside|back)", path)
+            m = re.fullmatch(
+                r"/episodes/(look|auto/on|auto/off)|/episodes/([a-z0-9-]{1,61})/(bring|aside|back|publish)", path
+            )
             if m:
-                msg = arrive.act(c, m.group(1) or m.group(3), m.group(2), who)
+                msg = arrive.act(c, m.group(1) or m.group(3), m.group(2), who, replace=bool(form.get("replace")))
                 return self.redirect("/episodes?" + urllib.parse.urlencode({"msg": msg}))
             m = re.fullmatch(r"/episodes/([a-z0-9-]{1,61})/(confirm|hold)", path)
             if m:

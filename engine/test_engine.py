@@ -748,7 +748,9 @@ class StubInstagram(Stub):
 class FakeR2(Stub):
     """R2's S3 face, as far as the engine uses it: PUT, GET and HEAD of one
     object at a time under /bucket/key, with the SigV4 shape of every
-    request checked and the payload hash verified against the body."""
+    request checked and the payload hash verified against the body. The
+    archive's objects are kept by their key; the media bucket's with
+    `media-test/` before it."""
 
     state = {"objects": {}, "requests": []}
 
@@ -759,7 +761,9 @@ class FakeR2(Stub):
         assert self.headers.get("x-amz-content-sha256") == hashlib.sha256(body).hexdigest(), "payload hash"
         assert re.fullmatch(r"\d{8}T\d{6}Z", self.headers.get("x-amz-date", "")), "x-amz-date"
         bucket, _, key = urllib.parse.urlsplit(self.path).path.lstrip("/").partition("/")
-        assert bucket == "archive-test", bucket
+        assert bucket in ("archive-test", "media-test"), bucket
+        if bucket == "media-test":
+            key = "media-test/" + key
         FakeR2.state["requests"].append((self.command, key))
         return key
 
@@ -796,7 +800,12 @@ class FakeR2(Stub):
         body = self.body()
         key = self.check(body)
         meta = {k.lower()[11:]: v for k, v in self.headers.items() if k.lower().startswith("x-amz-meta-")}
-        FakeR2.state["objects"][key] = {"body": body, "type": self.headers.get("Content-Type"), "meta": meta}
+        FakeR2.state["objects"][key] = {
+            "body": body,
+            "type": self.headers.get("Content-Type"),
+            "meta": meta,
+            "cache": self.headers.get("Cache-Control"),
+        }
         self.out(200)
 
     def do_HEAD(self):
@@ -806,6 +815,7 @@ class FakeR2(Stub):
             return self.out(404)
         self.send_response(200)
         self.send_header("Content-Length", str(len(o["body"])))
+        self.send_header("Content-Type", o["type"] or "application/octet-stream")
         self.send_header("ETag", '"' + hashlib.md5(o["body"], usedforsecurity=False).hexdigest() + '"')
         for k, v in o["meta"].items():
             self.send_header("x-amz-meta-" + k, v)
@@ -7049,6 +7059,181 @@ class EngineTest(unittest.TestCase):
             ingest.read("nope", self.data / "nowhere")
         with self.assertRaises(plan.PlanError):
             plan.draft(c, "nope")
+
+    def test_31_media(self):
+        """An episode staged to the archive alone (stage.py without --media) waits for a host to publish its
+        public files (media.py): the wait and its button; each file read from the archive, checked and put with
+        its type, its hash and the cache header; nothing but what the release record hashed; a file already
+        there with other bytes left alone without "replace"; a guest's approval held against the ledger's; the
+        same files staged again needing no second word, changed ones needing one; nothing ever deleted."""
+        import arrive
+        import media
+
+        c = self.c()
+        client = archive.Client(self.r2env)
+        shelf = media.client({**self.r2env, "R2_MEDIA_BUCKET": "media-test"})
+        objs = FakeR2.state["objects"]
+        pace, mail.PACE = mail.PACE, 0
+        self.addCleanup(setattr, mail, "PACE", pace)
+        arrive.LAST.clear()
+        self.addCleanup(arrive.LAST.clear)
+        kv = {}
+        quiet = lambda s: None  # noqa: E731
+        sha = lambda b: hashlib.sha256(b).hexdigest()  # noqa: E731
+        on_host = lambda slug: sorted(k for k in objs if k.startswith(f"media-test/podcast/{slug}/"))  # noqa: E731
+        first = {"episode.mp3": b"the mp3", "clips/01-the-point.mp4": b"the clip", "episode.mp4": b"the video"}
+
+        def press(what, slug, **kw):
+            return arrive.act(
+                c,
+                what,
+                slug,
+                "james@example.com",
+                shelf=shelf,
+                client=client,
+                put=kv.__setitem__,
+                env=self.menv,
+                log=quiet,
+                **kw,
+            )
+
+        def stage(slug, number, at, files=first, by="engine", public=None, **more):
+            """Approved and staged as stage.py does without --media: every file in the archive, the public ones
+            listed for the engine, none of them on the media host."""
+            r = json.loads((self.src / "release.json").read_text())
+            r["slug"] = slug
+            r["episode"].update(
+                number=str(number),
+                title=f"Media {number}",
+                slug=slug,
+                guid=f"g-{slug}",
+                date=DAY1,
+                release=DAY1,
+                url=f"https://agentsee.work/podcast/{slug}/",
+                media_url=f"https://media.agentsee.work/podcast/{slug}/",
+                approved={"by": "Tester", "at": "2026-12-01T09:00:00", "release": DAY1, "number": str(number), **more},
+            )
+            archived = {}
+            for name, body in files.items():
+                r["files"][name] = {**r["files"].get(name, {}), "bytes": len(body), "sha256": sha(body)}
+                ctype = "audio/mpeg" if name.endswith(".mp3") else "video/mp4"
+                client.put_bytes(f"episodes/{slug}/out/{name}", body, ctype)
+                archived[f"episodes/{slug}/out/{name}"] = {"sha256": sha(body), "state": "put"}
+            raw = json.dumps(r).encode()
+            archived[f"episodes/{slug}/out/release.json"] = {"sha256": sha(raw), "state": "put"}
+            names = public if public is not None else [n for n in files if n != "episode.mp4"]
+            staged = {
+                "slug": slug,
+                "at": at,
+                "approved": {},
+                "archive": archived,
+                "media": {
+                    n: {
+                        "url": f"https://media.agentsee.work/podcast/{slug}/{n}",
+                        "sha256": sha(files[n]) if n in files else "0" * 64,
+                        "state": "archived",
+                    }
+                    for n in names
+                },
+            }
+            if by:
+                staged["media_by"] = by
+            client.put_bytes(f"episodes/{slug}/out/release.json", raw, "application/json")
+            client.put_bytes(f"episodes/{slug}/out/staged.json", json.dumps(staged).encode(), "application/json")
+
+        def looked(slug):
+            found = arrive.look(c, client, "tester", kv.__setitem__, self.menv, log=quiet)
+            return next((r for r in found["results"] if r["slug"] == slug), None)
+
+        # staged to the archive alone: it waits for the files whatever the switch says, and the row has the button
+        arrive.switch(c, True, "tester")
+        stage("med-a", 51, "2026-12-02T10:00:00")
+        res = looked("med-a")
+        self.assertEqual((res["state"], res["why"]), ("waiting", media.WAIT))
+        self.assertIsNone(ledger.episode(c, "med-a"))
+        self.assertEqual(on_host("med-a"), [])
+        self.assertIn("Episode 51, Media 51 is staged and waiting for you", [m["Subject"] for m in FakeSMTP.sent])
+        panel = arrive.panel(c, "t")
+        self.assertIn('action="/episodes/med-a/publish"', panel)
+        self.assertIn('name="replace"', panel)
+        self.assertNotIn("/episodes/med-a/bring", panel, "bringing it in is not the answer to this wait")
+        with self.assertRaises(ValueError):
+            arrive.allow(c, "nope", "tester")
+        arrive.allow(c, "med-a", "tester")  # a host's "bring it in" by another road does not get past the files
+        self.assertEqual(looked("med-a")["why"], media.WAIT)
+
+        # a host publishes: the public files and no others, as the archive holds them, and the pass brings it in
+        said = press("publish", "med-a")
+        self.assertTrue(
+            said.startswith("med-a's public files are on the media host: 2 put, 0 already there. med-a is in ("), said
+        )
+        self.assertEqual(
+            on_host("med-a"),
+            ["media-test/podcast/med-a/clips/01-the-point.mp4", "media-test/podcast/med-a/episode.mp3"],
+            "the video stays in the archive",
+        )
+        mp3 = objs["media-test/podcast/med-a/episode.mp3"]
+        self.assertEqual(
+            (mp3["body"], mp3["type"], mp3["meta"], mp3["cache"]),
+            (b"the mp3", "audio/mpeg", {"sha256": sha(b"the mp3")}, "public, max-age=86400"),
+        )
+        self.assertEqual(ledger.episode(c, "med-a")["number"], "51")
+        ev = c.execute("SELECT who, detail FROM event WHERE episode='med-a' AND what='media:published'").fetchall()
+        self.assertEqual(len(ev), 1)
+        detail = json.loads(ev[0]["detail"])
+        self.assertEqual((ev[0]["who"], detail["put"], detail["unchanged"]), ("james@example.com", 2, 0))
+
+        # the same files staged again need no second word; pressed anyway, nothing is put twice
+        stage("med-a", 51, "2026-12-02T11:00:00")
+        self.assertEqual(looked("med-a")["state"], "in")
+        FakeR2.state["requests"].clear()
+        self.assertIn("0 put, 2 already there", press("publish", "med-a"))
+        self.assertFalse([r for r in FakeR2.state["requests"] if r[0] == "PUT" and r[1].startswith("media-test/")])
+
+        # a changed file needs the word again, and is not written over what is public without "replace"
+        stage("med-a", 51, "2026-12-02T12:00:00", files={**first, "episode.mp3": b"another mp3"})
+        self.assertEqual(looked("med-a")["why"], media.WAIT)
+        said = press("publish", "med-a")
+        self.assertIn("were not published", said)
+        self.assertIn("with other bytes (episode.mp3). Nothing was put. Tick replace", said)
+        self.assertEqual(objs["media-test/podcast/med-a/episode.mp3"]["body"], b"the mp3")
+        self.assertIn("1 replaced", press("publish", "med-a", replace=True))
+        self.assertEqual(objs["media-test/podcast/med-a/episode.mp3"]["body"], b"another mp3")
+        self.assertEqual(ledger.episode(c, "med-a")["staged_at"], "2026-12-02T12:00:00")
+
+        # what the engine will not put: a file the release record did not hash, a path out of the episode's
+        # folder, bytes in the archive that are not the ones staged, an unapproved record, a stage under way
+        stage("med-b", 52, "2026-12-02T10:00:00", public=["episode.mp3", "extra.bin"])
+        self.assertIn("extra.bin is not the file the release record hashed", press("publish", "med-b"))
+        stage("med-b", 52, "2026-12-02T10:01:00", public=["../med-a/episode.mp3"])
+        self.assertIn("will not put", press("publish", "med-b"))
+        stage("med-b", 52, "2026-12-02T10:02:00")
+        client.put_bytes("episodes/med-b/out/episode.mp3", b"swapped in the archive", "audio/mpeg")
+        self.assertIn("does not match the sha256", press("publish", "med-b"))
+        self.assertNotIn("media-test/podcast/med-b/episode.mp3", objs)
+        stage("med-b", 52, "2026-12-02T10:03:00")
+        s = json.loads(objs["episodes/med-b/out/staged.json"]["body"])
+        s["archive"]["episodes/med-b/out/release.json"]["sha256"] = "0" * 64
+        client.put_bytes("episodes/med-b/out/staged.json", json.dumps(s).encode(), "application/json")
+        self.assertIn("a stage is under way", press("publish", "med-b"))
+        stage("med-b", 52, "2026-12-02T10:04:00", by=None)
+        self.assertIn("nothing is left to do", press("publish", "med-b"))
+        self.assertIn("is not staged", press("publish", "med-nowhere"))
+        self.assertTrue(
+            c.execute("SELECT COUNT(*) FROM event WHERE episode='med-b' AND what='media:refused'").fetchone()[0]
+        )
+
+        # a guest's approval is held against this engine's own before anything is put
+        stage("med-c", 53, "2026-12-02T10:00:00", guests=[{"id": "0" * 8, "name": "Nobody", "sha256": "0" * 64}])
+        self.assertIn(
+            "Nobody's approval (guests/00000000/approval.json) is not in the archive", press("publish", "med-c")
+        )
+        self.assertEqual(on_host("med-c"), [])
+
+        # nothing is ever deleted, and the media bucket's name must be given
+        self.assertFalse([r for r in FakeR2.state["requests"] if r[0] == "DELETE"])
+        with self.assertRaisesRegex(media.MediaError, "R2_MEDIA_BUCKET is not set"):
+            media.client(self.r2env)
 
 
 class SeymourTest(unittest.TestCase):

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
 Put an episode in the right spot: a review render to the archive for its
-guest to see, or the approved episode to the archive and the public media.
+guest to see, or the approved episode to the archive, from where the engine
+publishes its public files on a host's word.
 
     ./tools/episode.py review ep4                # the render as it stands, to the archive only
-    ./tools/episode.py stage ep4                 # the approved episode; wraps this in `op run`
+    ./tools/episode.py stage ep4                 # the approved episode, to the archive; wraps this in `op run`
+    ./tools/episode.py stage ep4 --media         # and its public files to the media host from here, a person asked
     ./tools/stage.py ep4 --dry-run               # what would go, no credentials needed
     ./tools/stage.py ep4 --review --dry-run
 
@@ -13,6 +15,13 @@ off the workstation: the Riverside package, the edit as data, and every
 deliverable. The media bucket is public at media.agentsee.work and holds
 what the feed, the episode page and the platforms fetch. The publisher reads
 release.json from the archive, so the workstation can be off.
+
+The workstation does not write the media bucket unless told (--media): the
+credential it holds unattended (tools/archive.env) reaches the archive alone.
+staged.json then says `"media_by": "engine"` and lists the public files, and a
+host presses "Publish its files" on the engine's Episodes screen, which copies
+them from the archive (engine/media.py). --media is the old way, for a day
+the engine is down: it needs the podcast token and a person at the screen.
 
   archive  sources/<slug>/riverside-timeline.zip   the package, when it was a timeline
            sources/<slug>/tracks/<file>            each track as it came, when it was a folder of them
@@ -146,8 +155,9 @@ def source_in_archive(s3, buckets, slug, relp, p):
 def connect(boto3, slug="<slug>", media=True):
     """The S3 client for R2 and the bucket names, from the environment `op run` filled. Refuses
     early, and says why, when a credential is missing, misfiled or not allowed to read. `media` is
-    False for what touches only the archive (a review round, the office's records), which the
-    archive account's token (tools/archive.env) can do and staging cannot be done with."""
+    True only for `stage --media`, which puts the public files from here and needs the podcast token;
+    everything else touches the archive alone, which the archive account's token (tools/archive.env)
+    can do."""
     for var in (*ENV, "R2_MEDIA_BUCKET") if media else ENV:
         if not os.environ.get(var):
             die(
@@ -404,6 +414,12 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="list what would go; no credentials needed")
     ap.add_argument("--no-source", action="store_true", help="stage without the Riverside package")
     ap.add_argument(
+        "--media",
+        action="store_true",
+        help="put the public files on the media host from here too, with the podcast token (tools/stage.env); "
+        "without it they wait in the archive for a host to publish them on the engine",
+    )
+    ap.add_argument(
         "--from-archive",
         metavar="SLUG",
         help="with --review: a file the archive already holds at episodes/SLUG/out/ with the same size "
@@ -412,6 +428,8 @@ def main():
     a = ap.parse_args()
     if a.from_archive and not a.review:
         die("--from-archive goes with --review: the final run puts the episode's own files")
+    if a.media and a.review:
+        die("--media goes with the final run: a review puts nothing on the media host")
     # Under `op run` stdout is a pipe, so progress would otherwise arrive at exit.
     sys.stdout.reconfigure(line_buffering=True)
     # Before anything is printed: a re-exec into the venv starts main over.
@@ -454,7 +472,9 @@ def main():
     by_bucket = {b: sum(1 for x in items if x[0] == b) for b in ("archive", "media")}
     print(
         f"{a.slug}{' for review' if a.review else ''}: {len(items)} objects, {total / 1e9:.2f} GB  "
-        f"(archive {by_bucket['archive']}, media {by_bucket['media']})"
+        f"(archive {by_bucket['archive']}, media {by_bucket['media']}"
+        + ("" if a.media or a.review else ", left for the engine to publish")
+        + ")"
     )
     if a.dry_run:
         for b, key, p, ctype in items:
@@ -463,7 +483,7 @@ def main():
             print(f"  a file the archive holds at episodes/{a.from_archive}/out/ at the same size is copied, not put")
         return 0
 
-    s3, buckets = connect(boto3, a.slug, media=not a.review)  # a review round goes to the archive alone
+    s3, buckets = connect(boto3, a.slug, media=a.media)  # the media host only when told: see the top
     guests = guests_of(cfg, s3, buckets["archive"])
     if not a.review:
         why = unapproved(guests, d, cfg, hosts_of(cfg, s3, buckets["archive"]))
@@ -479,6 +499,9 @@ def main():
     for n, (b, key, p, ctype) in enumerate(items, 1):
         relp = p.relative_to(d / "out").as_posix() if (d / "out") in p.parents else None
         digest = hashes.get(relp) or sha256_of(p)
+        if b == "media" and not a.media:  # the archive has it; the engine puts it here on a host's word
+            media[relp] = {"url": f"{media_url}/{relp}", "sha256": digest, "state": "archived"}
+            continue
         try:
             there = s3.head_object(Bucket=buckets[b], Key=key).get("Metadata", {}).get("sha256")
         except s3.exceptions.ClientError as e:
@@ -581,6 +604,8 @@ def main():
         "archive": archived,
         "media": media,
     }
+    if not a.media:
+        staged["media_by"] = "engine"  # engine/media.py: these are in the archive and not yet public
     save_json(d / "out" / "staged.json", staged)
     # The record itself goes up last, so the engine can ingest an episode on
     # a machine without build/ (engine/archive.py reads release.json and
@@ -595,6 +620,13 @@ def main():
         )
     except (s3.exceptions.ClientError, boto3.exceptions.S3UploadFailedError) as e:
         die(f"upload of the staged record failed: {e}")
+    if not a.media:
+        print(
+            f"staged to the archive: {put} put, {skipped} unchanged; out/staged.json written and archived. "
+            f"Nothing is public yet: {len(media)} files wait for a host to press 'Publish its files' on the "
+            "engine's Episodes screen (the engine mails the hosts when it sees them)"
+        )
+        return 0
     print(
         f"staged: {put} put, {skipped} unchanged; out/staged.json written and archived; "
         f"mp3 at {staged['media'].get('episode.mp3', {}).get('url', '?')}"

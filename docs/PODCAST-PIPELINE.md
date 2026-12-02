@@ -459,10 +459,19 @@ the plan counts from; and refuses while the release carries a warning.
 (`stage.py`), checking the guests' records once more, so a guest's episode
 cannot reach the media host without their approval of the round that went
 for review: the Riverside package, the edit as data and every deliverable
-to the private archive bucket, and the public files (mp3, clips, art,
-transcripts, chapters) to the media bucket behind `media.agentsee.work`,
-both declared in `infra/podcast/`, an OpenTofu root of its own with its own
-token and state.
+to the private archive bucket. The public files (mp3, clips, art,
+transcripts, chapters) go from there to the media bucket behind
+`media.agentsee.work` when a host presses "Publish its files" on the
+engine's Episodes screen (`engine/media.py`): the workstation stages with a
+credential that cannot write the media bucket, `staged.json` says
+`"media_by": "engine"` and lists the public files with their hashes, and the
+engine copies exactly those, checked against the hashes the approval
+recorded, deleting nothing and overwriting nothing unless the host ticks
+"replace". Until then the episode waits on that screen and the hosts have a
+mail about it. `stage --media` puts the public files from the workstation
+as it used to, with the podcast token and a person at the screen, for a day
+the engine is down. Both buckets are declared in `infra/podcast/`, an
+OpenTofu root of its own with its own token and state.
 
 What the office writes and the pipeline reads, under `guests/<id>/` in the
 archive: `guest.json`, the engine's record of the guest (`name`,
@@ -551,12 +560,13 @@ the columns the download counting is done from. It refuses an
 episode whose files changed since the approval, carries every object's
 SHA-256 as metadata so a re-run puts only what changed, and records what
 went where in `out/staged.json`. The R2 token comes from the vault through
-`op run` and `tools/stage.env`, which asks a person at the screen; boto3
-lives in `build/venv-stage`. The steps that touch only the private archive
-(`review`, `notes`, `claims`, `approve`) ask nobody on a workstation that
-holds the archive service account's token: they go through
+`op run`; boto3 lives in `build/venv-stage`. `review`, `notes`, `claims`,
+`approve` and `stage` touch only the private archive, and ask nobody on a
+workstation that holds the archive service account's token: they go through
 `tools/archive.env` and a token that cannot reach the media bucket
-(`docs/CREDENTIALS.md`, "The archive account"). Until an
+(`docs/CREDENTIALS.md`, "The archive account"). Without that file, and for
+`stage --media`, it is `tools/stage.env`, which asks a person at the
+screen. Until an
 episode is staged its masters exist on the workstation only, so keep the
 Riverside package.
 
@@ -578,7 +588,9 @@ that went out as clips, each with its Short on YouTube once it is public, the
 people, the transcript folded, the episode's own link on YouTube, Apple
 Podcasts and Spotify once `tools/directories.py` has found it, the show's
 link there until then). It takes an
-episode only when `out/staged.json` matches the release, so nothing on the
+episode only when `out/staged.json` matches the release (and, when the
+staging left the public files to the engine, once the media host answers
+for its mp3), so nothing on the
 site points at a file that is not on the media host, and only once its
 release date has arrived (London time): until then the show page names it
 with its date and it has no page and no feed item. Going live is a run on

@@ -116,9 +116,12 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    which refuses without each guest's approval of the round reviewed, mints
    the episode number (`--number N` when plans changed), redoes the render
    with it and records the approval; then `./tools/episode.py stage <slug>`
-   to put the masters in the archive and the public files on the media host
-   (both ask 1Password for the token). `stage.py <slug> --dry-run` shows
-   what would go without credentials.
+   to put the masters and every deliverable in the archive. Nothing is
+   public yet: a host presses "Publish its files" on the engine's Episodes
+   screen, and the engine copies the public files to the media host. Tell
+   the user that step is theirs. (`stage --media` is the old way, from the
+   workstation with a person at the screen, for a day the engine is down.)
+   `stage.py <slug> --dry-run` shows what would go without credentials.
    Once staged, `./tools/site.py` puts the episode on the site (feed, show
    page, episode page) on or after its release date, and names it with its
    date before then. Commit what it writes only when the user says, because

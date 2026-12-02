@@ -5,9 +5,11 @@ post on every platform, and back from every post to the numbers. The design
 and the decisions are on Linear (AGE-69); this is what exists.
 
 ```
-engine.py        the command line: ingest, plan, arrive, confirm, links, posts, publish, serve, mail, linear, remind
+engine.py        the command line: ingest, plan, arrive, media, confirm, links, posts, publish, serve, mail, linear, remind
 ledger.py        the SQLite ledger: episode, deliverable, post, snapshot, spend,
                  click, download, lead, event; guest, code, session, linear_job, arrival
+media.py         an approved episode's public files from the archive to the media host, on a
+                 host's word: only what the release record hashed, nothing deleted
 arrive.py        a staged episode into the ledger by itself: the worker's look at the
                  archive, the checks, ingest + plan + links in one pass, and what it
                  refuses or leaves for a host's button; the plan's confirmation, which
@@ -165,7 +167,27 @@ arrivals" row red:
 | failed | The archive or the ledger said no, or `release.json` is not the one `staged.json` names, which is a stage under way or one that did not finish. | The next pass; it is tried every time. |
 | unlinked | It is in the ledger and planned, and KV did not take its short links. | The next pass; only the links are tried again. |
 | waiting | Automatic arrival is off; the release time has passed; or the episode was approved with the guests' gate waived. | "Bring it in", which allows that one staging. |
+| waiting, for its files | It was staged to the archive alone and its public files are not on the media host. | "Publish its files", then the pass that follows. |
 | set aside | A host said to leave it. | "Put it back", or staging it again. |
+
+**Publishing the files.** The workstation stages with a credential that
+cannot write the media bucket, so `staged.json` says `"media_by": "engine"`
+and lists the public files with the hashes the approval recorded. Such an
+episode waits, whatever the switch says, until a host presses "Publish its
+files" on its row (`media.py`; `engine.py media <slug>` is the same from a
+shell). The engine then reads each listed file from the archive, checks it
+against its hash, and puts it under `podcast/<slug>/` on the media host
+with the content type the archive holds and the cache header stage used to
+set. It will not put a file the release record did not hash, a record that
+is not approved, or a guest's episode whose approval is not the one this
+engine took. It deletes nothing, and a file the media host already holds
+with other bytes stops the whole publish unless "replace files already
+there" is ticked. A file already there with the same hash is skipped, so
+pressing again after a failure carries on. The word is recorded against the
+files (`media:published`): the same files staged again need no second word,
+changed ones do. This box is the only machine that writes the media bucket
+unattended (`R2_MEDIA_BUCKET` in `engine.env`, with the podcast token it
+already had for the archive).
 
 Automatic arrival starts **off**: the first passes only say what they would
 bring in, and a host turns it on once from the Episodes screen. A failure is
