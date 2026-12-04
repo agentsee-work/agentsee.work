@@ -4020,7 +4020,9 @@ class EngineTest(unittest.TestCase):
         self.assertIn("<textarea", body)
         self.assertNotIn(">Begin<", body)
         self.assertNotIn(idea.START, body, "the start is the engine's line, not the guest's")
-        self.assertLess(body.index("Your own assistant"), body.index("Or borrow ours"), "their own assistant leads")
+        self.assertLess(body.index("A conversation, here"), body.index("Or your own assistant"), "the office leads")
+        self.assertIn("James and Abrar read the conversation as well as the draft", body)
+        self.assertIn("and not the conversation behind it", body)
         self.assertIn('class="composer"', body)
         self.assertIn('placeholder="Your answer. Enter sends; Shift+Enter for a new line."', body)
 
