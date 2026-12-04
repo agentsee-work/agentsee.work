@@ -702,6 +702,13 @@ WRITING = (  # the turn being written, as the page draws it when the reply is st
 MISSING = "The office's reply did not arrive. Carry on; it has what you said."
 
 
+HERE = (  # why the office's own conversation is the one the hosts would pick
+    "<p>The office asks what the episode is about, then only what is missing, and writes the run-sheet at the "
+    "end. About ten minutes, on our account, at no cost to you. James and Abrar read the conversation as well as "
+    "the draft: how you think about the subject is what they prepare from, so this is the way they would pick.</p>"
+)
+
+
 def conversation_section(c, g, env):
     """The conversation as it stands: the turns, then the Begin button, the box, or the sentence that closes it.
     A reply still being written (the page reloaded, a phone back from its pocket) is drawn as the turn being
@@ -732,8 +739,8 @@ def conversation_section(c, g, env):
             'placeholder="Your answer. Enter sends; Shift+Enter for a new line."></textarea>'
             f'<button type="submit" class="signal"{off}>Send</button></div></form>'
         )
-    inner = f'<div class="chat" data-log>{log}</div>{talk}'
-    return section("Or borrow ours", "A conversation with the office", inner, "conversation")
+    inner = f'{HERE}<div class="chat" data-log>{log}</div>{talk}'
+    return section("With the office", "A conversation, here", inner, "conversation")
 
 
 def draft_section(c, g, note=""):
@@ -789,23 +796,21 @@ def idea_page(c, g, env, msg=None, status=200, q=None, nxt=""):
             f'<p class="deck">Read and sign it, then come back here. {link("/release", "The release")}</p></article>{note}'
         )
         return "The idea", body, status
-    cfg = settings()
     elsewhere = (
-        f"<p>{go('/idea/skill.md', 'The questions, as a file', 'signal')}</p>"
-        "<p>For Claude, ChatGPT or whichever assistant you keep: open a chat, attach or paste the file, and it asks "
-        "you the same questions the office would, knowing the episodes so far. Paste the run-sheet it writes into the "
-        "draft box below.</p>"
-        "<p>Or borrow our inference: the office runs the same questions on our account, just below, at no cost to "
-        f"you. About ten minutes; {cfg['max_turns']} turns at most. Everything you say to it is kept on your "
-        "episode's page for the hosts, in your words.</p>"
+        "<p>If you would rather use Claude, ChatGPT or whichever assistant you keep: open a chat, attach or paste "
+        "the file, and it asks you the same questions the office would, knowing the episodes so far. Paste the "
+        "run-sheet it writes into the draft box below. James and Abrar then have the run-sheet, and not the "
+        "conversation behind it.</p>"
+        f"<p>{go('/idea/skill.md', 'The questions, as a file')}</p>"
     )
     body = (
         '<article class="lead"><p class="kicker">The idea</p><h1>Flesh it out</h1>'
         '<p class="deck">A short conversation that ends in a run-sheet draft for James and Abrar: what the episode '
-        "is about, then only what is missing. Have it with the assistant you already use, or with the office.</p></article>"
+        "is about, then only what is missing. Have it with the office, right here, or with the assistant you already "
+        "use.</p></article>"
         + note
-        + section("Your own assistant", "The questions, as a file", elsewhere)
         + conversation_section(c, g, env)
+        + section("Or your own assistant", "The questions, as a file", elsewhere)
         + draft_section(c, g, notes["draft"])
         + next_section(nxt)
         + about_section(c, g, notes["about"])
