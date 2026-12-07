@@ -35,6 +35,17 @@ booking; the issue is told by the worker (linear.py): a comment at each turn,
 and on the booking the due date and the label "booked". A host can cancel a
 booking; the guest can withdraw a request the hosts have not answered.
 
+A booking can move, because a week changes. The guest moves theirs from
+their page: they pick again, as before, and that request names the booking
+it would replace (`moves`). The booking stands until the hosts accept one
+of the new times, and then it is `moved` and the new one is the booking; a
+request declined or withdrawn leaves it where it was. A host moves a
+booking to a time they give, at once, after a word with the guest; the
+guest hears by mail and can move it again. The week's notice is for a
+first request: a guest the hosts have accepted once (a booking standing,
+moved or cancelled) picks any time still to come, and a host's move is
+held only to the clock and to the other recordings.
+
 Two recordings clash when their starts are less than a recording's length
 apart, and only a clash is blocked. A guest picking afresh is not offered a
 day that has a recording. A request that was already waiting when another
@@ -83,11 +94,13 @@ STATES = {
     "declined": "no time worked; the guest is asked to pick again",
     "withdrawn": "the guest took it back before an answer",
     "cancelled": "a host cancelled it",
+    "moved": "moved to another time",
 }
+NOTICE = ", with a\nweek's notice or more,"  # what a first request is told; a guest booked before is not held to it
 
 ASK_MAIL = """Hello,
 
-{name} asked to record on
+{name} {asked}
 
     {first}{backups}
 
@@ -96,12 +109,13 @@ Tick every one of them you can do, on the engine:
     {page}
 
 Once you have both answered, {name}'s highest choice that suits you both
-is booked. Nothing is booked until then."""
+is booked. {until}"""
+ASKED = "asked to record on"
+UNTIL = "Nothing is booked until then."
 
 DECLINED_MAIL = """Hello {name},
 
-None of the times you gave worked, sorry: {why}. Pick again, with a
-week's notice or more, at
+None of the times you gave worked, sorry: {why}. Pick again{notice} at
 
     https://{host_name}/time
 
@@ -123,12 +137,45 @@ before then it shows this booking. A calendar file is attached. Have a quiet
 room, headphones and, if you can, a wired connection; a laptop with a camera
 is better than a phone.
 
-If the time needs to move, reply to this message."""
+If the time needs to move, move it at
+
+    https://{host_name}/time
+
+Any time still to come can be asked for; the week's notice was for the
+first request."""
 
 CANCELLED_MAIL = """Hello {name},
 
 {host} had to cancel the recording on {time}{note}, sorry. Pick another
-time, with a week's notice or more, at
+time{notice} at
+
+    https://{host_name}/time{after}"""
+NOTICE_CANCEL = ", with a week's notice or more,"
+FREE = "\n\nAny time still to come can be asked for; the week's notice was for the\nfirst request."
+
+MOVE_DECLINED_MAIL = """Hello {name},
+
+None of the new times worked, sorry: {why}. Your recording stays where
+it was:
+
+    {time}
+
+To try other times, pick again at
+
+    https://{host_name}/time"""
+
+MOVED_MAIL = """Hello {name},
+
+{host} has had to move your recording{note}. It is now
+
+    {time}
+
+and was {was}. Your link to the studio has not changed:
+
+    {join}
+
+A calendar file is attached; the old entry can go. If the new time does
+not suit you, move it at
 
     https://{host_name}/time"""
 
@@ -176,11 +223,14 @@ def parse(value, tz):
     return t.replace(second=0, microsecond=0).astimezone(dt.timezone.utc)
 
 
-def refused(t, now=None, s=None):
-    """Why a start cannot be asked for, or None."""
+def refused(t, now=None, s=None, notice=True):
+    """Why a start cannot be asked for, or None. `notice` is the week a first request gives; a guest booked
+    before (waived) is held only to a time still to come."""
     s = s or settings()
     now = now or dt.datetime.now(dt.timezone.utc)
-    if t < now + dt.timedelta(days=s["notice_days"]):
+    if not notice and t <= now:
+        return "a time still to come, please"
+    if notice and t < now + dt.timedelta(days=s["notice_days"]):
         return f"at least {s['notice_days']} days from today, please"
     hhmm = t.astimezone(ledger.ZONE).strftime("%H:%M")
     if not (s["earliest_start"] <= hhmm <= s["latest_start"]):
@@ -248,13 +298,13 @@ def london_date(t):
 
 def taken_days(c, but=None):
     """The London dates with an accepted recording, each with its bookings in the day's order and their
-    guests' names. `but` leaves one booking out of the count."""
-    out = {}
+    guests' names. `but` leaves a booking out of the count, or several: a request's own, and the one it moves."""
+    out, but = {}, but if isinstance(but, (set, tuple, list)) else {but}
     rows = c.execute(
         "SELECT b.*, g.name FROM booking b JOIN guest g ON g.id = b.guest WHERE b.state='booked' ORDER BY b.start_at"
     ).fetchall()
     for b in rows:
-        if b["id"] != but:
+        if b["id"] not in but:
             out.setdefault(london_date(b["start_at"]), []).append(b)
     return out
 
@@ -313,13 +363,15 @@ def month_grid(first, cell):
     )
 
 
-def calendar_html(c, s=None):
+def calendar_html(c, s=None, notice=True, but=None):
     """The guest's calendar: every day with its word, and the days that can be asked for as buttons the script
-    opens a sheet on, each carrying its date and London's offset from UTC that day, in minutes."""
+    opens a sheet on, each carrying its date and London's offset from UTC that day, in minutes. Without the
+    week's `notice` (a guest booked before) today is the first day; `but` is the guest's own booking, whose day
+    is theirs to pick again."""
     s = s or settings()
     today = dt.datetime.now(ledger.ZONE).date()
-    soonest = london_date(dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=s["notice_days"]))
-    taken, weeks = taken_days(c), busy_weeks(c)
+    soonest = london_date(dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=s["notice_days"])) if notice else today
+    taken, weeks = taken_days(c, but), busy_weeks(c, but)
 
     def cell(d):
         st = day_state(d, today, soonest, taken, weeks, s)
@@ -383,8 +435,39 @@ def current(c, gid):
     ).fetchone()
 
 
+def booked(c, gid):
+    """The guest's accepted booking, or None: under a request to move it, it is the one that stands."""
+    return c.execute(
+        "SELECT * FROM booking WHERE guest=? AND state='booked' ORDER BY created_at DESC LIMIT 1", (gid,)
+    ).fetchone()
+
+
+def upcoming(b, now=None, s=None):
+    """A booking whose recording is still to come or under way: one that can move."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    return bool(b) and b["state"] == "booked" and now < window(b, s)[1]
+
+
+def waived(c, gid):
+    """The week's notice is for a first request. A guest the hosts have accepted once, whose booking stands, was
+    moved or was cancelled, picks any time still to come: a week changes."""
+    return bool(c.execute("SELECT 1 FROM booking WHERE guest=? AND start_at IS NOT NULL LIMIT 1", (gid,)).fetchone())
+
+
+def stands(c, b):
+    """The booking a request would move, while it is still the booking; None for any other request."""
+    old = booking(c, b["moves"]) if b["moves"] else None
+    return old if old and old["state"] == "booked" else None
+
+
 def latest(c, gid):
-    return c.execute("SELECT * FROM booking WHERE guest=? ORDER BY created_at DESC LIMIT 1", (gid,)).fetchone()
+    """The guest's last request or booking, whatever became of it. A request to move a booking that came to
+    nothing is not it: the booking it left standing is what happened last."""
+    return c.execute(
+        "SELECT * FROM booking WHERE guest=? AND NOT (moves IS NOT NULL AND state IN ('withdrawn', 'declined')) "
+        "ORDER BY created_at DESC LIMIT 1",
+        (gid,),
+    ).fetchone()
 
 
 def bookings(c, gid):
@@ -446,7 +529,7 @@ def hopeless(c, b, taken=None):
     """True when no booking can come of the request as it stands: every open choice clashes with another
     recording by the clock, or a host who has answered has no tick left on one that does not. A choice on a
     day with another recording, clear of its hours, is still the hosts' to accept."""
-    taken = taken_days(c) if taken is None else taken
+    taken = taken_days(c, but=b["moves"]) if taken is None or b["moves"] else taken
     choices, s = choices_of(b), settings()
     free = [i for i in open_choices(b) if not clashing(choices[i], taken, s)]
     if not free:
@@ -480,34 +563,46 @@ def _page(g):
 def _ask_hosts(c, g, b, who):
     choices = choices_of(b)
     lines = [f"{MEDALS[i]} {describe(choices[i], b['tz'])}" for i in open_choices(b)]
+    old = stands(c, b)
     text = ASK_MAIL.format(
-        name=g["name"], first=lines[0], backups="".join(f"\n    {x}" for x in lines[1:]), page=_page(g)
+        name=g["name"],
+        asked=f"has to move the recording on\n\n    {describe(old['start_at'], old['tz'])}\n\nand asked for"
+        if old
+        else ASKED,
+        first=lines[0],
+        backups="".join(f"\n    {x}" for x in lines[1:]),
+        page=_page(g),
+        until="The booking stands until then." if old else UNTIL,
     )
-    _mail(c, who, mail.settings()["copy_to"], f"A time to accept: {g['name']}", text, g["id"])
+    subject = f"A time to move: {g['name']}" if old else f"A time to accept: {g['name']}"
+    _mail(c, who, mail.settings()["copy_to"], subject, text, g["id"])
 
 
 # ─── the guest asks ──────────────────────────────────────────────────────────
 def ask(c, g, tz, values, who):
     """The guest's request: up to three starts, the first required, each checked against the rules,
-    in their zone. A request the hosts have not answered is replaced; a booking is not."""
+    in their zone. A request the hosts have not answered is replaced. A booking still to come is not: the
+    request is to move it, and it stands until the hosts accept one of these. A guest booked before is not held
+    to the week's notice (waived)."""
     if not g["signed_version"]:
         raise ScheduleError("Sign the release first; then a time")
-    live = current(c, g["id"])
-    if live and live["state"] == "booked":
-        raise ScheduleError(
-            "You have a booking; reply to its confirmation, or write to hello@agentsee.work, to move it"
-        )
+    live, old = current(c, g["id"]), booked(c, g["id"])
+    if old and not upcoming(old):
+        raise ScheduleError("That recording has been; write to hello@agentsee.work for another")
     tz = (tz or "").strip()
     if tz not in zoneinfo.available_timezones():
         raise ScheduleError("That is not a time zone the office knows")
-    s, now, chosen, taken = settings(), dt.datetime.now(dt.timezone.utc), [], taken_days(c)
+    s, now, chosen, free = settings(), dt.datetime.now(dt.timezone.utc), [], waived(c, g["id"])
+    taken = taken_days(c, but=old["id"] if old else None)
     for n, v in enumerate(values[:3]):
         if not (v or "").strip():
             if n == 0:
                 raise ScheduleError("A day and a time for the slot you would prefer")
             continue
         t = parse(v, tz)
-        why = refused(t, now, s)
+        if old and t == dt.datetime.fromisoformat(old["start_at"]):
+            raise ScheduleError(f"{SLOTS[n]}: that is the time you have")
+        why = refused(t, now, s, notice=not free)
         if why:
             raise ScheduleError(f"{SLOTS[n]}: {why}")
         if london_date(t) in taken:
@@ -515,13 +610,24 @@ def ask(c, g, tz, values, who):
         if any(clash(t, o, s) for o in chosen):
             raise ScheduleError(f"{SLOTS[n]} overlaps another of your times; a backup is a different time")
         chosen.append(t)
-    if live:
+    if live and live["state"] == "asked":
         withdraw(c, live, g, who, replaced=True)
     bid, at = secrets.token_urlsafe(12), ledger.now()
     c.execute(
-        "INSERT INTO booking (id, guest, tz, choices, offered, answers, state, created_at, updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?)",
-        (bid, g["id"], tz, json.dumps([t.isoformat() for t in chosen]), 0, "{}", "asked", at, at),
+        "INSERT INTO booking (id, guest, tz, choices, offered, answers, state, created_at, updated_at, moves) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (
+            bid,
+            g["id"],
+            tz,
+            json.dumps([t.isoformat() for t in chosen]),
+            0,
+            "{}",
+            "asked",
+            at,
+            at,
+            old["id"] if old else None,
+        ),
     )
     if tz != g["tz"]:
         c.execute("UPDATE guest SET tz=?, updated_at=? WHERE id=?", (tz, at, g["id"]))
@@ -529,7 +635,12 @@ def ask(c, g, tz, values, who):
         c,
         "booking:asked",
         who,
-        detail={"booking": bid, "tz": tz, "choices": [describe(t, tz) for t in chosen]},
+        detail={
+            "booking": bid,
+            "tz": tz,
+            "choices": [describe(t, tz) for t in chosen],
+            "moves": old["id"] if old else None,
+        },
         guest=g["id"],
     )
     b = booking(c, bid)
@@ -537,6 +648,7 @@ def ask(c, g, tz, values, who):
         c,
         g,
         "asked",
+        moving=describe(old["start_at"], old["tz"]) if old else None,
         first=describe(chosen[0], tz),
         backups=[describe(t, tz) for t in chosen[1:]],
         words=[day_word(t, s) for t in chosen],
@@ -567,7 +679,7 @@ def answer(c, b, host, picks, who, note=None, force=False):
         raise ScheduleError(f"This engine's hosts are {' and '.join(HOSTS)}; you are {who}")
     if b["state"] != "asked":
         raise ScheduleError(f"Nothing to answer: the request is {b['state']}")
-    g, choices, taken, s = _guest(c, b["guest"]), choices_of(b), taken_days(c), settings()
+    g, choices, taken, s = _guest(c, b["guest"]), choices_of(b), taken_days(c, but=b["moves"]), settings()
     picks, opened = sorted({int(i) for i in picks}), open_choices(b)
     for i in picks:
         if i not in opened:
@@ -616,11 +728,17 @@ def answer(c, b, host, picks, who, note=None, force=False):
 def _decline(c, b, g, who, why, by=None, note=None):
     """No booking can come of the request: it is declined, the guest is told why and asked to pick again, and
     so is the issue. `by` is the host who could do none, or "The office" when other bookings took the times."""
-    first = g["name"].split()[0]
+    first, old = g["name"].split()[0], stands(c, b)
     b = _update(c, b["id"], state="declined", note=note or None)
     ledger.event(c, "booking:declined", who, detail={"booking": b["id"], "by": by, "why": why}, guest=g["id"])
+    if old:  # a request to move a booking: the booking stays where it was
+        time = describe(old["start_at"], old["tz"])
+        _tell(c, g, "declined", why=why, page=_page(g), stands=time)
+        text = MOVE_DECLINED_MAIL.format(name=first, why=why, time=time, host_name=HOST)
+        _mail(c, who, g["address"], "Your recording: it stays where it was", text, g["id"])
+        return f"Declined: {why}; {first}'s booking for {time} stands"
     _tell(c, g, "declined", why=why, page=_page(g))
-    text = DECLINED_MAIL.format(name=first, why=why, host_name=HOST)
+    text = DECLINED_MAIL.format(name=first, why=why, host_name=HOST, notice="" if waived(c, g["id"]) else NOTICE)
     _mail(c, who, g["address"], "Your recording: another time, please", text, g["id"])
     return f"Declined: {why}; {first} is asked to pick again"
 
@@ -642,15 +760,25 @@ def book(c, b, g, who, i=None):
     """Choice `i` is booked: `offered` names it from here on, the guest gets the confirmation with the calendar
     file and the join link, the issue its due date and label, and the requests the booking leaves hopeless go."""
     i = b["offered"] if i is None else i
-    start = choices_of(b)[i]
+    start, old, was = choices_of(b)[i], stands(c, b), None
+    if old:  # the booking this one replaces: its link stops opening the studio, its day is free again
+        was = describe(old["start_at"], old["tz"])
+        _update(c, old["id"], state="moved")
+        ledger.event(
+            c, "booking:moved", who, detail={"booking": old["id"], "to": b["id"], "by": "guest"}, guest=g["id"]
+        )
     b = _update(c, b["id"], state="booked", start_at=start.isoformat(), offered=i)
     ledger.event(c, "booking:booked", who, detail={"booking": b["id"], "start": start.isoformat()}, guest=g["id"])
-    text = BOOKED_MAIL.format(name=g["name"].split()[0], time=describe(start, b["tz"]), join=join_url(b))
+    text = BOOKED_MAIL.format(
+        name=g["name"].split()[0], time=describe(start, b["tz"]), join=join_url(b), host_name=HOST
+    )
+    if was:
+        text += f"\n\nThis replaces the recording on {was}: its link and its calendar entry no longer apply."
     _mail(
         c,
         who,
         g["address"],
-        "Booked: your recording with AgentSee",
+        "Moved: your recording with AgentSee" if was else "Booked: your recording with AgentSee",
         text,
         g["id"],
         attachments=[("agentsee-recording.ics", ics(b, g).encode("utf-8"), "text/calendar")],
@@ -665,9 +793,82 @@ def book(c, b, g, who, i=None):
         hosts=can_do(b, i),
         rank=CHOICE_OF_RANK[i],
         join=join_url(b),
+        moved=was,
     )
     _clear_clashes(c, b, who)
     return b
+
+
+def move(c, b, host, who, value, note=None):
+    """A host moves a booking to the time they give, in London's, at once: for the week that changed, after a
+    word with the guest. Any time still to come that no other recording clashes with; the notice, the days and
+    the hours are rules for a guest's request, and the hosts are who they protect. The guest gets the new time
+    with a calendar file, the same join link, and the way to move it again if it does not suit; a request of
+    theirs to move the same booking is withdrawn, since it was about a time that is gone."""
+    if host not in HOSTS:
+        raise ScheduleError(f"This engine's hosts are {' and '.join(HOSTS)}; you are {who}")
+    if not upcoming(b):
+        raise ScheduleError("Only a booking still to come is moved")
+    g, s, first = _guest(c, b["guest"]), settings(), None
+    t = parse(value, ledger.CONFIG.get("timezone") or "Europe/London")
+    was = dt.datetime.fromisoformat(b["start_at"])
+    if t <= dt.datetime.now(dt.timezone.utc):
+        raise ScheduleError("A time still to come")
+    if t == was:
+        raise ScheduleError("That is the time it has")
+    hit = clashing(t, taken_days(c, but=b["id"]), s)
+    if hit:
+        at = dt.datetime.fromisoformat(hit[0]["start_at"]).astimezone(ledger.ZONE)
+        raise ScheduleError(f"That clashes with {hit[0]['name']}'s recording at {at:%H:%M} that day")
+    note, first = " ".join((note or "").split())[:200], g["name"].split()[0]
+    for o in c.execute("SELECT * FROM booking WHERE state='asked' AND moves=?", (b["id"],)).fetchall():
+        _update(c, o["id"], state="withdrawn")
+        ledger.event(c, "booking:withdrawn", who, detail={"booking": o["id"], "replaced": True}, guest=g["id"])
+    answers = {host: {"picks": [0], "at": ledger.now(), "note": note, "moved": True}}
+    b = _update(
+        c,
+        b["id"],
+        start_at=t.isoformat(),
+        choices=json.dumps([t.isoformat()]),
+        offered=0,
+        answers=json.dumps(answers),
+        note=note or None,
+    )
+    ledger.event(
+        c,
+        "booking:moved",
+        who,
+        detail={"booking": b["id"], "from": was.isoformat(), "to": t.isoformat(), "by": host, "note": note},
+        guest=g["id"],
+    )
+    time, old = describe(t, b["tz"]), describe(was, b["tz"])
+    text = MOVED_MAIL.format(
+        name=first, host=host, note=f" ({note})" if note else "", time=time, was=old, join=join_url(b), host_name=HOST
+    )
+    _mail(
+        c,
+        who,
+        g["address"],
+        "Moved: your recording with AgentSee",
+        text,
+        g["id"],
+        attachments=[("agentsee-recording.ics", ics(b, g).encode("utf-8"), "text/calendar")],
+        copy=True,
+    )
+    _tell(
+        c,
+        g,
+        "booked",
+        time=time,
+        date=t.astimezone(ledger.ZONE).strftime("%Y-%m-%d"),
+        hosts=[host],
+        join=join_url(b),
+        moved=old,
+        by=host,
+        note=note,
+    )
+    _clear_clashes(c, b, who)
+    return f"Moved to {time}; {first} has the new time"
 
 
 def cancel(c, b, host, who, note=None):
@@ -678,12 +879,23 @@ def cancel(c, b, host, who, note=None):
         raise ScheduleError(f"Nothing to cancel: it is {b['state']}")
     g = _guest(c, b["guest"])
     note = " ".join((note or "").split())[:200]
+    if b["state"] == "asked" and stands(c, b):  # a request to move a booking: saying no leaves the booking
+        return _decline(c, b, g, who, f"{host} could not do them" + (f" ({note})" if note else ""), by=host, note=note)
     was, start = b["state"], b["start_at"] or choices_of(b)[b["offered"]].isoformat()
+    for o in c.execute("SELECT * FROM booking WHERE state='asked' AND moves=?", (b["id"],)).fetchall():
+        _update(c, o["id"], state="withdrawn")  # a request to move what is now cancelled: the guest picks afresh
+        ledger.event(c, "booking:withdrawn", who, detail={"booking": o["id"], "replaced": True}, guest=g["id"])
     b = _update(c, b["id"], state="cancelled", note=note or None)
     ledger.event(c, "booking:cancelled", who, detail={"booking": b["id"], "was": was, "note": note}, guest=g["id"])
-    time = describe(start, b["tz"])
+    time, free = describe(start, b["tz"]), waived(c, g["id"])
     text = CANCELLED_MAIL.format(
-        name=g["name"].split()[0], host=host, time=time, note=f" ({note})" if note else "", host_name=HOST
+        name=g["name"].split()[0],
+        host=host,
+        time=time,
+        note=f" ({note})" if note else "",
+        host_name=HOST,
+        notice="" if free else NOTICE_CANCEL,
+        after=FREE if free else "",
     )
     _mail(c, who, g["address"], "Your recording: cancelled, another time please", text, g["id"])
     _tell(c, g, "unbooked", host=host, time=time, note=note, booked=was == "booked")
@@ -740,7 +952,8 @@ def ics(b, g):
 
 # ─── Linear, through the worker ──────────────────────────────────────────────
 def job_asked(env, a, c=None):
-    text = f"{linear.plain(a['name'])} asked, through {linear.office()}, to record on {a['first']}"
+    verb = f"to move the recording on {a['moving']} to" if a.get("moving") else "to record on"
+    text = f"{linear.plain(a['name'])} asked, through {linear.office()}, {verb} {a['first']}"
     words = a.get("words") or []
     if words:
         text += f" ({WORDS.get(words[0], words[0])})"
@@ -760,7 +973,11 @@ def job_answered(env, a, c=None):
 
 
 def job_declined(env, a, c=None):
-    text = f"Declined: {a['why']}; {linear.plain(a['name'])} is asked to pick again."
+    text = f"Declined: {a['why']}; " + (
+        f"the booking for {a['stands']} stands."
+        if a.get("stands")
+        else f"{linear.plain(a['name'])} is asked to pick again."
+    )
     cm = linear.comment(env, a["issue"], text)
     return {"issue": a["issue"], "comment": cm["url"]}
 
@@ -780,8 +997,12 @@ def job_booked(env, a, c=None):
     key = a["issue"]
     linear.due(env, key, a["date"])
     rank = f", {linear.plain(a['name'])}'s {a['rank']}" if a.get("rank") else ""
+    moved = ""
+    if a.get("moved"):
+        moved = f"Moved from {a['moved']}" + (f" by {a['by']}" if a.get("by") else "")
+        moved += (f" ({a['note']})" if a.get("note") else "") + ". "
     text = (
-        f"Booked: {a['time']}{rank}, accepted by {' and '.join(a['hosts'])}. The join link {a['join']} opens the "
+        f"{moved}Booked: {a['time']}{rank}, accepted by {' and '.join(a['hosts'])}. The join link {a['join']} opens the "
         "studio from an hour before the start to three hours after it, and shows the booking outside that."
     )
     cm = linear.comment(env, key, text)
@@ -840,11 +1061,16 @@ def _day_word(t, taken, weeks, s, names=True):
     return kind, word
 
 
+def _but(b):
+    """What a request's own times are not measured against: itself, and the booking it would move."""
+    return {b["id"], b["moves"]}
+
+
 def choices_table(c, b, hosts=False):
     """The request's times as a table: the guest's medal and rank, London, the guest's zone, the rules' word
     and, for the hosts, who can do each; the guest's own copy says only that the hosts have them."""
     choices, i, s = choices_of(b), b["offered"], settings()
-    taken, weeks = taken_days(c, but=b["id"]), busy_weeks(c, but=b["id"])
+    taken, weeks = taken_days(c, but=_but(b)), busy_weeks(c, but=_but(b))
     rows = []
     for n, t in enumerate(choices):
         kind, word = _day_word(t, taken, weeks, s, names=hosts)
@@ -881,7 +1107,7 @@ def offer_tiles(c, b, host):
     ticked; one on the same day, clear of its hours, can, and says which recording that is. The tick is a
     checkbox the label carries, so the form needs no script."""
     choices, s = choices_of(b), settings()
-    taken, weeks = taken_days(c, but=b["id"]), busy_weeks(c, but=b["id"])
+    taken, weeks = taken_days(c, but=_but(b)), busy_weeks(c, but=_but(b))
     mine, theirs_too = picks_of(b, host) or [], b["tz"] != ledger.CONFIG.get("timezone")
     out = []
     for i in open_choices(b):
@@ -915,33 +1141,90 @@ def offer_tiles(c, b, host):
     return f'<div class="offers">{"".join(out)}</div>'
 
 
+def pick_form(c, s, tz, notice=True, but=None, verb="Ask for these times"):
+    """The calendar and its form: the zone, the months, the three ranks. Without the week's `notice` the first
+    day is today; `but` is the guest's own booking, left out of the days that are taken."""
+    options = "".join(
+        f'<option value="{esc(z)}"{" selected" if z == tz else ""}>{esc(z)}</option>' for z in idea.zones()
+    )
+    days = s["notice_days"] if notice else 0
+    soonest = london_date(dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=days)).isoformat()
+    plain = "".join(  # without script: three plain fields, a day at the earliest and no grid of minutes
+        f'<label for="when{n}">{esc(label)}</label>'
+        f'<input type="datetime-local" id="when{n}" name="when{n}" min="{soonest}T00:00"{" required" if n == 0 else ""}>'
+        for n, label in enumerate(SLOTS)
+    )
+    return (
+        '<form method="post" action="/time/ask" class="block times" data-live data-calendar '
+        f'data-from="{esc(s["earliest_start"])}" data-to="{esc(s["latest_start"])}">'
+        '<label for="tz">Your time zone</label>'
+        f'<select id="tz" name="tz">{options}</select>'
+        + calendar_html(c, s, notice, but)
+        + '<p class="muted legend">Plain days work '
+        "for us; hatched, ask us; dashed, with notice; struck through, taken; faded, "
+        + ("too soon" if notice else "past")
+        + ".</p>"
+        '<ol class="picks" data-chosen></ol><p class="muted" data-hint>Tap a day to begin.</p>'
+        f"<noscript>{plain}</noscript>"
+        '<input type="hidden" name="when0"><input type="hidden" name="when1"><input type="hidden" name="when2">'
+        f'<p><button type="submit" class="signal">{esc(verb)}</button></p></form>'
+    )
+
+
+FREED = "The week&#8217;s notice was for your first request: any time still to come can be asked for now."
+
+
 def time_body(c, g, msg=None, nxt=""):
     """Where the request or booking stands, and the form: the part of the page that changes, as one block the
     script puts back in place after a save. `nxt` is the hand-off to what comes next once a time is asked for
-    or booked (progress.py, by way of guests.py), so it changes with the block."""
+    or booked (progress.py, by way of guests.py), so it changes with the block. A booking still to come
+    carries the way to move it; a request to move one shows the booking that stands meanwhile."""
     s, b, last = settings(), current(c, g["id"]), latest(c, g["id"])
     tz = (b["tz"] if b else None) or g["tz"] or ledger.CONFIG.get("timezone") or "Europe/London"
     body = f'<p class="said honesty" data-said><b>{esc(msg)}</b></p>' if msg else ""
     if b and b["state"] == "booked":
         start = dt.datetime.fromisoformat(b["start_at"])
+        if upcoming(b, s=s):
+            move = (
+                '<details class="move"><summary>Move it</summary>'
+                "<p>Plans change. Pick the time you would prefer and up to two backups, as you did before; "
+                f"{FREED[0].lower()}{FREED[1:]} This booking stands until James and Abrar accept a new one, and "
+                "you hear by email either way.</p>"
+                + pick_form(c, s, tz, notice=False, but=b["id"], verb="Ask to move it to these")
+                + "</details>"
+            )
+        else:
+            move = '<p class="muted">If something went wrong, write to hello@agentsee.work.</p>'
         body += section(
             "Booked",
             describe(start, b["tz"]),
             f'<p>Your link to the studio: <span class="mono">{esc(join_url(b))}</span></p>'
             f"<p>It opens the studio from an hour before the start to {s['join_after_hours']} hours after it; before "
             "then it shows this booking. Have a quiet room, headphones and, if you can, a wired connection.</p>"
-            f"<p>{go('/time/recording.ics', 'Add it to your calendar', 'signal')}</p>"
-            '<p class="muted">If the time needs to move, reply to the confirmation, or write to hello@agentsee.work.</p>',
+            f"<p>{go('/time/recording.ics', 'Add it to your calendar', 'signal')}</p>" + move,
         )
         return f'<div id="time">{body}{nxt}<p>{go("/office", "Back to the office")}</p></div>'
     if b:  # asked
-        body += section(
-            "Asked",
-            "With James and Abrar now",
-            choices_table(c, b) + "<p>You will hear on this page and by email as soon as both have answered.</p>"
-            '<form method="post" action="/time/withdraw" class="inline" data-live>'
-            '<button type="submit">Withdraw and pick again</button></form>',
-        )
+        old = stands(c, b)
+        if old:
+            body += section(
+                "Asked",
+                "To move it: with James and Abrar now",
+                f"<p>You are still booked for <b>{esc(describe(old['start_at'], old['tz']))}</b>, and that stands "
+                "until they accept one of these:</p>"
+                + choices_table(c, b)
+                + "<p>You will hear on this page and by email as soon as both have answered.</p>"
+                '<form method="post" action="/time/withdraw" class="inline" data-live>'
+                '<button type="submit">Keep the booking as it is</button></form>',
+            )
+        else:
+            body += section(
+                "Asked",
+                "With James and Abrar now",
+                choices_table(c, b) + "<p>You will hear on this page and by email as soon as both have answered.</p>"
+                '<form method="post" action="/time/withdraw" class="inline" data-live>'
+                '<button type="submit">Withdraw and pick again</button></form>',
+            )
         return f'<div id="time">{body}{nxt}<p>{go("/office", "Back to the office")}</p></div>'
     if last and last["state"] in ("declined", "cancelled"):
         why = "None of those times worked" if last["state"] == "declined" else "That recording was cancelled"
@@ -950,28 +1233,8 @@ def time_body(c, g, msg=None, nxt=""):
             + (f": {esc(last['note'])}" if last["note"] else "")
             + ". Pick again below.</p>"
         )
-    options = "".join(
-        f'<option value="{esc(z)}"{" selected" if z == tz else ""}>{esc(z)}</option>' for z in idea.zones()
-    )
-    soonest = london_date(dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=s["notice_days"])).isoformat()
-    plain = "".join(  # without script: three plain fields, a day at the earliest and no grid of minutes
-        f'<label for="when{n}">{esc(label)}</label>'
-        f'<input type="datetime-local" id="when{n}" name="when{n}" min="{soonest}T00:00"{" required" if n == 0 else ""}>'
-        for n, label in enumerate(SLOTS)
-    )
-    form = (
-        '<form method="post" action="/time/ask" class="block times" data-live data-calendar '
-        f'data-from="{esc(s["earliest_start"])}" data-to="{esc(s["latest_start"])}">'
-        '<label for="tz">Your time zone</label>'
-        f'<select id="tz" name="tz">{options}</select>'
-        + calendar_html(c, s)
-        + '<p class="muted legend">Plain days work '
-        "for us; hatched, ask us; dashed, with notice; struck through, taken; faded, too soon.</p>"
-        '<ol class="picks" data-chosen></ol><p class="muted" data-hint>Tap a day to begin.</p>'
-        f"<noscript>{plain}</noscript>"
-        '<input type="hidden" name="when0"><input type="hidden" name="when1"><input type="hidden" name="when2">'
-        '<p><button type="submit" class="signal">Ask for these times</button></p></form>'
-    )
+    free = waived(c, g["id"])
+    form = (f"<p>{FREED}</p>" if free else "") + pick_form(c, s, tz, notice=not free)
     body += section("How we book", "The rules", rules_html(s)) + section("Pick", "Tap a day, then a time", form)
     body += f"<p>{go('/office', 'Back to the office')}</p>"
     return f'<div id="time">{body}</div>'
@@ -1002,7 +1265,7 @@ def join_page(c, b, state):
     g = _guest(c, b["guest"])
     first = g["name"].split()[0]
     if state == "off":
-        head, text = "No booking here", "This link belonged to a booking that was cancelled or withdrawn. "
+        head, text = "No booking here", "This link belonged to a booking that was cancelled, moved or withdrawn. "
         text += f"Pick a time at {link(f'https://{HOST}/time', 'the office')}."
     elif state == "before":
         head = "Not yet"
@@ -1025,7 +1288,8 @@ def summary(c, gid):
         return ""
     if b["state"] == "booked":
         return esc(dt.datetime.fromisoformat(b["start_at"]).astimezone(ledger.ZONE).strftime("%a %d %b, %H:%M"))
-    return f'<span class="muted">asked; waiting for {esc(", ".join(waiting_for(b)))}</span>'
+    what = "asked to move it" if stands(c, b) else "asked"
+    return f'<span class="muted">{what}; waiting for {esc(", ".join(waiting_for(b)))}</span>'
 
 
 def _force_button(b, host, first):
@@ -1073,6 +1337,14 @@ def host_section(c, g, csrf, host):
         )
     else:
         inner = choices_table(c, b, hosts=True)
+    if upcoming(b) and host in HOSTS:
+        now = dt.datetime.now(ledger.ZONE).strftime("%Y-%m-%dT%H:%M")
+        acts += (
+            f'<form method="post" action="/guests/{gid}/move" class="inline confirm"><input type="hidden" name="_t" value="{esc(csrf)}">'
+            f'<label>Move it to, London time <input type="datetime-local" name="when" min="{now}" required></label>'
+            '<input type="text" name="note" placeholder="why, in a few words (optional)" maxlength="200" class="why">'
+            '<button type="submit">Move the booking</button></form>'
+        )
     if b["state"] in ("asked", "booked") and host in HOSTS:
         acts += (
             f'<form method="post" action="/guests/{gid}/cancel" class="inline confirm"><input type="hidden" name="_t" value="{esc(csrf)}">'
@@ -1087,6 +1359,12 @@ def host_section(c, g, csrf, host):
         f'<p class="muted">{esc(STATES.get(b["state"], ""))}. Asked {esc(when(b["created_at"]))}, in {esc(b["tz"])}.</p>'
         + inner
     )
+    old = stands(c, b) if b["state"] == "asked" else None
+    if old:
+        inner = (
+            f"<p>{esc(first)} asked to move the booking for <b>{esc(describe(old['start_at'], old['tz']))}</b>, "
+            "which stands until one of these is accepted.</p>" + inner
+        )
     if b["state"] == "booked":
         inner += f'<p>Join link <span class="mono">{esc(join_url(b))}</span>: the studio from an hour before to three hours after.</p>'
     if b["note"]:
