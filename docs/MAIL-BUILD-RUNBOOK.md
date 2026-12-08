@@ -1213,6 +1213,50 @@ stalwart-cli update SpamSettings singleton --field scoreSpam=5
 stalwart-cli get SpamSettings singleton --json     # read it back
 ```
 
+⚠ **The change does nothing until the settings are reloaded.** `update`
+writes the stored object and the read-back shows 5, but the running server
+keeps the value it started with. Forty minutes after the update a Facebook
+security mail scored 4.59 and was still filed to Junk. Reload, then trust it:
+
+```sh
+stalwart-cli create Action/ReloadSettings
+stalwart-cli create Action/ReloadLookupStores    # for the list below
+```
+
+Neither writes a line to the log. The proof is the next message: its
+`X-Spam-Score` header says `ham` or `spam` beside the score.
+
+**Five alone was not enough either.** The scores on the 257 messages then in
+the mailbox showed real junk at 5.6 to 19.2, all of it from blocklists, and
+four legitimate senders above the line with it:
+
+| Sender | Score | What pushes it up |
+|---|---|---|
+| Cloudflare Access login codes | 8.6 to 9.0 | `RCPT_DOMAIN_IN_SUBJECT` +2 and `RCPT_DOMAIN_IN_MESSAGE` +2, because the mail names `engine.agentsee.work`; `HTML_SHORT_LINK_IMG_1` +2 |
+| Slack | 5.5 to 7.5 | `PHISHING` +4 |
+| Stripe receipts | 7.3 | `SPOOF_REPLYTO` +6 |
+| Instagram | 4.3 to 8.3 | `DIRECT_TO_MX` +2, `HTML_SHORT_LINK_IMG_1` +2 |
+
+Those rules are right about strangers, so they were left alone. The senders
+went on the `trusted-domains` list instead: the stock rule
+`STWT_TRUSTED_DOMAIN` gives −7 to a From domain on that list when DMARC
+passes. The list is `MemoryLookupKey` objects, 828 of them out of the box
+(`apple.com` among them), and the match is on the whole From domain, so a
+subdomain needs its own entry:
+
+```sh
+stalwart-cli create MemoryLookupKey --field namespace=trusted-domains \
+  --field key=notify.cloudflare.com --field isGlobPattern=false
+```
+
+Added 8 December 2026: `notify.cloudflare.com`, `mail.instagram.com`,
+`email.slackhq.com`, `stripe.com`, `linear.app`, `updates.linear.app`,
+`email.1password.com`, `info.1password.com`, `1password.com`, `1password.eu`.
+Like `SpamSettings`, these are not in `plan.json`.
+
+Cold pitches written by hand score around zero and no rule will catch them.
+Moving them to Junk is the only filter, and each one is a spam sample.
+
 **Read the settings before reading the rules.** The issue for this (AGE-43)
 warned against raising the threshold to hide a misfiring rule, which is the
 right instinct and sent the search towards tags and allow-lists. The threshold
