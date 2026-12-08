@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: The engine's Python, read from its image
         # One pin, the FROM line of engine/home/Dockerfile: the suite runs on
@@ -45,7 +45,7 @@ jobs:
           test -n "$version" || { echo "no 'FROM python:X.Y-slim' line in engine/home/Dockerfile" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ steps.python.outputs.version }}
 
@@ -74,9 +74,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/ruff-action@v3
+      - uses: astral-sh/ruff-action@v4.1.0
         with:
           # Pinned, so a new release's new rule cannot turn main red on its own.
           # Bump it deliberately; `pip install ruff==<version>` locally to match.
@@ -100,7 +100,7 @@ jobs:
       group: deploy-engine
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Ask the box to deploy this commit
         # One SSH connection as the deploy user, whose key can only run

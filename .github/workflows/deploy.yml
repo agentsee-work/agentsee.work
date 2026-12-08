@@ -36,7 +36,7 @@ jobs:
     # Forks don't get secrets, so don't hand them a job that must fail.
     if: github.repository == 'agentsee-work/agentsee.work'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check nothing secret is about to be published
         run: |
@@ -52,7 +52,7 @@ jobs:
 
       - name: Deploy
         id: deploy
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
