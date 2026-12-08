@@ -1180,23 +1180,77 @@ talk to a domain that has not yet aged. It gets better on its own. Until then,
 sign up through an SSO route where one exists, and keep a personal address for
 the platforms that won't have you.
 
+### The spam threshold was 0, and that was the whole misclassification
+
+For twelve weeks legitimate mail went to Junk: 1Password, Instagram, Linear,
+Cloudflare, Infomaniak, even other people's DMARC reports. In the sixteen days
+the container log still held on 8 December 2026, 145 messages were filed to
+Junk against 85 delivered, and about 125 of the junked ones were real. Every
+one passed SPF, DKIM, DMARC and reverse DNS.
+
+No rule misfired. The setting that decides what a score *means* was wrong:
+
+```
+SpamSettings   scoreSpam = 0.0   scoreDiscard = 0.0   scoreReject = 0.0
+```
+
+`scoreSpam` defaults to 5. A message is spam when its score is **at or above**
+the threshold, and for this field 0 is not "off", so anything that did not
+score net negative was junked. That explains the odd shape of what got
+through: Google's own mail and Google Workspace senders, cold pitches
+included, carry enough negative score to land in the inbox, while
+authenticated bulk senders hover just above zero.
+
+For `scoreDiscard` and `scoreReject`, 0 *does* mean off, which is why nothing
+was ever thrown away or refused, and why all three reading 0 looked harmless.
+How `scoreSpam` came to be 0 is not known; a settings form saved with empty
+fields, or a value lost in the move to v0.16, would both produce it.
+
+The fix, applied 8 December 2026:
+
+```sh
+stalwart-cli update SpamSettings singleton --field scoreSpam=5
+stalwart-cli get SpamSettings singleton --json     # read it back
+```
+
+**Read the settings before reading the rules.** The issue for this (AGE-43)
+warned against raising the threshold to hide a misfiring rule, which is the
+right instinct and sent the search towards tags and allow-lists. The threshold
+itself was never looked at. `get SpamSettings singleton` takes one command and
+would have ended this in September.
+
+`SpamSettings` is a singleton and is not among the types `snapshot.sh`
+exports, so `plan.json` does not carry it and a rebuilt server would come up
+with whatever the default is. That is 5 today, which is what we want.
+
+Two things found on the way and left alone:
+
+- **URIBL answers nothing.** Every lookup from the box returns `127.0.0.1`,
+  its "query refused" reply, because the box resolves through Infomaniak's
+  shared resolvers and they are over URIBL's free quota. Stalwart maps that to
+  `URIBL_BLOCKED`, which scores 0, so it costs nothing and catches nothing.
+  Spamhaus, SURBL, SpamCop, Barracuda and Mailspike answer correctly through
+  the same resolvers.
+- **The log does not say which tags fired.** `message-ingest.spam` gives the
+  verdict only. The tags and score are in the delivered message's
+  `X-Spam-Result` and `X-Spam-Score` headers.
+
 ### The spam classifier is not running
 
 ```
 Spam classifier model not ready   reason = "Not enough samples for training"
-                                  details = [1, 0]   limit = [100, 100]
+                                  details = [106, 3]   limit = [100, 100]
 ```
 
-It needs 100 spam **and** 100 ham before it does anything, and it has been
-sitting at one and zero since the day we cut over. So every verdict is coming
-from heuristics with nothing learned from our actual mail, and the heuristics
-have been wrong about 1Password, Instagram and Linear — filing them all to
-mailbox 2.
+It needs 100 ham **and** 100 spam before it does anything. The pair reads
+ham first: on 8 December 2026 the store held 106 ham samples, every one from a
+message moved out of Junk, and 3 spam. So every verdict comes from the rules
+and the blocklists, with nothing learned from our own mail.
 
-At two people's mail volume that threshold is months away. Moving messages out
-of Junk feeds it ham and is worth doing, but it is not the fix. Adjust the
-threshold or allow-list the senders, and check `message-ingest.spam` in the logs
-occasionally rather than trusting that quiet means correct.
+At two people's mail volume 100 spam samples is a long way off, and the ham
+came quickly only because the threshold above was junking real mail. Moving
+real junk *into* Junk is what feeds it now. Check `message-ingest.spam` in the
+logs occasionally rather than trusting that quiet means correct.
 
 ### `docker compose logs -f` replays the entire history first
 
