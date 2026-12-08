@@ -30,6 +30,46 @@
     <podcast:person role="host" href="https://www.linkedin.com/in/james-hartt-78519132/" img="https://agentsee.work/assets/james-hartt.jpg">James Hartt</podcast:person>
     <podcast:person role="host" href="https://www.linkedin.com/in/abrar-m-339b61386/" img="https://agentsee.work/assets/abrar-mahmood.jpg">Abrar Mahmood</podcast:person>
     <item>
+      <title>Blurred roles, slow orgs and legitimate prototypes</title>
+      <itunes:title>Blurred roles, slow orgs and legitimate prototypes</itunes:title>
+      <link>https://agentsee.work/podcast/ep7/</link>
+      <guid isPermaLink="false">e08d12a3-49df-4952-a91f-44d157ce5ab5</guid>
+      <pubDate>Tue, 08 Dec 2026 06:00:00 +0000</pubDate>
+      <description><![CDATA[<p>Toby Reid is a forward deployed engineer in Sydney who came up through design, prototypes and in-house teams at not-for-profits. He tells James and Abrar what the role is, and whether it is only a sales engineer by another name, and the three of them follow the blurring through: product owners shipping to production, engineers rediscovering waterfall because the spec is now the work, and estimates nobody has the history to make yet. At the centre is a training simulator he worked on for a suicide prevention service, where new volunteers practise against an AI playing someone in distress. It won a hackathon and then stalled, because clinical oversight, governance and the rest of the organisation could not move at the speed of the build. They finish on what a vendor is for when people in-house can build, and which of today&#x27;s workarounds the models will swallow.</p>
+<p>With Toby Reid.</p>
+<p>Chapters:</p><ul><li>00:00 Meet Toby Reid</li><li>00:51 Prototypes, not mock-ups</li><li>04:31 What a forward deployed engineer is</li><li>06:04 Just a sales engineer?</li><li>09:38 Roles bleeding into one another</li><li>15:05 Rediscovering waterfall</li><li>17:38 Can anyone still estimate?</li><li>20:28 When the model says two days</li><li>24:24 Into the weeds</li><li>28:59 The Help Seeker simulator</li><li>34:08 It won a hackathon, then it stalled</li><li>37:06 In-house, vendors and what they sell</li><li>40:16 Workarounds the models will swallow</li><li>42:32 The attentive eye</li><li>43:41 Outro</li></ul>
+<p>Mentioned:</p><ul><li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room: the show&#x27;s eye, and the poses a guest can choose from</a></li><li><a href="https://agentsee.work/podcast/ep2/">Episode 2: Vibe coding, and the rise of the product engineer</a></li><li><a href="https://tobyreid.dev">Toby Reid&#x27;s site</a></li></ul>
+<p>Of the questions on the site, this one touches:</p><ul><li>1. If writing the code is no longer the expensive part, what is the client actually buying?</li><li>2. What replaces the estimate? If you can see the working software before you commit, do you pay to go to production rather than paying for the sprint?</li><li>3. What is a product manager when the specification is executable?</li><li>4. Who is accountable for a system that nobody typed?</li><li>5. How do you run acceptance testing on something produced faster than a person can read it?</li><li>8. Do engineers still want the job? What is it now — author, reviewer, director, or something we don&#x27;t yet have a word for?</li></ul>
+<p>AgentSee is two people building a company in public, with agents doing the work.</p>
+<p><a href="https://agentsee.work">https://agentsee.work</a>  ·  hello@agentsee.work</p>
+<p>Subscribe: <a href="https://agentsee.work/podcast/feed.xml">https://agentsee.work/podcast/feed.xml</a></p>]]></description>
+      <content:encoded><![CDATA[<p>Toby Reid is a forward deployed engineer in Sydney who came up through design, prototypes and in-house teams at not-for-profits. He tells James and Abrar what the role is, and whether it is only a sales engineer by another name, and the three of them follow the blurring through: product owners shipping to production, engineers rediscovering waterfall because the spec is now the work, and estimates nobody has the history to make yet. At the centre is a training simulator he worked on for a suicide prevention service, where new volunteers practise against an AI playing someone in distress. It won a hackathon and then stalled, because clinical oversight, governance and the rest of the organisation could not move at the speed of the build. They finish on what a vendor is for when people in-house can build, and which of today&#x27;s workarounds the models will swallow.</p>
+<p>With Toby Reid.</p>
+<p>Chapters:</p><ul><li>00:00 Meet Toby Reid</li><li>00:51 Prototypes, not mock-ups</li><li>04:31 What a forward deployed engineer is</li><li>06:04 Just a sales engineer?</li><li>09:38 Roles bleeding into one another</li><li>15:05 Rediscovering waterfall</li><li>17:38 Can anyone still estimate?</li><li>20:28 When the model says two days</li><li>24:24 Into the weeds</li><li>28:59 The Help Seeker simulator</li><li>34:08 It won a hackathon, then it stalled</li><li>37:06 In-house, vendors and what they sell</li><li>40:16 Workarounds the models will swallow</li><li>42:32 The attentive eye</li><li>43:41 Outro</li></ul>
+<p>Mentioned:</p><ul><li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room: the show&#x27;s eye, and the poses a guest can choose from</a></li><li><a href="https://agentsee.work/podcast/ep2/">Episode 2: Vibe coding, and the rise of the product engineer</a></li><li><a href="https://tobyreid.dev">Toby Reid&#x27;s site</a></li></ul>
+<p>Of the questions on the site, this one touches:</p><ul><li>1. If writing the code is no longer the expensive part, what is the client actually buying?</li><li>2. What replaces the estimate? If you can see the working software before you commit, do you pay to go to production rather than paying for the sprint?</li><li>3. What is a product manager when the specification is executable?</li><li>4. Who is accountable for a system that nobody typed?</li><li>5. How do you run acceptance testing on something produced faster than a person can read it?</li><li>8. Do engineers still want the job? What is it now — author, reviewer, director, or something we don&#x27;t yet have a word for?</li></ul>
+<p>AgentSee is two people building a company in public, with agents doing the work.</p>
+<p><a href="https://agentsee.work">https://agentsee.work</a>  ·  hello@agentsee.work</p>
+<p>Subscribe: <a href="https://agentsee.work/podcast/feed.xml">https://agentsee.work/podcast/feed.xml</a></p>]]></content:encoded>
+      <enclosure url="https://media.agentsee.work/podcast/ep7/episode.mp3" length="63467390" type="audio/mpeg"/>
+      <itunes:duration>2640</itunes:duration>
+      <itunes:episode>7</itunes:episode>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:image href="https://media.agentsee.work/podcast/ep7/episode-art.jpg"/>
+      <podcast:transcript url="https://media.agentsee.work/podcast/ep7/transcript.vtt" type="text/vtt" language="en"/>
+      <podcast:transcript url="https://media.agentsee.work/podcast/ep7/transcript.json" type="application/json" language="en"/>
+      <podcast:chapters url="https://media.agentsee.work/podcast/ep7/chapters.json" type="application/json+chapters"/>
+      <podcast:person role="host" href="https://www.linkedin.com/in/abrar-m-339b61386/" img="https://agentsee.work/assets/abrar-mahmood.jpg">Abrar Mahmood</podcast:person>
+      <podcast:person role="guest">Toby Reid</podcast:person>
+      <podcast:person role="host" href="https://www.linkedin.com/in/james-hartt-78519132/" img="https://agentsee.work/assets/james-hartt.jpg">James Hartt</podcast:person>
+      <podcast:soundbite startTime="388.931" duration="33.3">The sales engineer promises everything, moves on, and you&#x27;re left with... something</podcast:soundbite>
+      <podcast:soundbite startTime="548.342" duration="30.0">AI isn&#x27;t taking jobs away. It&#x27;s giving people more purchasing power over what they can build</podcast:soundbite>
+      <podcast:soundbite startTime="941.056" duration="29.6">Waterfall was bad because a year on the spec gave you nothing to show. Now it does</podcast:soundbite>
+      <podcast:soundbite startTime="2072.916" duration="39.6">It won a hackathon. Then it stalled: governance can&#x27;t move at the speed of the build</podcast:soundbite>
+      <podcast:soundbite startTime="2478.136" duration="35.2">I love getting rid of code. When the platform absorbs your workaround, be happy</podcast:soundbite>
+    </item>
+    <item>
       <title>The last junior-to-senior out of Saigon</title>
       <itunes:title>The last junior-to-senior out of Saigon</itunes:title>
       <link>https://agentsee.work/podcast/ep6/</link>

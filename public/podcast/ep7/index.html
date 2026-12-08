@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blurred roles, slow orgs and legitimate prototypes — AgentSee Podcast, episode 7</title>
+<meta name="description" content="Toby Reid is a forward deployed engineer in Sydney who came up through design, prototypes and in-house teams at not-for-profits.">
+<link rel="canonical" href="https://agentsee.work/podcast/ep7/">
+<link rel="alternate" type="application/rss+xml" title="AgentSee Podcast" href="/podcast/feed.xml">
+
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://agentsee.work/podcast/ep7/">
+<meta property="og:title" content="Blurred roles, slow orgs and legitimate prototypes — AgentSee Podcast, episode 7">
+<meta property="og:description" content="Toby Reid is a forward deployed engineer in Sydney who came up through design, prototypes and in-house teams at not-for-profits. He tells James and Abrar what the role is, and whether it is only a sales engineer by another name, and the three of them follow the blurring through: product owners shipping to production, engineers rediscovering waterfall because the spec is now the work, and estimates nobody has the history to make yet. At the centre is a training simulator he worked on for a suicide prevention service, where new volunteers practise against an AI playing someone in distress. It won a hackathon and then stalled, because clinical oversight, governance and the rest of the organisation could not move at the speed of the build. They finish on what a vendor is for when people in-house can build, and which of today&#x27;s workarounds the models will swallow.">
+<meta property="og:image" content="https://agentsee.work/podcast/ep7/art.jpg">
+<meta property="og:image:width" content="1400">
+<meta property="og:image:height" content="1400">
+<meta property="og:site_name" content="AgentSee">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://agentsee.work/podcast/ep7/art.jpg">
+
+<meta name="theme-color" content="#f7f3ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 210'%3E%3Cpath d='M70 96C68 60 74 40 92 38c8 10 48 10 56 0 18 2 24 22 22 58z' fill='%231a1712'/%3E%3Cellipse cx='120' cy='96' rx='97' ry='14' fill='%231a1712'/%3E%3Cpath d='M44 142c28-38 124-38 152 0-28 36-124 36-152 0z' fill='%23f7f3ea' stroke='%231a1712' stroke-width='9' stroke-linejoin='round'/%3E%3Ccircle cx='120' cy='142' r='30' fill='%23a8431d'/%3E%3Ccircle cx='120' cy='142' r='13' fill='%231a1712'/%3E%3C/svg%3E">
+
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/seymour-face.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "PodcastEpisode", "url": "https://agentsee.work/podcast/ep7/", "name": "Blurred roles, slow orgs and legitimate prototypes", "datePublished": "2026-12-08", "description": "Toby Reid is a forward deployed engineer in Sydney who came up through design, prototypes and in-house teams at not-for-profits. He tells James and Abrar what the role is, and whether it is only a sales engineer by another name, and the three of them follow the blurring through: product owners shipping to production, engineers rediscovering waterfall because the spec is now the work, and estimates nobody has the history to make yet. At the centre is a training simulator he worked on for a suicide prevention service, where new volunteers practise against an AI playing someone in distress. It won a hackathon and then stalled, because clinical oversight, governance and the rest of the organisation could not move at the speed of the build. They finish on what a vendor is for when people in-house can build, and which of today's workarounds the models will swallow.", "duration": "PT44M0S", "image": "https://agentsee.work/podcast/ep7/art.jpg", "associatedMedia": {"@type": "MediaObject", "contentUrl": "https://media.agentsee.work/podcast/ep7/episode.mp3", "encodingFormat": "audio/mpeg"}, "partOfSeries": {"@type": "PodcastSeries", "name": "AgentSee Podcast", "url": "https://agentsee.work/podcast/", "webFeed": "https://agentsee.work/podcast/feed.xml"}, "author": [{"@type": "Person", "name": "Abrar Mahmood", "url": "https://www.linkedin.com/in/abrar-m-339b61386/"}, {"@type": "Person", "name": "Toby Reid"}, {"@type": "Person", "name": "James Hartt", "url": "https://www.linkedin.com/in/james-hartt-78519132/"}], "episodeNumber": 7}</script>
+</head>
+<body>
+
+<a class="skip" href="#opening">Skip to content</a>
+<header class="masthead">
+  <nav class="ear" aria-label="Listen to the podcast">
+    <a class="ear-label" href="/podcast/">Listen</a>
+    <a href="https://podcasts.apple.com/gb/podcast/agentsee-podcast/id6824580895">Apple Podcasts</a>
+    <a href="https://open.spotify.com/show/0YjxzDGgoCzjvEykcUAfPr">Spotify</a>
+    <a href="https://www.youtube.com/@agentseework">YouTube</a>
+    <a href="/podcast/feed.xml">RSS</a>
+  </nav>
+  <a class="nameplate home" href="/" aria-label="AgentSee, the front page">
+  <div class="mark" id="mark">
+    <svg viewBox="0 0 240 210" role="img" aria-label="An eye wearing a fedora">
+      <defs>
+        <clipPath id="eyeclip">
+          <path d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+        </clipPath>
+      </defs>
+
+      <g class="hat">
+        <path class="hat-crown" d="M70 96C68 58 74 36 92 34C100 44 140 44 148 34C166 36 172 58 170 96Z"/>
+        <path class="hat-band"  d="M69 62C100 69 140 69 171 62L170 90L70 90Z"/>
+        <path class="hat-buckle" d="M78 64L89 65.8L88.4 88L77.6 88Z"/>
+        <ellipse class="hat-brim" cx="120" cy="96" rx="97" ry="13.5"/>
+      </g>
+
+      <g class="eye" id="eye">
+        <path class="sclera" d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+        <g clip-path="url(#eyeclip)">
+          <g id="iris" class="iris">
+            <circle class="iris-outer" cx="120" cy="142" r="31"/>
+            <circle class="iris-inner" cx="120" cy="142" r="22"/>
+            <circle class="pupil"      cx="120" cy="142" r="13.5"/>
+            <circle class="glint"      cx="109" cy="131" r="6"/>
+            <circle class="glint sm"   cx="132" cy="152" r="2.6"/>
+          </g>
+        </g>
+        <path class="eye-outline" vector-effect="non-scaling-stroke"
+              d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+      </g>
+    </svg>
+  </div>
+  <p class="wordmark">AgentSee</p>
+  </a>
+  <nav class="ear" aria-label="Follow AgentSee">
+    <span class="ear-label">Follow</span>
+    <a href="https://www.linkedin.com/company/agentseework">LinkedIn</a>
+    <a href="https://x.com/agentseework">X</a>
+    <a href="https://bsky.app/profile/agentsee.work">Bluesky</a>
+    <a href="https://mastodon.social/@agentseework">Mastodon</a>
+    <a href="https://www.instagram.com/agentsee.work/">Instagram</a>
+  </nav>
+</header>
+<div class="dateline">
+  <span class="edge">AgentSee Podcast</span>
+  <span class="mid">Episode 7 &middot; 8 December 2026</span>
+  <span class="edge">43 min 59 s &middot; Free, obviously</span>
+</div>
+
+<main>
+
+  <article class="lead" id="opening">
+    <h1>Blurred roles, slow orgs and legitimate prototypes</h1>
+    <p class="deck">Toby Reid is a forward deployed engineer in Sydney who came up through design, prototypes and in-house teams at not-for-profits. He tells James and Abrar what the role is, and whether it is only a sales engineer by another name, and the three of them follow the blurring through: product owners shipping to production, engineers rediscovering waterfall because the spec is now the work, and estimates nobody has the history to make yet. At the centre is a training simulator he worked on for a suicide prevention service, where new volunteers practise against an AI playing someone in distress. It won a hackathon and then stalled, because clinical oversight, governance and the rest of the organisation could not move at the speed of the build. They finish on what a vendor is for when people in-house can build, and which of today&#x27;s workarounds the models will swallow.</p>
+  </article>
+
+  <figure class="plate">
+    <audio controls preload="none" data-player src="https://media.agentsee.work/podcast/ep7/episode.mp3"></audio>
+    <figcaption>Episode 7, 44:00. Chapters and the transcript below seek the player.</figcaption>
+    <p class="links listen">
+      <a href="https://podcasts.apple.com/gb/podcast/agentsee-podcast/id6824580895">Listen on Apple Podcasts</a>
+      <a href="https://open.spotify.com/show/0YjxzDGgoCzjvEykcUAfPr">Listen on Spotify</a>
+      <a href="https://media.agentsee.work/podcast/ep7/episode.mp3" download>Download the mp3</a>
+      <a href="/podcast/feed.xml">RSS feed</a>
+    </p>
+  </figure>
+
+  <section class="section" id="chapters">
+    <p class="kicker">01 — Chapters</p>
+    <ol class="chapters">
+      <li><a href="#t=0" data-t="0">00:00</a><span>Meet Toby Reid</span></li>
+      <li><a href="#t=51" data-t="51">00:51</a><span>Prototypes, not mock-ups</span></li>
+      <li><a href="#t=271" data-t="271">04:32</a><span>What a forward deployed engineer is</span></li>
+      <li><a href="#t=364" data-t="364">06:05</a><span>Just a sales engineer?</span></li>
+      <li><a href="#t=578" data-t="578">09:38</a><span>Roles bleeding into one another</span></li>
+      <li><a href="#t=905" data-t="905">15:06</a><span>Rediscovering waterfall</span></li>
+      <li><a href="#t=1058" data-t="1058">17:39</a><span>Can anyone still estimate?</span></li>
+      <li><a href="#t=1228" data-t="1228">20:29</a><span>When the model says two days</span></li>
+      <li><a href="#t=1464" data-t="1464">24:24</a><span>Into the weeds</span></li>
+      <li><a href="#t=1739" data-t="1739">28:59</a><span>The Help Seeker simulator</span></li>
+      <li><a href="#t=2048" data-t="2048">34:09</a><span>It won a hackathon, then it stalled</span></li>
+      <li><a href="#t=2226" data-t="2226">37:06</a><span>In-house, vendors and what they sell</span></li>
+      <li><a href="#t=2416" data-t="2416">40:17</a><span>Workarounds the models will swallow</span></li>
+      <li><a href="#t=2552" data-t="2552">42:33</a><span>The attentive eye</span></li>
+      <li><a href="#t=2621" data-t="2621">43:42</a><span>Outro</span></li>
+    </ol>
+  </section>
+
+  <section class="section" id="notes">
+    <p class="kicker">02 — Show notes</p>
+    <div class="notes">
+      <h3>Mentioned</h3>
+      <ul>
+        <li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room: the show&#x27;s eye, and the poses a guest can choose from</a></li>
+        <li><a href="https://agentsee.work/podcast/ep2/">Episode 2: Vibe coding, and the rise of the product engineer</a></li>
+        <li><a href="https://tobyreid.dev">Toby Reid&#x27;s site</a></li>
+      </ul>
+      <h3>Of the questions on the site, this one touches</h3>
+      <ul>
+        <li><a href="/#premise">1.</a> If writing the code is no longer the expensive part, what is the client actually buying?</li>
+        <li><a href="/#premise">2.</a> What replaces the estimate? If you can see the working software before you commit, do you pay to go to production rather than paying for the sprint?</li>
+        <li><a href="/#premise">3.</a> What is a product manager when the specification is executable?</li>
+        <li><a href="/#premise">4.</a> Who is accountable for a system that nobody typed?</li>
+        <li><a href="/#premise">5.</a> How do you run acceptance testing on something produced faster than a person can read it?</li>
+        <li><a href="/#premise">8.</a> Do engineers still want the job? What is it now — author, reviewer, director, or something we don&#x27;t yet have a word for?</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="moments">
+    <p class="kicker">03 — Moments</p>
+    <p class="aside">The stretches that went out as clips. Each one seeks the player.</p>
+    <ol class="chapters">
+      <li><a href="#t=388" data-t="388">06:29</a><span>The sales engineer promises everything, moves on, and you&#x27;re left with... something</span></li>
+      <li><a href="#t=548" data-t="548">09:08</a><span>AI isn&#x27;t taking jobs away. It&#x27;s giving people more purchasing power over what they can build</span></li>
+      <li><a href="#t=941" data-t="941">15:41</a><span>Waterfall was bad because a year on the spec gave you nothing to show. Now it does</span></li>
+      <li><a href="#t=2072" data-t="2072">34:33</a><span>It won a hackathon. Then it stalled: governance can&#x27;t move at the speed of the build</span></li>
+      <li><a href="#t=2478" data-t="2478">41:18</a><span>I love getting rid of code. When the platform absorbs your workaround, be happy</span></li>
+    </ol>
+  </section>
+
+  <section class="section" id="people">
+    <p class="kicker">04 — On this episode</p>
+    <div class="people">
+      <article class="person">
+        <div class="byline">
+          <img class="portrait" src="/assets/abrar-mahmood.jpg" alt="" width="256" height="256" loading="lazy" decoding="async">
+          <div>
+            <h3>Abrar Mahmood</h3>
+            <p class="role">Host</p>
+          </div>
+        </div>
+        <div class="body"><p>Software architect; co-founder of GradeDrive. London.</p>
+          <p class="links"><a href="https://www.linkedin.com/in/abrar-m-339b61386/">LinkedIn</a></p>
+        </div>
+      </article>
+      <article class="person">
+        <div class="byline">
+          <div>
+            <h3>Toby Reid</h3>
+            <p class="role">Guest</p>
+          </div>
+        </div>
+        <div class="body">
+          <p class="seyown"><a class="seyface" data-seymour="chain:scrutinise" href="/seymour/#scrutinise"><svg viewBox="0 0 240 210" role="img" aria-label="Seymour, scrutinise"><defs><clipPath id="sey-p1"><path d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/></clipPath></defs><g class="hat" transform="rotate(0.000 120 100)"><path class="hat-crown" d="M70 96C68 58 74 36 92 34C100 44 140 44 148 34C166 36 172 58 170 96Z"/><path class="hat-band" d="M69 62C100 69 140 69 171 62L170 90L70 90Z"/><path class="hat-buckle" d="M78 64L89 65.8L88.4 88L77.6 88Z"/><ellipse class="hat-brim" cx="120" cy="96" rx="97" ry="13.5"/></g><g class="eye"><path class="sclera" d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/><g clip-path="url(#sey-p1)"><g class="iris" transform="translate(0.000 0.000)"><circle class="iris-outer" cx="120" cy="142" r="31"/><circle class="iris-inner" cx="120" cy="142" r="22"/><circle class="pupil" cx="120" cy="142" r="13.5" transform="translate(120 142) scale(1.0000) translate(-120 -142)"/><circle class="glint" cx="109" cy="131" r="6" transform="translate(109 131) scale(1.0000) translate(-109 -131)"/><circle class="glint sm" cx="132" cy="152" r="2.6" transform="translate(132 152) scale(1.0000) translate(-132 -152)"/></g><g class="lid lid-top"><path class="lid-fill" d="M44 142C72 123.24 168 123.24 196 142 L196 -60 L44 -60 Z"/><path class="lid-edge" vector-effect="non-scaling-stroke" opacity="1.000" d="M44 142C72 123.24 168 123.24 196 142"/></g><g class="lid lid-bottom"><path class="lid-fill" d="M44 142C72 163.20 168 163.20 196 142 L196 340 L44 340 Z"/><path class="lid-edge" vector-effect="non-scaling-stroke" opacity="1.000" d="M44 142C72 163.20 168 163.20 196 142"/></g></g><path class="eye-outline" vector-effect="non-scaling-stroke" d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/></g></svg></a><span><b>scrutinise</b> Toby&#8217;s Seymour, for good: the chain of poses Toby chose as a guest of the show. Into the technical section. <a href="/seymour/#scrutinise">See him pull it</a></span></p>
+        </div>
+      </article>
+      <article class="person">
+        <div class="byline">
+          <img class="portrait" src="/assets/james-hartt.jpg" alt="" width="256" height="256" loading="lazy" decoding="async">
+          <div>
+            <h3>James Hartt</h3>
+            <p class="role">Host</p>
+          </div>
+        </div>
+        <div class="body"><p>Lead software engineer, agentic engineering. Hove.</p>
+          <p class="links"><a href="https://www.linkedin.com/in/james-hartt-78519132/">LinkedIn</a></p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="transcript">
+    <p class="kicker">05 — Transcript</p>
+    <details class="transcript">
+      <summary>Read the transcript: 568 turns, 7,794 words</summary>
+      <p class="turn"><a class="at" href="#t=6" data-t="6">00:06</a><b class="who">James Hartt</b> So, hello and welcome. This is the seventh episode of, the AgentSee podcast, and today we are, with Toby. My name&#x27;s, James and this is,</p>
+      <p class="turn"><a class="at" href="#t=15" data-t="15">00:15</a><b class="who">Abrar Mahmood</b> Abrar, hello.</p>
+      <p class="turn"><a class="at" href="#t=17" data-t="17">00:17</a><b class="who">James Hartt</b> Perfect, yeah, I&#x27;d like to introduce Toby Reid, would you like to say a few things about yourself, Toby?</p>
+      <p class="turn"><a class="at" href="#t=22" data-t="22">00:22</a><b class="who">Toby Reid</b> Hello. Yeah, thanks for having me. My name&#x27;s Toby, obviously. I&#x27;ve been making websites and mobile apps for quite a long time now and a lot has changed over that time</p>
+      <p class="turn"><a class="at" href="#t=33" data-t="33">00:33</a><b class="who">James Hartt</b> Perfect, yeah, and the title of episode today is Blurred Roles, Slow Orgs and Legitimate Prototypes. So, yeah, we&#x27;re going to talk about Toby&#x27;s work and his role specifically and, yeah, so let&#x27;s get into it. So you want to talk about prototypes not mock -ups</p>
+      <p class="turn"><a class="at" href="#t=58" data-t="58">00:58</a><b class="who">Toby Reid</b> Yeah so I think I&#x27;ve always had a bit of a focus on prototypes types so I studied a quite an interesting degree that was design computing that was a bit of a mix between like arts as well as computer science and you could even do electrical engineering like it was a big mix of things with this design core and that design core focused on stuff like UX, UI and was really about creating, you know, interactive things and we only learnt what we had to kind of create that concept and to be able to sort of take an idea through the design process and through those low fidelity prototypes like back then, paper and pen and stuff</p>
+      <p class="turn"><a class="at" href="#t=103" data-t="103">01:43</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=103" data-t="103">01:43</a><b class="who">Toby Reid</b> Like that,</p>
+      <p class="turn"><a class="at" href="#t=104" data-t="104">01:44</a><b class="who">James Hartt</b> Wireframes.</p>
+      <p class="turn"><a class="at" href="#t=104" data-t="104">01:44</a><b class="who">Toby Reid</b> Doing all</p>
+      <p class="turn"><a class="at" href="#t=105" data-t="105">01:45</a><b class="who">James Hartt</b> Wow.</p>
+      <p class="turn"><a class="at" href="#t=105" data-t="105">01:45</a><b class="who">Toby Reid</b> Of that, yeah,</p>
+      <p class="turn"><a class="at" href="#t=106" data-t="106">01:46</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=107" data-t="107">01:47</a><b class="who">Toby Reid</b> Doing all of that and then and then using stuff like I think HTML5 and CSS3 were kind of coming out around that time using those sorry to to create these sort of high fidelity prototypes that people could actually use but obviously they weren&#x27;t engineered from the core and built for you know mass scale from the get -go and so that was really interesting and then going into the workforce and starting to build websites and WordPress sites and things like that and I sort of went further down that engineering path</p>
+      <p class="turn"><a class="at" href="#t=145" data-t="145">02:25</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=146" data-t="146">02:26</a><b class="who">Toby Reid</b> But still just wanted to make things that people actually use and focus on focus on that Not necessarily the engineering side of it, but the user experience and the product side of it, which has always been really great. And now it&#x27;s just so different. You</p>
+      <p class="turn"><a class="at" href="#t=163" data-t="163">02:43</a><b class="who">James Hartt</b> Yeah you</p>
+      <p class="turn"><a class="at" href="#t=164" data-t="164">02:44</a><b class="who">Toby Reid</b> Can</p>
+      <p class="turn"><a class="at" href="#t=164" data-t="164">02:44</a><b class="who">James Hartt</b> Can</p>
+      <p class="turn"><a class="at" href="#t=164" data-t="164">02:44</a><b class="who">Toby Reid</b> Create</p>
+      <p class="turn"><a class="at" href="#t=164" data-t="164">02:44</a><b class="who">James Hartt</b> Whack</p>
+      <p class="turn"><a class="at" href="#t=165" data-t="165">02:45</a><b class="who">Toby Reid</b> These...</p>
+      <p class="turn"><a class="at" href="#t=165" data-t="165">02:45</a><b class="who">James Hartt</b> That out in a in an instant</p>
+      <p class="turn"><a class="at" href="#t=167" data-t="167">02:47</a><b class="who">Toby Reid</b> Yeah, exactly. Yeah. Yeah.</p>
+      <p class="turn"><a class="at" href="#t=171" data-t="171">02:51</a><b class="who">James Hartt</b> I know great so yeah talk a bit more about like how you think that sort of might have like specifically allowed you to do instead like it it means it sort of sounds like yeah you can you can just throw stuff away a lot easier you can kill you can quote unquote kill your children kill your babies which is a quite a design I remember that as a sort of design term like you can do that like yeah of a whim right like</p>
+      <p class="turn"><a class="at" href="#t=199" data-t="199">03:19</a><b class="who">Toby Reid</b> Yeah, and that was the whole purpose of those low fidelity prototypes where you scrunch the paper up, you throw it away, you start it again, and you try something different. Whereas</p>
+      <p class="turn"><a class="at" href="#t=210" data-t="210">03:30</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=210" data-t="210">03:30</a><b class="who">Toby Reid</b> Now you can get quite a high fidelity usable prototype and start tweaking it, completely throw it out start again very quickly and then transforming that into an actual product is now becoming quite tricky I think as well because it kind of gives a lot of misleading confidence in</p>
+      <p class="turn"><a class="at" href="#t=231" data-t="231">03:51</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=232" data-t="232">03:52</a><b class="who">Toby Reid</b> In what you&#x27;re producing so like I think that&#x27;s still quite an important aspect of development these days is you know how do you make that decision when do you decide to kill the baby and go right? This is an actual thing How do we do it properly and when do you hit that reset button?</p>
+      <p class="turn"><a class="at" href="#t=250" data-t="250">04:10</a><b class="who">James Hartt</b> Yeah absolutely yeah so it&#x27;s that product knowledge and customer knowledge is exactly where all the value is at the moment and yeah trying to sort of like yeah like said it&#x27;s such a new such new workflows and such new kind of yeah decisions and yeah it&#x27;s kind of fun, really, at the end of the day. Let&#x27;s talk more about sort of where, like your role at the moment. Like how do you think it sort of, yeah, because at the moment, you&#x27;re a builder as a forward deployed engineer. How would you say that, like you&#x27;ve worked into that role and how you&#x27;ve seen that like inform the sort of prototype creation</p>
+      <p class="turn"><a class="at" href="#t=296" data-t="296">04:56</a><b class="who">Toby Reid</b> Yeah, so it&#x27;s obviously such a new role that I think it&#x27;s still being absorbed and sort of people getting their heads around the real difference of that forward -deployed engineer versus just a traditional software engineer. I really see it, and why I think I&#x27;m quite suited for it is because it&#x27;s all about those outcomes and what you&#x27;re actually building as opposed to building the tech for the tech&#x27;s sake. It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=325" data-t="325">05:25</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=326" data-t="326">05:26</a><b class="who">Toby Reid</b> Really embedded within the client and figuring out what they want, not just what they say they want, but</p>
+      <p class="turn"><a class="at" href="#t=334" data-t="334">05:34</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=334" data-t="334">05:34</a><b class="who">Toby Reid</b> What they actually what they actually need and</p>
+      <p class="turn"><a class="at" href="#t=336" data-t="336">05:36</a><b class="who">James Hartt</b> Yeah yeah.</p>
+      <p class="turn"><a class="at" href="#t=337" data-t="337">05:37</a><b class="who">Toby Reid</b> And yeah being able to prototype being able to try things properly as well like not just prototyping and doing a theoretical sort of run through</p>
+      <p class="turn"><a class="at" href="#t=346" data-t="346">05:46</a><b class="who">James Hartt</b> Might be</p>
+      <p class="turn"><a class="at" href="#t=346" data-t="346">05:46</a><b class="who">Toby Reid</b> With</p>
+      <p class="turn"><a class="at" href="#t=346" data-t="346">05:46</a><b class="who">James Hartt</b> Mutating</p>
+      <p class="turn"><a class="at" href="#t=346" data-t="346">05:46</a><b class="who">Toby Reid</b> With</p>
+      <p class="turn"><a class="at" href="#t=347" data-t="347">05:47</a><b class="who">James Hartt</b> Production or potentially</p>
+      <p class="turn"><a class="at" href="#t=349" data-t="349">05:49</a><b class="who">Toby Reid</b> Yeah yeah that&#x27;s exactly what you want like you want something that they get some real use and some real feedback and then you can iterate on that and yeah it&#x27;s very blurred between the prototype and product in that way as well right like</p>
+      <p class="turn"><a class="at" href="#t=367" data-t="367">06:07</a><b class="who">James Hartt</b> So I mean the cynic in me it thinks that for forward deployed engineer is really just a sales engineer but like what would you say to that like is it how is it a different sort of feel to yeah like to say that role which is again yeah like I said finding out what clients want and trying</p>
+      <p class="turn"><a class="at" href="#t=385" data-t="385">06:25</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=385" data-t="385">06:25</a><b class="who">James Hartt</b> To get them on the on the bill a little or yeah to yeah</p>
+      <p class="turn"><a class="at" href="#t=389" data-t="389">06:29</a><b class="who">Toby Reid</b> I&#x27;ve had pretty limited experience with sales engineers or those sort of pre -sales engineering things. I think they have tended to promise a lot and during that phase, they&#x27;re sort of saying, oh it can do this it can do that oh you want that we&#x27;ll throw that in as well yeah we can do that too and then suddenly that time comes to an end and they move</p>
+      <p class="turn"><a class="at" href="#t=412" data-t="412">06:52</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=413" data-t="413">06:53</a><b class="who">Toby Reid</b> Away and then you&#x27;re left with Something? Something</p>
+      <p class="turn"><a class="at" href="#t=416" data-t="416">06:56</a><b class="who">James Hartt</b> Yeah, right. Yeah.</p>
+      <p class="turn"><a class="at" href="#t=418" data-t="418">06:58</a><b class="who">Toby Reid</b> And and then you sort of have to sit there and go okay what do we get for that money like this is</p>
+      <p class="turn"><a class="at" href="#t=423" data-t="423">07:03</a><b class="who">James Hartt</b> A lot of regret. Yeah. Yeah.</p>
+      <p class="turn"><a class="at" href="#t=425" data-t="425">07:05</a><b class="who">Toby Reid</b> Yeah and a bit of disappointment and you know you kind of feel like that it has that very sales feel to it as opposed to that reality it so yeah I hope it&#x27;s I hope it&#x27;s not so much that I hope it&#x27;s you know finding that end result much faster and you know training them up to use it as well</p>
+      <p class="turn"><a class="at" href="#t=449" data-t="449">07:29</a><b class="who">James Hartt</b> The optimist in me would say that it is because of like certainly like you said a very product focused engineer and like full bigger picture which I would hope that all three of us would like to say that we are certainly have some things to show about that in the past but like it like you&#x27;re so you&#x27;re you can be if you&#x27;ve got the right ideas to pursue you can be just insanely productive like you can feel like you&#x27;ve got sort of superpowers like so it&#x27;s almost it&#x27;s almost like you it&#x27;s as if you could deploy an entire scrum team into someone&#x27;s organization like it that&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=488" data-t="488">08:08</a><b class="who">Toby Reid</b> Yes,</p>
+      <p class="turn"><a class="at" href="#t=489" data-t="489">08:09</a><b class="who">James Hartt</b> Kind of what I&#x27;ve</p>
+      <p class="turn"><a class="at" href="#t=489" data-t="489">08:09</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=489" data-t="489">08:09</a><b class="who">James Hartt</b> That that&#x27;s the again yeah the optimist in me of what a forward deployed engineer looks like it&#x27;s like you provide like a very crucial resource of all of the different things that a whole scrum team would do in the previous part. So yeah, your verification, your inputs and making sure that it kind of like, it all gels together and you&#x27;re the single point of call and yeah,</p>
+      <p class="turn"><a class="at" href="#t=517" data-t="517">08:37</a><b class="who">Toby Reid</b> Yes.</p>
+      <p class="turn"><a class="at" href="#t=517" data-t="517">08:37</a><b class="who">James Hartt</b> Just</p>
+      <p class="turn"><a class="at" href="#t=517" data-t="517">08:37</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=518" data-t="518">08:38</a><b class="who">James Hartt</b> Never drop the ball basically. Whereas yeah,</p>
+      <p class="turn"><a class="at" href="#t=520" data-t="520">08:40</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=521" data-t="521">08:41</a><b class="who">James Hartt</b> But yeah, go ahead Toby, yeah.</p>
+      <p class="turn"><a class="at" href="#t=523" data-t="523">08:43</a><b class="who">Toby Reid</b> Yeah, just think like, lots of interviewing people and getting their pain points and understanding those pain points and then translating those pain points into features like that&#x27;s not really the role of a traditional engineer</p>
+      <p class="turn"><a class="at" href="#t=536" data-t="536">08:56</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=536" data-t="536">08:56</a><b class="who">Toby Reid</b> I guess</p>
+      <p class="turn"><a class="at" href="#t=536" data-t="536">08:56</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=536" data-t="536">08:56</a><b class="who">Toby Reid</b> It is more of that sales thing but you&#x27;ve also got think you&#x27;ve got quite a lot more freedom than a traditional sales role had as well because you know the whole movement with AI you know not and this is the optimistic view of that is that it&#x27;s not taking people&#x27;s jobs away it&#x27;s just giving them a lot more purchasing power with what they can build with the money they have and things that normally get axed immediately because it would cost so much money, six months of dev,</p>
+      <p class="turn"><a class="at" href="#t=564" data-t="564">09:24</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=565" data-t="565">09:25</a><b class="who">Toby Reid</b> Just shut it down immediately. And now it&#x27;s sort of like, oh, well, let&#x27;s explore that. Let&#x27;s see if that&#x27;s possible. And a lot of it now is with that, just much faster development and yeah, with that power of AI.</p>
+      <p class="turn"><a class="at" href="#t=581" data-t="581">09:41</a><b class="who">Abrar Mahmood</b> I think one of the things that I find quite interesting in your description of a forward deployed engineer is I feel like there&#x27;s quite a lot of overlap with one of the places I&#x27;m working at the moment so I would probably describe myself as a product engineer and Essentially, it is kind of what you described, where I&#x27;m dealing with customers&#x27; problems and what is a problem we have to solve. And it&#x27;s kind of like, rather than having prescribed solutions, you&#x27;re going in, finding out what the problem is, and then taking your experience and your AI resource to go ahead and potentially prototype solutions using, for example, mock data or whatever, you literally work that out in like half an hour or whatever and you can just very quickly see your ideas and I think like that&#x27;s of course like one of the things that really has changed in terms of like what my sort of day-to-day looks like I think like another thing I&#x27;ve kind of noticed is that we&#x27;re now kind of in an era where there&#x27;s like lots of different job titles that</p>
+      <p class="turn"><a class="at" href="#t=647" data-t="647">10:47</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=648" data-t="648">10:48</a><b class="who">Abrar Mahmood</b> Mean very similar things yeah.</p>
+      <p class="turn"><a class="at" href="#t=650" data-t="650">10:50</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=650" data-t="650">10:50</a><b class="who">James Hartt</b> Yeah yeah. That&#x27;s the next point the</p>
+      <p class="turn"><a class="at" href="#t=653" data-t="653">10:53</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=654" data-t="654">10:54</a><b class="who">James Hartt</b> Roles all bleeding into one another</p>
+      <p class="turn"><a class="at" href="#t=656" data-t="656">10:56</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=656" data-t="656">10:56</a><b class="who">James Hartt</b> And like how on earth do you what&#x27;s going to come out on top I don&#x27;t know.</p>
+      <p class="turn"><a class="at" href="#t=662" data-t="662">11:02</a><b class="who">Toby Reid</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=662" data-t="662">11:02</a><b class="who">Abrar Mahmood</b> Yeah yeah.</p>
+      <p class="turn"><a class="at" href="#t=663" data-t="663">11:03</a><b class="who">Toby Reid</b> The design teams as well, like I think they should get a mention in this as well because they&#x27;re traditionally the ones running those sort of user experience focus groups and doing all that testing and stuff like that and coming up with beautiful sort of mock -ups to then get developed whereas now if they&#x27;ve got someone tech-savvy on the team then you know they can go very far with that to the point almost of okay now we just need the guys in it or like the people that can look after the infrastructure behind it and hook everything up properly you know I&#x27;m sure there are some design teams now that are taking on a lot of those product roles and a lot of the sort of development roles as well</p>
+      <p class="turn"><a class="at" href="#t=705" data-t="705">11:45</a><b class="who">James Hartt</b> No yeah absolutely I mean in the last place we that I was working at we had our product owner like vibing almost straight production</p>
+      <p class="turn"><a class="at" href="#t=713" data-t="713">11:53</a><b class="who">Abrar Mahmood</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=713" data-t="713">11:53</a><b class="who">James Hartt</b> Like</p>
+      <p class="turn"><a class="at" href="#t=714" data-t="714">11:54</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=714" data-t="714">11:54</a><b class="who">James Hartt</b> It just was it was possible and yeah for small features as well that you don&#x27;t really want to bother an engineer with like that&#x27;s where it found its natural home</p>
+      <p class="turn"><a class="at" href="#t=723" data-t="723">12:03</a><b class="who">Toby Reid</b> Yes.</p>
+      <p class="turn"><a class="at" href="#t=723" data-t="723">12:03</a><b class="who">James Hartt</b> But yeah I think the larger sort of thornier features that have lots of async workflows</p>
+      <p class="turn"><a class="at" href="#t=729" data-t="729">12:09</a><b class="who">Toby Reid</b> I&#x27;ve heard.</p>
+      <p class="turn"><a class="at" href="#t=730" data-t="730">12:10</a><b class="who">James Hartt</b> And lots of possible like you said yeah scale issues or like that&#x27;s still the purview of an engineer.</p>
+      <p class="turn"><a class="at" href="#t=738" data-t="738">12:18</a><b class="who">Toby Reid</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=738" data-t="738">12:18</a><b class="who">Abrar Mahmood</b> I think the other</p>
+      <p class="turn"><a class="at" href="#t=739" data-t="739">12:19</a><b class="who">Toby Reid</b> Absolutely.</p>
+      <p class="turn"><a class="at" href="#t=739" data-t="739">12:19</a><b class="who">Abrar Mahmood</b> Thing which sort of comes across is that where I&#x27;m working at the moment in one of the places it&#x27;s almost like we&#x27;ve got the product guy who can vibe straight into production but before he does that he kind of consults us to say is it alright if I vibe this into production and even if it&#x27;s a very big feature we kind of know okay this is basically just CRUD so it&#x27;s fine to just go vibe that into production whereas that if it&#x27;s not one small intricate change he wants to vibe into production which is around login we obviously still have the experience to say actually no we probably don&#x27;t want to be messing with that without some real like substance behind it so I think that validation is still happening but I think like ultimately having these product guys going into production is really a game changer for us and I think like coming from an engineering background and of course I would consider myself a traditional engineer previously but going into this world we&#x27;ve got roles like a product engineer a forward deployed engineer and I think engineers are typically going to be gravitating towards that and that&#x27;s kind of like where at least I&#x27;ve seen it go so far but it&#x27;s more just sort of going towards customer problems and solving that seems to be the bottleneck at the moment and then you have these ancillaries around it like security of course is a massive one and will remain a massive one for a very long time and then you&#x27;ve got like performance and automated testing and CI of course is another one that&#x27;s a huge bottleneck at the moment with the velocity we&#x27;re working at the moment</p>
+      <p class="turn"><a class="at" href="#t=839" data-t="839">13:59</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=839" data-t="839">13:59</a><b class="who">Abrar Mahmood</b> So</p>
+      <p class="turn"><a class="at" href="#t=839" data-t="839">13:59</a><b class="who">James Hartt</b> I</p>
+      <p class="turn"><a class="at" href="#t=840" data-t="840">14:00</a><b class="who">Toby Reid</b> Yes,</p>
+      <p class="turn"><a class="at" href="#t=840" data-t="840">14:00</a><b class="who">James Hartt</b> I feel for</p>
+      <p class="turn"><a class="at" href="#t=841" data-t="841">14:01</a><b class="who">Toby Reid</b> Yeah. Yeah.</p>
+      <p class="turn"><a class="at" href="#t=841" data-t="841">14:01</a><b class="who">James Hartt</b> Like products that are compiled really like it&#x27;s just you think about yeah like I mean I made the engine for AgentSee all with Python and it&#x27;s just amazing not to have a build set basically like or like near as damn it not have a build step and yeah you can get things sort of out and CI&#x27;d really quickly but yeah if you&#x27;re trying to compile like a native iOS app where you need like a Mac</p>
+      <p class="turn"><a class="at" href="#t=868" data-t="868">14:28</a><b class="who">Toby Reid</b> Yep.</p>
+      <p class="turn"><a class="at" href="#t=868" data-t="868">14:28</a><b class="who">James Hartt</b> Instance like it&#x27;s just like it all gets a little like these nice brand -new quick workflows or get a little bit of a reality check</p>
+      <p class="turn"><a class="at" href="#t=876" data-t="876">14:36</a><b class="who">Toby Reid</b> Yes,</p>
+      <p class="turn"><a class="at" href="#t=876" data-t="876">14:36</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=877" data-t="877">14:37</a><b class="who">Toby Reid</b> Especially Mac because they&#x27;re like twice the cost as well and</p>
+      <p class="turn"><a class="at" href="#t=880" data-t="880">14:40</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=881" data-t="881">14:41</a><b class="who">Toby Reid</b> Yeah such a delay when it&#x27;s almost like you want to cool it with the huge test like I&#x27;ve seen a lot of people that are reducing</p>
+      <p class="turn"><a class="at" href="#t=889" data-t="889">14:49</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=889" data-t="889">14:49</a><b class="who">Toby Reid</b> The amount of sort of big end -to -end tests that they&#x27;re doing and sort of doing a</p>
+      <p class="turn"><a class="at" href="#t=893" data-t="893">14:53</a><b class="who">Abrar Mahmood</b> Absolutely.</p>
+      <p class="turn"><a class="at" href="#t=893" data-t="893">14:53</a><b class="who">Toby Reid</b> Nightly build or something instead of that continuous integration which it feels like a step backwards in some ways but</p>
+      <p class="turn"><a class="at" href="#t=899" data-t="899">14:59</a><b class="who">James Hartt</b> It</p>
+      <p class="turn"><a class="at" href="#t=899" data-t="899">14:59</a><b class="who">Toby Reid</b> It&#x27;s because of the rate of delivery of features that you can&#x27;t</p>
+      <p class="turn"><a class="at" href="#t=903" data-t="903">15:03</a><b class="who">James Hartt</b> It</p>
+      <p class="turn"><a class="at" href="#t=903" data-t="903">15:03</a><b class="who">Toby Reid</b> Be running that full cycle every time</p>
+      <p class="turn"><a class="at" href="#t=908" data-t="908">15:08</a><b class="who">James Hartt</b> This was one thing that yeah again sort of software process that I really enjoy is like people are starting to rediscover waterfall</p>
+      <p class="turn"><a class="at" href="#t=915" data-t="915">15:15</a><b class="who">Toby Reid</b> Yes</p>
+      <p class="turn"><a class="at" href="#t=916" data-t="916">15:16</a><b class="who">James Hartt</b> Is it and it&#x27;s just so delicious because like why didn&#x27;t we do waterfall because it was too much work what who can we get to do the work agents like it&#x27;s just delicious</p>
+      <p class="turn"><a class="at" href="#t=925" data-t="925">15:25</a><b class="who">Toby Reid</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=925" data-t="925">15:25</a><b class="who">James Hartt</b> Like</p>
+      <p class="turn"><a class="at" href="#t=926" data-t="926">15:26</a><b class="who">Toby Reid</b> Well,</p>
+      <p class="turn"><a class="at" href="#t=926" data-t="926">15:26</a><b class="who">James Hartt</b> All of that</p>
+      <p class="turn"><a class="at" href="#t=926" data-t="926">15:26</a><b class="who">Toby Reid</b> It was</p>
+      <p class="turn"><a class="at" href="#t=927" data-t="927">15:27</a><b class="who">James Hartt</b> Time spent like in agile meetings and with agile scrum coaches and having to learn the dogma it&#x27;s just like oh no we can just we can we can all go back to waterfall great</p>
+      <p class="turn"><a class="at" href="#t=940" data-t="940">15:40</a><b class="who">Toby Reid</b> Because my understanding is Waterfall was bad because you spend six months on the spec, you spend a</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=945" data-t="945">15:45</a><b class="who">Toby Reid</b> Year on the spec, and you don&#x27;t have anything to show for it. But</p>
+      <p class="turn"><a class="at" href="#t=949" data-t="949">15:49</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=949" data-t="949">15:49</a><b class="who">Toby Reid</b> Now you spend a lot of time on the spec and then you&#x27;ve got something to show for it so quickly that it&#x27;s worth that time doing the spec. Because if you&#x27;re not doing it because it moves so quickly, if you&#x27;re going down the wrong path or something, it can get messy as well very quickly. And Waterfall seems to bring that back in a way that Agile was supposed to, but it doesn&#x27;t really work as</p>
+      <p class="turn"><a class="at" href="#t=972" data-t="972">16:12</a><b class="who">Abrar Mahmood</b> I</p>
+      <p class="turn"><a class="at" href="#t=972" data-t="972">16:12</a><b class="who">Toby Reid</b> Well</p>
+      <p class="turn"><a class="at" href="#t=972" data-t="972">16:12</a><b class="who">Abrar Mahmood</b> Think</p>
+      <p class="turn"><a class="at" href="#t=972" data-t="972">16:12</a><b class="who">Toby Reid</b> Now.</p>
+      <p class="turn"><a class="at" href="#t=972" data-t="972">16:12</a><b class="who">Abrar Mahmood</b> I think the other thing which is quite important is now of course with the ways of working at the moment with agents in my experience you have to work very waterfall because like when working like even when working traditionally waterfall yes you&#x27;re writing the spec first but the engineers that are building the spec there&#x27;s still some level of appropriate domain inference of what you&#x27;re building so like they are going to be making some assumptions and hopefully correct decisions as they go on and implement whereas now with agents when you&#x27;re building whatever it is you&#x27;ve specced out it&#x27;s like it&#x27;s literally the smartest engineer in the world but he&#x27;s got absolutely no domain context so they&#x27;re just going to be going in and building exactly what you spec so I&#x27;ve personally found I need to be increasingly more waterfall where my spec is where I&#x27;m spending about 90 of my time if not more and I found myself as the models get better and better I&#x27;m one-shotting my spec more and more so yeah I guess the overall flow does or the overall end -to -end does feel increasingly more Waterfall and it&#x27;s like my spec is really my is really like what my product is and</p>
+      <p class="turn"><a class="at" href="#t=1050" data-t="1050">17:30</a><b class="who">Toby Reid</b> And</p>
+      <p class="turn"><a class="at" href="#t=1050" data-t="1050">17:30</a><b class="who">Abrar Mahmood</b> That&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1050" data-t="1050">17:30</a><b class="who">Toby Reid</b> Challenging</p>
+      <p class="turn"><a class="at" href="#t=1050" data-t="1050">17:30</a><b class="who">Abrar Mahmood</b> Kind of how</p>
+      <p class="turn"><a class="at" href="#t=1051" data-t="1051">17:31</a><b class="who">James Hartt</b> I</p>
+      <p class="turn"><a class="at" href="#t=1051" data-t="1051">17:31</a><b class="who">Abrar Mahmood</b> It&#x27;s working day-to-day at moment</p>
+      <p class="turn"><a class="at" href="#t=1053" data-t="1053">17:33</a><b class="who">James Hartt</b> Think</p>
+      <p class="turn"><a class="at" href="#t=1054" data-t="1054">17:34</a><b class="who">Toby Reid</b> The spec a lot more and</p>
+      <p class="turn"><a class="at" href="#t=1056" data-t="1056">17:36</a><b class="who">Abrar Mahmood</b> Yep</p>
+      <p class="turn"><a class="at" href="#t=1056" data-t="1056">17:36</a><b class="who">Toby Reid</b> Sort of reviewing it like you would review a PR.</p>
+      <p class="turn"><a class="at" href="#t=1061" data-t="1061">17:41</a><b class="who">James Hartt</b> I think that sort of leads on nicely to just like obviously with waterfall you&#x27;re thinking like Gantt charts and like sort of like how do you how do you we think that you sort of inject back the sort of predictability because again working with these tools over time like sometimes you have a good sense of when you&#x27;re going to be done but other times you have absolutely done and you&#x27;re just like constantly just like yeah getting like led up the garden path to yeah and then you&#x27;ve been like oh my god this is taking me this is taking me way longer than I thought it would like so yeah could you could you what do you think about yeah what do you think about that Toby yeah</p>
+      <p class="turn"><a class="at" href="#t=1100" data-t="1100">18:20</a><b class="who">Toby Reid</b> It&#x27;s it&#x27;s a really interesting place with that as well like I think I&#x27;ve got a couple of points one estimations have always been quite tricky like especially if</p>
+      <p class="turn"><a class="at" href="#t=1109" data-t="1109">18:29</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1109" data-t="1109">18:29</a><b class="who">Toby Reid</b> If you&#x27;re doing something novel that hasn&#x27;t been done before, which a lot of engineering is to build a product that doesn&#x27;t exist. You&#x27;re doing something that hasn&#x27;t been done. So that&#x27;s always been a problem as estimations. And you only get really good at it if you&#x27;re sort of copy pasting something that you&#x27;ve done before and you&#x27;ve got that historical knowledge to sort of say, oh, I&#x27;ve implemented this before and it was a nightmare and took</p>
+      <p class="turn"><a class="at" href="#t=1133" data-t="1133">18:53</a><b class="who">James Hartt</b> You&#x27;re</p>
+      <p class="turn"><a class="at" href="#t=1133" data-t="1133">18:53</a><b class="who">Toby Reid</b> This</p>
+      <p class="turn"><a class="at" href="#t=1133" data-t="1133">18:53</a><b class="who">James Hartt</b> Right, yeah.</p>
+      <p class="turn"><a class="at" href="#t=1134" data-t="1134">18:54</a><b class="who">Toby Reid</b> Long, or this thing&#x27;s actually really really simple and you can knock it out in a day I think we don&#x27;t have that experience and we don&#x27;t have that historical knowledge yet and you know I&#x27;m starting to see people try and build the sort of the data and the stats that sit behind it as well now so starting to really measure you know going into something measuring how long it takes at each step of the process and how long does a feature take to deliver with that agentic sort of workflow you know measuring wall clock measuring tokens measuring just starting to measure a lot of that as much as possible I think so</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">James Hartt</b> As</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">Toby Reid</b> That</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">James Hartt</b> Much</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">Toby Reid</b> We&#x27;ve</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">James Hartt</b> As</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">Toby Reid</b> Got</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">James Hartt</b> The providers</p>
+      <p class="turn"><a class="at" href="#t=1171" data-t="1171">19:31</a><b class="who">Toby Reid</b> That</p>
+      <p class="turn"><a class="at" href="#t=1172" data-t="1172">19:32</a><b class="who">James Hartt</b> Will let you, yeah.</p>
+      <p class="turn"><a class="at" href="#t=1173" data-t="1173">19:33</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1173" data-t="1173">19:33</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1174" data-t="1174">19:34</a><b class="who">Toby Reid</b> Claude&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1174" data-t="1174">19:34</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1174" data-t="1174">19:34</a><b class="who">Toby Reid</b> Good some others aren&#x27;t so good</p>
+      <p class="turn"><a class="at" href="#t=1176" data-t="1176">19:36</a><b class="who">James Hartt</b> Mmm.</p>
+      <p class="turn"><a class="at" href="#t=1177" data-t="1177">19:37</a><b class="who">Toby Reid</b> Yeah yeah.</p>
+      <p class="turn"><a class="at" href="#t=1177" data-t="1177">19:37</a><b class="who">James Hartt</b> Nice.</p>
+      <p class="turn"><a class="at" href="#t=1177" data-t="1177">19:37</a><b class="who">Toby Reid</b> Yeah. But just trying to build that, build that data set really to inform that future estimation.</p>
+      <p class="turn"><a class="at" href="#t=1184" data-t="1184">19:44</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1185" data-t="1185">19:45</a><b class="who">Toby Reid</b> I think I think as well, what&#x27;s interesting is particularly with the places that I&#x27;ve worked that have had smaller budgets being Not for profits. You know, we we&#x27;ve had. This is what we would like to deliver. This is how much money we&#x27;ve got and so you can&#x27;t sort of take that this is what we would like to deliver break it down estimate it and say oh it&#x27;s gonna take us three years they don&#x27;t have the budget they don&#x27;t have the time so you sort of figure out how to match what you can do to what you&#x27;ve got whereas I think that&#x27;s changing a bit as well like you can&#x27;t really tell your AI agents like hey this is what I want get it done in half a day to take</p>
+      <p class="turn"><a class="at" href="#t=1228" data-t="1228">20:28</a><b class="who">James Hartt</b> It</p>
+      <p class="turn"><a class="at" href="#t=1228" data-t="1228">20:28</a><b class="who">Toby Reid</b> Take some shortcuts if you have to or like you know</p>
+      <p class="turn"><a class="at" href="#t=1232" data-t="1232">20:32</a><b class="who">James Hartt</b> Is really nice coming up against the sort of LLM giving time predictions because it&#x27;s often telling you what it took to do</p>
+      <p class="turn"><a class="at" href="#t=1240" data-t="1240">20:40</a><b class="who">Toby Reid</b> Engineering</p>
+      <p class="turn"><a class="at" href="#t=1240" data-t="1240">20:40</a><b class="who">James Hartt</b> It in the old</p>
+      <p class="turn"><a class="at" href="#t=1241" data-t="1241">20:41</a><b class="who">Toby Reid</b> Hours</p>
+      <p class="turn"><a class="at" href="#t=1241" data-t="1241">20:41</a><b class="who">James Hartt</b> Way. Yeah,</p>
+      <p class="turn"><a class="at" href="#t=1241" data-t="1241">20:41</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1242" data-t="1242">20:42</a><b class="who">James Hartt</b> Exactly. And you&#x27;re just like, no, that hasn&#x27;t been the case for four years. It&#x27;s like, yeah,</p>
+      <p class="turn"><a class="at" href="#t=1247" data-t="1247">20:47</a><b class="who">Abrar Mahmood</b> I think</p>
+      <p class="turn"><a class="at" href="#t=1247" data-t="1247">20:47</a><b class="who">James Hartt</b> It&#x27;s, it&#x27;s.</p>
+      <p class="turn"><a class="at" href="#t=1248" data-t="1248">20:48</a><b class="who">Abrar Mahmood</b> I think that&#x27;s actually a really interesting point though because I have actually got quite a lot of experience where the LLM tells me oh this is going to take two days and I&#x27;m just looking at it and being like hang on a minute like I can vibe this out one-shot it in like 30 seconds or whatever right but I think I think one thing I have noticed with the LLMs estimations is I don&#x27;t think the two days it gives you is actually the is actually the coding time if that makes sense I</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">Abrar Mahmood</b> Think</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">James Hartt</b> It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">Abrar Mahmood</b> It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">James Hartt</b> The full</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">Abrar Mahmood</b> A</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">James Hartt</b> End</p>
+      <p class="turn"><a class="at" href="#t=1282" data-t="1282">21:22</a><b class="who">Abrar Mahmood</b> Time</p>
+      <p class="turn"><a class="at" href="#t=1283" data-t="1283">21:23</a><b class="who">James Hartt</b> To end</p>
+      <p class="turn"><a class="at" href="#t=1283" data-t="1283">21:23</a><b class="who">Abrar Mahmood</b> For</p>
+      <p class="turn"><a class="at" href="#t=1283" data-t="1283">21:23</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1283" data-t="1283">21:23</a><b class="who">Abrar Mahmood</b> Feet time until feature complete</p>
+      <p class="turn"><a class="at" href="#t=1286" data-t="1286">21:26</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1287" data-t="1287">21:27</a><b class="who">Abrar Mahmood</b> To the standards it thinks the feature needs to be built so</p>
+      <p class="turn"><a class="at" href="#t=1292" data-t="1292">21:32</a><b class="who">Toby Reid</b> Okay.</p>
+      <p class="turn"><a class="at" href="#t=1293" data-t="1293">21:33</a><b class="who">Abrar Mahmood</b> I often find it has caught me in the past it has caught me in the trap where I vibe it in like okay a two -day feature of vibing realistically what maybe like two hours and what it&#x27;s built is nothing like what I expected it to be but actually it&#x27;s it would build it in a significantly more amount of time but that&#x27;s taking into account all edge cases and all the other considerations around the future all the non-technical requirements so to speak and then it actually does take a pretty reasonable amount of time I think like when you when you kind of get the confidence out of LLMs to tell you okay like it&#x27;s going to take two days you kind of knock it off because like you get this false perception of like it&#x27;s going to vibe it really quick because you get that feedback loop everything up until that point you&#x27;re getting that feedback group of like okay like it&#x27;s answering my questions really quick I&#x27;ve seen it knock out well -defined requirements really quick and you kind of scale that linearly even like if you have a really big feature and you think two days well previously it told me it&#x27;s going to take half an hour to do something and it does it in 10 minutes so it doesn&#x27;t really scale that way and it&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1367" data-t="1367">22:47</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1367" data-t="1367">22:47</a><b class="who">Abrar Mahmood</b> All the time it takes to it&#x27;s all the time it spends to like for example like figure out what to do with the tests how to adjust them to make sure it matches the new feature requirements and everything sort of outside of writing the raw code still takes a reasonable amount of time and making sure it does it well I think this also ties into something else I wanted to point out which is yes with LLMs like you can deliver quicker versus handwriting code but I think that on a larger scale like a six month project in my opinion like will probably still take about at least like four to six months but I think what I have noticed is versus doing it manually it still takes quite some time but because it takes this waterfall approach it&#x27;s it tends to fall into a scenario where what you get in terms of quality if you do it properly it&#x27;s still going to take four to six months but the quality of your output is significantly better because</p>
+      <p class="turn"><a class="at" href="#t=1425" data-t="1425">23:45</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1426" data-t="1426">23:46</a><b class="who">Abrar Mahmood</b> The manual labor of testing it and validating itself is in place and us as humans probably aren&#x27;t very good at marking our own homework and of course LLMs probably aren&#x27;t great at it either but I</p>
+      <p class="turn"><a class="at" href="#t=1439" data-t="1439">23:59</a><b class="who">James Hartt</b> They&#x27;re</p>
+      <p class="turn"><a class="at" href="#t=1439" data-t="1439">23:59</a><b class="who">Abrar Mahmood</b> Think</p>
+      <p class="turn"><a class="at" href="#t=1439" data-t="1439">23:59</a><b class="who">James Hartt</b> More</p>
+      <p class="turn"><a class="at" href="#t=1440" data-t="1440">24:00</a><b class="who">Abrar Mahmood</b> Like</p>
+      <p class="turn"><a class="at" href="#t=1440" data-t="1440">24:00</a><b class="who">James Hartt</b> Diligent.</p>
+      <p class="turn"><a class="at" href="#t=1441" data-t="1441">24:01</a><b class="who">Abrar Mahmood</b> Yeah and I suppose they don&#x27;t get bored as well which is probably quite a useful trait to have as well so</p>
+      <p class="turn"><a class="at" href="#t=1447" data-t="1447">24:07</a><b class="who">James Hartt</b> Certainly</p>
+      <p class="turn"><a class="at" href="#t=1447" data-t="1447">24:07</a><b class="who">Abrar Mahmood</b> They&#x27;re gonna</p>
+      <p class="turn"><a class="at" href="#t=1447" data-t="1447">24:07</a><b class="who">James Hartt</b> As</p>
+      <p class="turn"><a class="at" href="#t=1447" data-t="1447">24:07</a><b class="who">Abrar Mahmood</b> Keep</p>
+      <p class="turn"><a class="at" href="#t=1448" data-t="1448">24:08</a><b class="who">James Hartt</b> A</p>
+      <p class="turn"><a class="at" href="#t=1448" data-t="1448">24:08</a><b class="who">Abrar Mahmood</b> Doing</p>
+      <p class="turn"><a class="at" href="#t=1448" data-t="1448">24:08</a><b class="who">James Hartt</b> QA</p>
+      <p class="turn"><a class="at" href="#t=1448" data-t="1448">24:08</a><b class="who">Abrar Mahmood</b> It</p>
+      <p class="turn"><a class="at" href="#t=1448" data-t="1448">24:08</a><b class="who">James Hartt</b> Like yeah I I&#x27;ve always been astounded by the manual qa&#x27;s ability not to be like clawing their eyes out with boredom for testing the same</p>
+      <p class="turn"><a class="at" href="#t=1456" data-t="1456">24:16</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1457" data-t="1457">24:17</a><b class="who">James Hartt</b> Flow</p>
+      <p class="turn"><a class="at" href="#t=1457" data-t="1457">24:17</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1457" data-t="1457">24:17</a><b class="who">James Hartt</b> Like like again and again and again it was never in me I could never do that like.</p>
+      <p class="turn"><a class="at" href="#t=1461" data-t="1461">24:21</a><b class="who">Abrar Mahmood</b> No absolutely not now</p>
+      <p class="turn"><a class="at" href="#t=1464" data-t="1464">24:24</a><b class="who">Toby Reid</b> I also find it can go way into the weeds with those edge cases as well. Right like you</p>
+      <p class="turn"><a class="at" href="#t=1472" data-t="1472">24:32</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1472" data-t="1472">24:32</a><b class="who">Toby Reid</b> You</p>
+      <p class="turn"><a class="at" href="#t=1472" data-t="1472">24:32</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1472" data-t="1472">24:32</a><b class="who">Toby Reid</b> Do need to pick up on the it&#x27;s sort of like code</p>
+      <p class="turn"><a class="at" href="#t=1475" data-t="1475">24:35</a><b class="who">James Hartt</b> Like</p>
+      <p class="turn"><a class="at" href="#t=1476" data-t="1476">24:36</a><b class="who">Toby Reid</b> Smells like you can</p>
+      <p class="turn"><a class="at" href="#t=1477" data-t="1477">24:37</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1477" data-t="1477">24:37</a><b class="who">Toby Reid</b> Sort of sense when it&#x27;s going a bit too far into that just absolute edge case and building this whole test</p>
+      <p class="turn"><a class="at" href="#t=1484" data-t="1484">24:44</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1484" data-t="1484">24:44</a><b class="who">Toby Reid</b> Suite around something that&#x27;s likely to not happen or you know trying to steer it a bit where it&#x27;s like hold on just focus on this part and then let&#x27;s see if we need that later on and then you you can bring it down, you know, into an even shorter time period if you do that.</p>
+      <p class="turn"><a class="at" href="#t=1502" data-t="1502">25:02</a><b class="who">James Hartt</b> I think we&#x27;ve oh sorry</p>
+      <p class="turn"><a class="at" href="#t=1503" data-t="1503">25:03</a><b class="who">Abrar Mahmood</b> Sorry</p>
+      <p class="turn"><a class="at" href="#t=1504" data-t="1504">25:04</a><b class="who">James Hartt</b> Go</p>
+      <p class="turn"><a class="at" href="#t=1504" data-t="1504">25:04</a><b class="who">Abrar Mahmood</b> Go ahead</p>
+      <p class="turn"><a class="at" href="#t=1504" data-t="1504">25:04</a><b class="who">James Hartt</b> Ahead bro.</p>
+      <p class="turn"><a class="at" href="#t=1505" data-t="1505">25:05</a><b class="who">Abrar Mahmood</b> Oh yes I was just going to say I&#x27;ve often found that whenever using LLMs to spec features it often gets me it often forces me to think about scenarios I really don&#x27;t want to think about and</p>
+      <p class="turn"><a class="at" href="#t=1518" data-t="1518">25:18</a><b class="who">Toby Reid</b> And maybe</p>
+      <p class="turn"><a class="at" href="#t=1518" data-t="1518">25:18</a><b class="who">Abrar Mahmood</b> Like</p>
+      <p class="turn"><a class="at" href="#t=1518" data-t="1518">25:18</a><b class="who">Toby Reid</b> That&#x27;s a good thing, yeah.</p>
+      <p class="turn"><a class="at" href="#t=1520" data-t="1520">25:20</a><b class="who">Abrar Mahmood</b> I mean it is but then like yes I want to build this feature I expect to spend about a week to do it and then it starts talking about some real crazy edge cases that</p>
+      <p class="turn"><a class="at" href="#t=1531" data-t="1531">25:31</a><b class="who">James Hartt</b> Oh, yeah.</p>
+      <p class="turn"><a class="at" href="#t=1532" data-t="1532">25:32</a><b class="who">Abrar Mahmood</b> I really don&#x27;t want to care about yes it often points out good edge cases that you should be considering but then like for example if like we&#x27;re building an API or whatever and like this is a real bare bones MVP project and like yes I understand best practices of rate limiting and load balancing across servers and like you might want to store that rate limit somewhere but like I just want to get this thing working man</p>
+      <p class="turn"><a class="at" href="#t=1560" data-t="1560">26:00</a><b class="who">Toby Reid</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=1561" data-t="1561">26:01</a><b class="who">Abrar Mahmood</b> Like all of that</p>
+      <p class="turn"><a class="at" href="#t=1561" data-t="1561">26:01</a><b class="who">Toby Reid</b> That</p>
+      <p class="turn"><a class="at" href="#t=1561" data-t="1561">26:01</a><b class="who">Abrar Mahmood</b> Like</p>
+      <p class="turn"><a class="at" href="#t=1562" data-t="1562">26:02</a><b class="who">Toby Reid</b> Was</p>
+      <p class="turn"><a class="at" href="#t=1562" data-t="1562">26:02</a><b class="who">Abrar Mahmood</b> We</p>
+      <p class="turn"><a class="at" href="#t=1562" data-t="1562">26:02</a><b class="who">Toby Reid</b> It.</p>
+      <p class="turn"><a class="at" href="#t=1562" data-t="1562">26:02</a><b class="who">Abrar Mahmood</b> Can that&#x27;s it&#x27;s all it I think a good way to put it is it often gets you to think about features and non-technical requirements that are additive to what you&#x27;re additive to the core functionality you&#x27;re trying to implement and I think I think a good way to kind of tackle that is anything that&#x27;s additive I want to be future improvements assuming the implementation we build is forwards for it. And</p>
+      <p class="turn"><a class="at" href="#t=1595" data-t="1595">26:35</a><b class="who">Toby Reid</b> So one of those, just park it,</p>
+      <p class="turn"><a class="at" href="#t=1597" data-t="1597">26:37</a><b class="who">Abrar Mahmood</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=1597" data-t="1597">26:37</a><b class="who">Toby Reid</b> Have it</p>
+      <p class="turn"><a class="at" href="#t=1597" data-t="1597">26:37</a><b class="who">Abrar Mahmood</b> Exactly. Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1598" data-t="1598">26:38</a><b class="who">Toby Reid</b> Create an issue, put it to the side, finish the implementation,</p>
+      <p class="turn"><a class="at" href="#t=1602" data-t="1602">26:42</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1603" data-t="1603">26:43</a><b class="who">Toby Reid</b> Come back to it when you&#x27;re near the end of the month and you have a lot of tokens to to burn or something like</p>
+      <p class="turn"><a class="at" href="#t=1607" data-t="1607">26:47</a><b class="who">Abrar Mahmood</b> Absolutely. Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1608" data-t="1608">26:48</a><b class="who">Toby Reid</b> That.</p>
+      <p class="turn"><a class="at" href="#t=1609" data-t="1609">26:49</a><b class="who">Abrar Mahmood</b> Yeah. So that rate limit one is a good example that the thing&#x27;s still going to work without it. But like,</p>
+      <p class="turn"><a class="at" href="#t=1613" data-t="1613">26:53</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1614" data-t="1614">26:54</a><b class="who">Abrar Mahmood</b> It&#x27;s something that needs to be done. But I don&#x27;t really want to care about that right now like I don&#x27;t want to make infrastructure changes to like create a Redis instance or whatever to have that going and I&#x27;ve often found with LLMs when just discussing a feature and like talking about how we want to build it just goes a little bit too far too quickly I don&#x27;t</p>
+      <p class="turn"><a class="at" href="#t=1634" data-t="1634">27:14</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1634" data-t="1634">27:14</a><b class="who">Abrar Mahmood</b> Know if you&#x27;ve used or if you&#x27;ve come across Matt Pocock&#x27;s skills</p>
+      <p class="turn"><a class="at" href="#t=1639" data-t="1639">27:19</a><b class="who">Toby Reid</b> Yeah, love them,</p>
+      <p class="turn"><a class="at" href="#t=1640" data-t="1640">27:20</a><b class="who">Abrar Mahmood</b> And like he&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1641" data-t="1641">27:21</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1641" data-t="1641">27:21</a><b class="who">Abrar Mahmood</b> Got one which is like a grilling skill or grill with</p>
+      <p class="turn"><a class="at" href="#t=1644" data-t="1644">27:24</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1644" data-t="1644">27:24</a><b class="who">Abrar Mahmood</b> Docs</p>
+      <p class="turn"><a class="at" href="#t=1645" data-t="1645">27:25</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1645" data-t="1645">27:25</a><b class="who">Abrar Mahmood</b> And it essentially interviews you it essentially interviews you and it goes real deep into like oh I&#x27;m gonna change the color of this button and like it&#x27;s gonna ask you like 50 questions</p>
+      <p class="turn"><a class="at" href="#t=1659" data-t="1659">27:39</a><b class="who">Toby Reid</b> Yes.</p>
+      <p class="turn"><a class="at" href="#t=1659" data-t="1659">27:39</a><b class="who">Abrar Mahmood</b> About the button</p>
+      <p class="turn"><a class="at" href="#t=1659" data-t="1659">27:39</a><b class="who">Toby Reid</b> And you sit there answering questions</p>
+      <p class="turn"><a class="at" href="#t=1661" data-t="1661">27:41</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1661" data-t="1661">27:41</a><b class="who">Toby Reid</b> For half an hour, and then, you know, you sit and then</p>
+      <p class="turn"><a class="at" href="#t=1664" data-t="1664">27:44</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1664" data-t="1664">27:44</a><b class="who">Toby Reid</b> It does its thing for like five minutes and yeah.</p>
+      <p class="turn"><a class="at" href="#t=1666" data-t="1666">27:46</a><b class="who">Abrar Mahmood</b> Yeah yeah I suppose it&#x27;s technically correct to be going down that direction but I think in terms of as a engineer cognitive load of dealing with all these questions is quite it&#x27;s quite taxing answering all these questions because a lot of them are questions you really have to think about and I think like for me it is very much like I want to park this and deal with it later and I&#x27;m finding I&#x27;m having to do that quite a lot I suppose the whole sort of grilling thing probably lends itself back to the waterfall approach that we spoke about but yeah</p>
+      <p class="turn"><a class="at" href="#t=1702" data-t="1702">28:22</a><b class="who">Toby Reid</b> I think,</p>
+      <p class="turn"><a class="at" href="#t=1702" data-t="1702">28:22</a><b class="who">Abrar Mahmood</b> I&#x27;ve personally found that quite challenging</p>
+      <p class="turn"><a class="at" href="#t=1704" data-t="1704">28:24</a><b class="who">Toby Reid</b> I think if you&#x27;re asking it to provide recommendations, that&#x27;s quite helpful. And also giving it a sort of overarching, you know, if you&#x27;re in doubt, this is the sort of thing that you&#x27;re after so give it that sort of north star to follow when</p>
+      <p class="turn"><a class="at" href="#t=1720" data-t="1720">28:40</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1720" data-t="1720">28:40</a><b class="who">Toby Reid</b> When it&#x27;s grilling you</p>
+      <p class="turn"><a class="at" href="#t=1721" data-t="1721">28:41</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1721" data-t="1721">28:41</a><b class="who">Toby Reid</b> And yeah get it to give you recommendations and I don&#x27;t know I&#x27;m still guilty of just going yep yep yep yep yep yeah</p>
+      <p class="turn"><a class="at" href="#t=1728" data-t="1728">28:48</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1728" data-t="1728">28:48</a><b class="who">Abrar Mahmood</b> I think we all are yeah</p>
+      <p class="turn"><a class="at" href="#t=1730" data-t="1730">28:50</a><b class="who">James Hartt</b> Yeah certainly if it like you said it it&#x27;s a not a particularly high stakes environment</p>
+      <p class="turn"><a class="at" href="#t=1737" data-t="1737">28:57</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1737" data-t="1737">28:57</a><b class="who">James Hartt</b> Like or high stakes feature speaking of high stakes do you want to talk about the help seeker simulator because that</p>
+      <p class="turn"><a class="at" href="#t=1746" data-t="1746">29:06</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1746" data-t="1746">29:06</a><b class="who">James Hartt</b> That</p>
+      <p class="turn"><a class="at" href="#t=1747" data-t="1747">29:07</a><b class="who">Toby Reid</b> Yeah yeah</p>
+      <p class="turn"><a class="at" href="#t=1747" data-t="1747">29:07</a><b class="who">James Hartt</b> That seemed pretty high stakes to me like and yeah like I don&#x27;t know what the sort of regulatory framework for it but yeah please talk about it</p>
+      <p class="turn"><a class="at" href="#t=1754" data-t="1754">29:14</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1754" data-t="1754">29:14</a><b class="who">James Hartt</b> It sounded good</p>
+      <p class="turn"><a class="at" href="#t=1756" data-t="1756">29:16</a><b class="who">Toby Reid</b> Well so it&#x27;s such an interesting problem space so it&#x27;s a national suicide prevention crisis support area and a huge problem that they have is that they don&#x27;t get volunteers onto service fast enough because they need to sit with an experienced volunteer and get that training and experience before actually answering the phone for real help seekers</p>
+      <p class="turn"><a class="at" href="#t=1781" data-t="1781">29:41</a><b class="who">James Hartt</b> Oh, yeah.</p>
+      <p class="turn"><a class="at" href="#t=1781" data-t="1781">29:41</a><b class="who">Toby Reid</b> And obviously trying to think how to use AI in an organization that provides a service like that as well is a very tricky conversation and very tricky in terms of optics and things like that too. So you don&#x27;t want to be throwing it out willy -nilly. But that was a real problem that AI is helping to solve in that not only did we build it very quickly with AI to sort of start getting it into the hands of people and getting some feedback, but it&#x27;s also using AI as the actual interface as well. So replacing</p>
+      <p class="turn"><a class="at" href="#t=1816" data-t="1816">30:16</a><b class="who">James Hartt</b> Right.</p>
+      <p class="turn"><a class="at" href="#t=1816" data-t="1816">30:16</a><b class="who">Toby Reid</b> That</p>
+      <p class="turn"><a class="at" href="#t=1817" data-t="1817">30:17</a><b class="who">Abrar Mahmood</b> I think in terms of like so what you&#x27;ve described so just to sort of take a step back because I obviously don&#x27;t know the project very well so you&#x27;ve got the service itself which I assume is using AI right and then are you so is the idea here to use AI as a simulation for potential individuals contacting the service. Is that sort of how it&#x27;s working?</p>
+      <p class="turn"><a class="at" href="#t=1843" data-t="1843">30:43</a><b class="who">Toby Reid</b> So</p>
+      <p class="turn"><a class="at" href="#t=1843" data-t="1843">30:43</a><b class="who">Abrar Mahmood</b> So that</p>
+      <p class="turn"><a class="at" href="#t=1843" data-t="1843">30:43</a><b class="who">Toby Reid</b> The</p>
+      <p class="turn"><a class="at" href="#t=1844" data-t="1844">30:44</a><b class="who">Abrar Mahmood</b> You&#x27;re</p>
+      <p class="turn"><a class="at" href="#t=1844" data-t="1844">30:44</a><b class="who">Toby Reid</b> Service</p>
+      <p class="turn"><a class="at" href="#t=1844" data-t="1844">30:44</a><b class="who">Abrar Mahmood</b> Simulating a group of test users?</p>
+      <p class="turn"><a class="at" href="#t=1847" data-t="1847">30:47</a><b class="who">Toby Reid</b> So so the services suicide prevention as</p>
+      <p class="turn"><a class="at" href="#t=1849" data-t="1849">30:49</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1849" data-t="1849">30:49</a><b class="who">Toby Reid</b> A crisis line help seekers call up and a volunteer a real a real human gets on the phone and talks to them but to get that volunteer to start answering calls it takes them six months or so and so many of them drop out during that sort of training to get</p>
+      <p class="turn"><a class="at" href="#t=1865" data-t="1865">31:05</a><b class="who">James Hartt</b> Maybe</p>
+      <p class="turn"><a class="at" href="#t=1865" data-t="1865">31:05</a><b class="who">Toby Reid</b> Onto</p>
+      <p class="turn"><a class="at" href="#t=1866" data-t="1866">31:06</a><b class="who">James Hartt</b> They</p>
+      <p class="turn"><a class="at" href="#t=1866" data-t="1866">31:06</a><b class="who">Toby Reid</b> Service</p>
+      <p class="turn"><a class="at" href="#t=1866" data-t="1866">31:06</a><b class="who">James Hartt</b> Don&#x27;t get on with the person they&#x27;re paired with yeah</p>
+      <p class="turn"><a class="at" href="#t=1869" data-t="1869">31:09</a><b class="who">Toby Reid</b> They</p>
+      <p class="turn"><a class="at" href="#t=1869" data-t="1869">31:09</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1869" data-t="1869">31:09</a><b class="who">Toby Reid</b> They give up they just stop</p>
+      <p class="turn"><a class="at" href="#t=1870" data-t="1870">31:10</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=1870" data-t="1870">31:10</a><b class="who">Toby Reid</b> They they&#x27;re very enthusiastic and they go I want to volunteer and then six months later they&#x27;re still not volunteering and so they go volunteer somewhere else, they go find something else, they give up. And so this tool, this is a training simulator to basically when they volunteer, they can do some training and then they can start practicing against an AI that&#x27;s simulating a help seeker. So the</p>
+      <p class="turn"><a class="at" href="#t=1897" data-t="1897">31:37</a><b class="who">Abrar Mahmood</b> I</p>
+      <p class="turn"><a class="at" href="#t=1897" data-t="1897">31:37</a><b class="who">Toby Reid</b> AI</p>
+      <p class="turn"><a class="at" href="#t=1897" data-t="1897">31:37</a><b class="who">Abrar Mahmood</b> See,</p>
+      <p class="turn"><a class="at" href="#t=1897" data-t="1897">31:37</a><b class="who">Toby Reid</b> Is</p>
+      <p class="turn"><a class="at" href="#t=1897" data-t="1897">31:37</a><b class="who">Abrar Mahmood</b> Right.</p>
+      <p class="turn"><a class="at" href="#t=1898" data-t="1898">31:38</a><b class="who">Toby Reid</b> Is is playing the role of someone in distress and sort of you know it will like some of the prompts for the different personas and things like that were really interesting there&#x27;s you know you can cover quite a wide variety of of scenarios just by having a different prompt and</p>
+      <p class="turn"><a class="at" href="#t=1915" data-t="1915">31:55</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1915" data-t="1915">31:55</a><b class="who">Toby Reid</b> You know you could even have people who are like oh I had a call with someone who was a bit like this, it didn&#x27;t go that well and I want to, I want to improve the way that I handled that, so you could create a new persona out of that and then practice that conversation again and then see how you go with that.</p>
+      <p class="turn"><a class="at" href="#t=1934" data-t="1934">32:14</a><b class="who">Abrar Mahmood</b> Oh.</p>
+      <p class="turn"><a class="at" href="#t=1935" data-t="1935">32:15</a><b class="who">James Hartt</b> Yeah, just a different flavour. Yeah. Another go. Yeah. Another.</p>
+      <p class="turn"><a class="at" href="#t=1939" data-t="1939">32:19</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=1939" data-t="1939">32:19</a><b class="who">James Hartt</b> Know that.</p>
+      <p class="turn"><a class="at" href="#t=1940" data-t="1940">32:20</a><b class="who">Toby Reid</b> And such a safe environment to do it. Like</p>
+      <p class="turn"><a class="at" href="#t=1942" data-t="1942">32:22</a><b class="who">James Hartt</b> No one&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=1943" data-t="1943">32:23</a><b class="who">Toby Reid</b> I</p>
+      <p class="turn"><a class="at" href="#t=1943" data-t="1943">32:23</a><b class="who">James Hartt</b> Getting</p>
+      <p class="turn"><a class="at" href="#t=1943" data-t="1943">32:23</a><b class="who">Toby Reid</b> Think</p>
+      <p class="turn"><a class="at" href="#t=1943" data-t="1943">32:23</a><b class="who">James Hartt</b> Getting harmed.</p>
+      <p class="turn"><a class="at" href="#t=1944" data-t="1944">32:24</a><b class="who">Toby Reid</b> Yeah I think the risk in that environment is the person training you know they are talking to an AI but it can still be quite confronting if the AI is talking about suicide and you&#x27;re still covering very sort of sensitive topics but</p>
+      <p class="turn"><a class="at" href="#t=1959" data-t="1959">32:39</a><b class="who">James Hartt</b> Did you find any issues with the model providers? Like they weren&#x27;t refusing using requests or like this is getting too touchy like I don&#x27;t want to I</p>
+      <p class="turn"><a class="at" href="#t=1969" data-t="1969">32:49</a><b class="who">Toby Reid</b> But</p>
+      <p class="turn"><a class="at" href="#t=1969" data-t="1969">32:49</a><b class="who">James Hartt</b> Don&#x27;t want to deal with this or are you</p>
+      <p class="turn"><a class="at" href="#t=1971" data-t="1971">32:51</a><b class="who">Toby Reid</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=1971" data-t="1971">32:51</a><b class="who">James Hartt</b> Finding that the role play was enough for them like the prompt was enough</p>
+      <p class="turn"><a class="at" href="#t=1976" data-t="1976">32:56</a><b class="who">Toby Reid</b> I think we had to</p>
+      <p class="turn"><a class="at" href="#t=1978" data-t="1978">32:58</a><b class="who">Abrar Mahmood</b> Where the</p>
+      <p class="turn"><a class="at" href="#t=1978" data-t="1978">32:58</a><b class="who">Toby Reid</b> Steer</p>
+      <p class="turn"><a class="at" href="#t=1978" data-t="1978">32:58</a><b class="who">Abrar Mahmood</b> Particular</p>
+      <p class="turn"><a class="at" href="#t=1978" data-t="1978">32:58</a><b class="who">Toby Reid</b> Away</p>
+      <p class="turn"><a class="at" href="#t=1978" data-t="1978">32:58</a><b class="who">Abrar Mahmood</b> Parameter</p>
+      <p class="turn"><a class="at" href="#t=1978" data-t="1978">32:58</a><b class="who">Toby Reid</b> From</p>
+      <p class="turn"><a class="at" href="#t=1979" data-t="1979">32:59</a><b class="who">Abrar Mahmood</b> Is</p>
+      <p class="turn"><a class="at" href="#t=1979" data-t="1979">32:59</a><b class="who">Toby Reid</b> Certain things. Yeah,</p>
+      <p class="turn"><a class="at" href="#t=1980" data-t="1980">33:00</a><b class="who">Abrar Mahmood</b> Right.</p>
+      <p class="turn"><a class="at" href="#t=1980" data-t="1980">33:00</a><b class="who">Toby Reid</b> I think we did run into it sometimes and then we&#x27;d have to tweak things a bit and not cover things. And it&#x27;s obviously by no means a replacement for still practicing with a very experienced person but you know it just closes that gap so much between initial volunteer getting on the service yeah</p>
+      <p class="turn"><a class="at" href="#t=1998" data-t="1998">33:18</a><b class="who">James Hartt</b> Was it audio and video or like, was it sort of live audio or was it text? Text, like</p>
+      <p class="turn"><a class="at" href="#t=2004" data-t="2004">33:24</a><b class="who">Toby Reid</b> So</p>
+      <p class="turn"><a class="at" href="#t=2004" data-t="2004">33:24</a><b class="who">James Hartt</b> What was the sort of interface,</p>
+      <p class="turn"><a class="at" href="#t=2005" data-t="2005">33:25</a><b class="who">Toby Reid</b> So they&#x27;ve got a they&#x27;ve got a phone line</p>
+      <p class="turn"><a class="at" href="#t=2008" data-t="2008">33:28</a><b class="who">James Hartt</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=2009" data-t="2009">33:29</a><b class="who">Toby Reid</b> Web chat and also text</p>
+      <p class="turn"><a class="at" href="#t=2010" data-t="2010">33:30</a><b class="who">James Hartt</b> Right,</p>
+      <p class="turn"><a class="at" href="#t=2011" data-t="2011">33:31</a><b class="who">Toby Reid</b> So</p>
+      <p class="turn"><a class="at" href="#t=2011" data-t="2011">33:31</a><b class="who">James Hartt</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=2012" data-t="2012">33:32</a><b class="who">Toby Reid</b> We try to cover all the channels through that so yeah it did have audio they were still figuring out which is the best sort of audio service because one&#x27;s really good and feels very natural but takes a lot of time and then that latency is a bit it</p>
+      <p class="turn"><a class="at" href="#t=2026" data-t="2026">33:46</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2028" data-t="2028">33:48</a><b class="who">James Hartt</b> Doesn&#x27;t</p>
+      <p class="turn"><a class="at" href="#t=2028" data-t="2028">33:48</a><b class="who">Toby Reid</b> Brings you</p>
+      <p class="turn"><a class="at" href="#t=2028" data-t="2028">33:48</a><b class="who">James Hartt</b> Feel</p>
+      <p class="turn"><a class="at" href="#t=2028" data-t="2028">33:48</a><b class="who">Toby Reid</b> Out of the</p>
+      <p class="turn"><a class="at" href="#t=2029" data-t="2029">33:49</a><b class="who">James Hartt</b> Natural,</p>
+      <p class="turn"><a class="at" href="#t=2029" data-t="2029">33:49</a><b class="who">Toby Reid</b> Immersive</p>
+      <p class="turn"><a class="at" href="#t=2030" data-t="2030">33:50</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2030" data-t="2030">33:50</a><b class="who">Toby Reid</b> Yeah ruins the immersion when you&#x27;re training yeah</p>
+      <p class="turn"><a class="at" href="#t=2033" data-t="2033">33:53</a><b class="who">James Hartt</b> Sounds like you&#x27;re having a video call across the world like sometimes I mean sorry yeah you&#x27;re in Sydney and it&#x27;s actually pretty good so</p>
+      <p class="turn"><a class="at" href="#t=2042" data-t="2042">34:02</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2042" data-t="2042">34:02</a><b class="who">James Hartt</b> But</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">Abrar Mahmood</b> Speaking</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">James Hartt</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">Toby Reid</b> It&#x27;s yeah</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">Abrar Mahmood</b> To</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">Toby Reid</b> These</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">Abrar Mahmood</b> Buzz</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">Toby Reid</b> Days</p>
+      <p class="turn"><a class="at" href="#t=2043" data-t="2043">34:03</a><b class="who">Abrar Mahmood</b> Aldrin</p>
+      <p class="turn"><a class="at" href="#t=2044" data-t="2044">34:04</a><b class="who">Toby Reid</b> Really</p>
+      <p class="turn"><a class="at" href="#t=2044" data-t="2044">34:04</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2044" data-t="2044">34:04</a><b class="who">Abrar Mahmood</b> On</p>
+      <p class="turn"><a class="at" href="#t=2044" data-t="2044">34:04</a><b class="who">Toby Reid</b> Good</p>
+      <p class="turn"><a class="at" href="#t=2044" data-t="2044">34:04</a><b class="who">Abrar Mahmood</b> The moon</p>
+      <p class="turn"><a class="at" href="#t=2045" data-t="2045">34:05</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2046" data-t="2046">34:06</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2046" data-t="2046">34:06</a><b class="who">Abrar Mahmood</b> Interesting</p>
+      <p class="turn"><a class="at" href="#t=2046" data-t="2046">34:06</a><b class="who">Toby Reid</b> Going back to dial -up days or something just a very exciting project really well</p>
+      <p class="turn"><a class="at" href="#t=2054" data-t="2054">34:14</a><b class="who">Abrar Mahmood</b> Interesting.</p>
+      <p class="turn"><a class="at" href="#t=2054" data-t="2054">34:14</a><b class="who">Toby Reid</b> Suited to try AI out on it and also to use AI to solve a real problem get more volunteers under service get more calls answered and yeah when the hackathon that was very exciting got a lot of OpenAI credits for that like tokens</p>
+      <p class="turn"><a class="at" href="#t=2070" data-t="2070">34:30</a><b class="who">James Hartt</b> Nice.</p>
+      <p class="turn"><a class="at" href="#t=2071" data-t="2071">34:31</a><b class="who">Toby Reid</b> Yeah and then it just stalled a bit because it had moved so quickly with such a small team and the rest of the org kind of needs go along that journey as well and you know you need you need that sort of clinical lens over it like that&#x27;s a very big important thing in that environment you need the design team to really have a lot of input there&#x27;s a lot of internal stakeholders that need to be involved and then yeah the compliance and governance and all of that needs to go into it that&#x27;s a tricky problem for AI to get around like it&#x27;s really highlighting that as a problem in a lot of in a lot of organizations</p>
+      <p class="turn"><a class="at" href="#t=2112" data-t="2112">35:12</a><b class="who">James Hartt</b> And yeah it&#x27;s easy like you said it&#x27;s easy just to dismiss that dismiss it rather than it yeah because again yeah you&#x27;re just front-loading so much of the implementation and that was yeah it was never it was never an issue really for certainly high stakes like this like yeah like I said it is such a journey like you need</p>
+      <p class="turn"><a class="at" href="#t=2133" data-t="2133">35:33</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2134" data-t="2134">35:34</a><b class="who">James Hartt</b> You need yeah you need so much buy -in for proper apps like</p>
+      <p class="turn"><a class="at" href="#t=2139" data-t="2139">35:39</a><b class="who">Toby Reid</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=2140" data-t="2140">35:40</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2140" data-t="2140">35:40</a><b class="who">Toby Reid</b> Because I think traditionally you would have spent a lot more time getting the money together to invest in that technology that you&#x27;re building and during that process everyone&#x27;s across it everyone knows what&#x27;s happening everyone&#x27;s you know bought in by the time it kicks off the development because it&#x27;s such a long and arduous</p>
+      <p class="turn"><a class="at" href="#t=2164" data-t="2164">36:04</a><b class="who">James Hartt</b> They know</p>
+      <p class="turn"><a class="at" href="#t=2164" data-t="2164">36:04</a><b class="who">Toby Reid</b> Process</p>
+      <p class="turn"><a class="at" href="#t=2164" data-t="2164">36:04</a><b class="who">James Hartt</b> They know the name of the project and everyone&#x27;s all a bit excited like that&#x27;s often the case in these like when I was at HMRC, you like you would you would hear about oh this brand new app that will do like the thing like and</p>
+      <p class="turn"><a class="at" href="#t=2176" data-t="2176">36:16</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2177" data-t="2177">36:17</a><b class="who">James Hartt</b> Oh that team&#x27;s working on it and oh aren&#x27;t they having a great time and use the research like</p>
+      <p class="turn"><a class="at" href="#t=2181" data-t="2181">36:21</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2181" data-t="2181">36:21</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2182" data-t="2182">36:22</a><b class="who">Toby Reid</b> Yeah and you finally break ground you finally get you know the first sort of commits through and the first PR and it&#x27;s like oh my god it&#x27;s happening</p>
+      <p class="turn"><a class="at" href="#t=2189" data-t="2189">36:29</a><b class="who">James Hartt</b> Yeah whereas yeah</p>
+      <p class="turn"><a class="at" href="#t=2191" data-t="2191">36:31</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2191" data-t="2191">36:31</a><b class="who">Abrar Mahmood</b> It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2191" data-t="2191">36:31</a><b class="who">James Hartt</b> Now</p>
+      <p class="turn"><a class="at" href="#t=2191" data-t="2191">36:31</a><b class="who">Abrar Mahmood</b> Funny,</p>
+      <p class="turn"><a class="at" href="#t=2191" data-t="2191">36:31</a><b class="who">James Hartt</b> It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2191" data-t="2191">36:31</a><b class="who">Abrar Mahmood</b> Isn&#x27;t it? It</p>
+      <p class="turn"><a class="at" href="#t=2192" data-t="2192">36:32</a><b class="who">James Hartt</b> Done in</p>
+      <p class="turn"><a class="at" href="#t=2192" data-t="2192">36:32</a><b class="who">Abrar Mahmood</b> Because</p>
+      <p class="turn"><a class="at" href="#t=2192" data-t="2192">36:32</a><b class="who">James Hartt</b> A hackathon and it&#x27;s working and</p>
+      <p class="turn"><a class="at" href="#t=2195" data-t="2195">36:35</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2195" data-t="2195">36:35</a><b class="who">James Hartt</b> Like</p>
+      <p class="turn"><a class="at" href="#t=2195" data-t="2195">36:35</a><b class="who">Toby Reid</b> And it</p>
+      <p class="turn"><a class="at" href="#t=2196" data-t="2196">36:36</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2196" data-t="2196">36:36</a><b class="who">James Hartt</b> Working like, yeah.</p>
+      <p class="turn"><a class="at" href="#t=2197" data-t="2197">36:37</a><b class="who">Toby Reid</b> Working really well like it</p>
+      <p class="turn"><a class="at" href="#t=2198" data-t="2198">36:38</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2199" data-t="2199">36:39</a><b class="who">Toby Reid</b> I guess it&#x27;s hard to say like it&#x27;s hard for someone like me to say that it&#x27;s working really well but from what I saw like just incredible and we were using AI to also analyze the conversations that they were having and rank not rank them like rate them give them feedback things like that and yeah it was just so positive</p>
+      <p class="turn"><a class="at" href="#t=2221" data-t="2221">37:01</a><b class="who">James Hartt</b> Well congratulations for winning the hackathon yeah like</p>
+      <p class="turn"><a class="at" href="#t=2223" data-t="2223">37:03</a><b class="who">Toby Reid</b> Thank you</p>
+      <p class="turn"><a class="at" href="#t=2224" data-t="2224">37:04</a><b class="who">James Hartt</b> Does it yeah that sounds fun we can maybe move on to I think it&#x27;s one of our last points I think we sort of did touch on forward deployed engineer but it&#x27;s yeah like we&#x27;re obviously trying to set up AgentSee and we&#x27;re trying to figure out what how do we sort of position ourselves so you could say that we would be some sort of vendor like we want to basically make a safe place for producty people to make real products and</p>
+      <p class="turn"><a class="at" href="#t=2254" data-t="2254">37:34</a><b class="who">Toby Reid</b> I, I,</p>
+      <p class="turn"><a class="at" href="#t=2254" data-t="2254">37:34</a><b class="who">James Hartt</b> Not</p>
+      <p class="turn"><a class="at" href="#t=2254" data-t="2254">37:34</a><b class="who">Toby Reid</b> So I&#x27;ve spent</p>
+      <p class="turn"><a class="at" href="#t=2254" data-t="2254">37:34</a><b class="who">James Hartt</b> Just</p>
+      <p class="turn"><a class="at" href="#t=2254" data-t="2254">37:34</a><b class="who">Toby Reid</b> A</p>
+      <p class="turn"><a class="at" href="#t=2255" data-t="2255">37:35</a><b class="who">James Hartt</b> A five -coded or something that&#x27;s not gonna not gonna sort of cope with years in production so, yeah, if we could talk a little bit</p>
+      <p class="turn"><a class="at" href="#t=2263" data-t="2263">37:43</a><b class="who">Toby Reid</b> How to, how</p>
+      <p class="turn"><a class="at" href="#t=2263" data-t="2263">37:43</a><b class="who">James Hartt</b> More about sort of in -house versus outsourcing debate, what are your thoughts?</p>
+      <p class="turn"><a class="at" href="#t=2270" data-t="2270">37:50</a><b class="who">Toby Reid</b> To Well, so I&#x27;ve spent a lot of time in -house and I found you don&#x27;t get that much time and freedom to really explore new technology and learn new things as much. So it&#x27;s very helpful having a vendor come in and, you know, show you what they&#x27;ve worked on with other clients or outside of your very bubble, your very small bubble within your organization where you&#x27;re busy with BAU them</p>
+      <p class="turn"><a class="at" href="#t=2295" data-t="2295">38:15</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2295" data-t="2295">38:15</a><b class="who">Toby Reid</b> Coming in and being like this is what&#x27;s happening outside this is what other people are doing this is where everything&#x27;s at here&#x27;s what you guys can do and here&#x27;s what could benefit your specific organization in your workflow like I&#x27;ve learned yeah so much from vendors and it&#x27;s been really helpful in that way and yeah I assume you&#x27;re sort of across the sort of context engineering or what was it prompt engineering context engineering and</p>
+      <p class="turn"><a class="at" href="#t=2322" data-t="2322">38:42</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2322" data-t="2322">38:42</a><b class="who">Toby Reid</b> Now it&#x27;s more agentic engineering harness engineering</p>
+      <p class="turn"><a class="at" href="#t=2326" data-t="2326">38:46</a><b class="who">Abrar Mahmood</b> Harness</p>
+      <p class="turn"><a class="at" href="#t=2326" data-t="2326">38:46</a><b class="who">Toby Reid</b> Loop</p>
+      <p class="turn"><a class="at" href="#t=2327" data-t="2327">38:47</a><b class="who">Abrar Mahmood</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2327" data-t="2327">38:47</a><b class="who">Toby Reid</b> Engineering</p>
+      <p class="turn"><a class="at" href="#t=2327" data-t="2327">38:47</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2328" data-t="2328">38:48</a><b class="who">Toby Reid</b> Yeah so I think</p>
+      <p class="turn"><a class="at" href="#t=2329" data-t="2329">38:49</a><b class="who">Abrar Mahmood</b> I</p>
+      <p class="turn"><a class="at" href="#t=2329" data-t="2329">38:49</a><b class="who">Toby Reid</b> Having</p>
+      <p class="turn"><a class="at" href="#t=2329" data-t="2329">38:49</a><b class="who">Abrar Mahmood</b> Think even</p>
+      <p class="turn"><a class="at" href="#t=2329" data-t="2329">38:49</a><b class="who">Toby Reid</b> Someone</p>
+      <p class="turn"><a class="at" href="#t=2329" data-t="2329">38:49</a><b class="who">Abrar Mahmood</b> Like prompt engineering is dead at this point isn&#x27;t it</p>
+      <p class="turn"><a class="at" href="#t=2332" data-t="2332">38:52</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2332" data-t="2332">38:52</a><b class="who">Abrar Mahmood</b> That&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2333" data-t="2333">38:53</a><b class="who">James Hartt</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2335" data-t="2335">38:55</a><b class="who">Toby Reid</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2335" data-t="2335">38:55</a><b class="who">Abrar Mahmood</b> Yeah it&#x27;s just all being swallowed up</p>
+      <p class="turn"><a class="at" href="#t=2337" data-t="2337">38:57</a><b class="who">Toby Reid</b> And there&#x27;s just so many different ways to approach it though so it&#x27;s very good to have someone come in and be like we know that this works and yes it might be different in a year but if you&#x27;re wanting to do this now this is what&#x27;s the best thing at the moment or you know this is this is what we can get you now this is about to be the sort of the future or the next thing yeah and being that voice of experience and at the real forefront front of the technology whereas yeah people in -house might not get as much exposure to that</p>
+      <p class="turn"><a class="at" href="#t=2369" data-t="2369">39:29</a><b class="who">James Hartt</b> Yeah like you said yeah the capacity to think very deeply about all these new workflows whilst you&#x27;re trying to just get on with stuff like yeah it&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2379" data-t="2379">39:39</a><b class="who">Toby Reid</b> Yeah yeah</p>
+      <p class="turn"><a class="at" href="#t=2379" data-t="2379">39:39</a><b class="who">James Hartt</b> Not it&#x27;s not realistic to think of companies that do just either one like an internal</p>
+      <p class="turn"><a class="at" href="#t=2384" data-t="2384">39:44</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2384" data-t="2384">39:44</a><b class="who">James Hartt</b> Tool as complex as it may be like to yeah to to be part of that that</p>
+      <p class="turn"><a class="at" href="#t=2389" data-t="2389">39:49</a><b class="who">Toby Reid</b> But they&#x27;re</p>
+      <p class="turn"><a class="at" href="#t=2389" data-t="2389">39:49</a><b class="who">James Hartt</b> All that</p>
+      <p class="turn"><a class="at" href="#t=2389" data-t="2389">39:49</a><b class="who">Toby Reid</b> All</p>
+      <p class="turn"><a class="at" href="#t=2390" data-t="2390">39:50</a><b class="who">James Hartt</b> Change</p>
+      <p class="turn"><a class="at" href="#t=2390" data-t="2390">39:50</a><b class="who">Toby Reid</b> They&#x27;re all having a play with stuff and experimenting with stuff as well and seeing like they&#x27;re really seeing the value now like I think it wasn&#x27;t that long ago that people had a play around with it and went this is this is not going to work this is this is rubbish and now the models have improved so much that yeah can really people are really seeing the value and wanting to roll it out wider and do bigger things and the appetite&#x27;s really grown</p>
+      <p class="turn"><a class="at" href="#t=2419" data-t="2419">40:19</a><b class="who">Abrar Mahmood</b> I think it&#x27;s also understanding not just the what of what&#x27;s current but really trying to understand why previous trends have died off or why the industry is moving of course you can&#x27;t see the future but understanding the past</p>
+      <p class="turn"><a class="at" href="#t=2438" data-t="2438">40:38</a><b class="who">Toby Reid</b> Yep.</p>
+      <p class="turn"><a class="at" href="#t=2438" data-t="2438">40:38</a><b class="who">Abrar Mahmood</b> And like for example if there&#x27;s like a particular like for example loop engineering and like the whole Ralph loop thing like that was like such a big thing but ultimately it was just a workaround for something that</p>
+      <p class="turn"><a class="at" href="#t=2452" data-t="2452">40:52</a><b class="who">Toby Reid</b> Yes.</p>
+      <p class="turn"><a class="at" href="#t=2452" data-t="2452">40:52</a><b class="who">Abrar Mahmood</b> The agents can do now and I think it&#x27;s the it&#x27;s the experience of knowing what are workarounds that people are implementing today day which are likely to be swallowed up by the models in the future so having that experience kind of gives you an idea of like what&#x27;s worth investing your time into so that&#x27;s something that I&#x27;ve been thinking about quite a bit as well at the moment</p>
+      <p class="turn"><a class="at" href="#t=2478" data-t="2478">41:18</a><b class="who">Toby Reid</b> It has parallels to custom packages before like a when I was deep into Flutter building custom packages and then you know if it&#x27;s that useful and that important they do roll it into the core product and it&#x27;s disappointing in a way because it&#x27;s like oh it&#x27;s so much time building this custom implementation but it&#x27;s very validating at the same time it&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2500" data-t="2500">41:40</a><b class="who">Abrar Mahmood</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2500" data-t="2500">41:40</a><b class="who">Toby Reid</b> Very much like yes people do want this it&#x27;s great that it&#x27;s part of the core product now we can like I love getting rid of code to be honest</p>
+      <p class="turn"><a class="at" href="#t=2508" data-t="2508">41:48</a><b class="who">James Hartt</b> Mm-hmm.</p>
+      <p class="turn"><a class="at" href="#t=2509" data-t="2509">41:49</a><b class="who">Toby Reid</b> Get rid of the code use the use the native implementation</p>
+      <p class="turn"><a class="at" href="#t=2513" data-t="2513">41:53</a><b class="who">James Hartt</b> Yeah like</p>
+      <p class="turn"><a class="at" href="#t=2513" data-t="2513">41:53</a><b class="who">Toby Reid</b> Be happy</p>
+      <p class="turn"><a class="at" href="#t=2514" data-t="2514">41:54</a><b class="who">James Hartt</b> Was</p>
+      <p class="turn"><a class="at" href="#t=2514" data-t="2514">41:54</a><b class="who">Toby Reid</b> That</p>
+      <p class="turn"><a class="at" href="#t=2514" data-t="2514">41:54</a><b class="who">James Hartt</b> It</p>
+      <p class="turn"><a class="at" href="#t=2514" data-t="2514">41:54</a><b class="who">Toby Reid</b> It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2514" data-t="2514">41:54</a><b class="who">James Hartt</b> Claude</p>
+      <p class="turn"><a class="at" href="#t=2514" data-t="2514">41:54</a><b class="who">Toby Reid</b> Progressed in that way</p>
+      <p class="turn"><a class="at" href="#t=2516" data-t="2516">41:56</a><b class="who">James Hartt</b> Chip like that was quite an eye -opener just the other day of like yeah you just you&#x27;re I&#x27;m done now just make this go to production like it&#x27;s like yeah I wonder yeah has anyone used godship yet</p>
+      <p class="turn"><a class="at" href="#t=2531" data-t="2531">42:11</a><b class="who">Abrar Mahmood</b> Not yet, no, but</p>
+      <p class="turn"><a class="at" href="#t=2532" data-t="2532">42:12</a><b class="who">James Hartt</b> Not</p>
+      <p class="turn"><a class="at" href="#t=2532" data-t="2532">42:12</a><b class="who">Abrar Mahmood</b> I</p>
+      <p class="turn"><a class="at" href="#t=2532" data-t="2532">42:12</a><b class="who">James Hartt</b> Yet</p>
+      <p class="turn"><a class="at" href="#t=2532" data-t="2532">42:12</a><b class="who">Abrar Mahmood</b> Am going to be looking at this way.</p>
+      <p class="turn"><a class="at" href="#t=2534" data-t="2534">42:14</a><b class="who">Toby Reid</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=2534" data-t="2534">42:14</a><b class="who">James Hartt</b> Nice yeah</p>
+      <p class="turn"><a class="at" href="#t=2534" data-t="2534">42:14</a><b class="who">Toby Reid</b> Think we&#x27;ve got the custom stuff that does the same thing already,</p>
+      <p class="turn"><a class="at" href="#t=2538" data-t="2538">42:18</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2538" data-t="2538">42:18</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2538" data-t="2538">42:18</a><b class="who">James Hartt</b> Basically yeah</p>
+      <p class="turn"><a class="at" href="#t=2539" data-t="2539">42:19</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2539" data-t="2539">42:19</a><b class="who">James Hartt</b> Reviews the PRs</p>
+      <p class="turn"><a class="at" href="#t=2541" data-t="2541">42:21</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2541" data-t="2541">42:21</a><b class="who">James Hartt</b> Automates the changes and then yeah gets out yeah exactly you probably find that it&#x27;s exactly the same like</p>
+      <p class="turn"><a class="at" href="#t=2549" data-t="2549">42:29</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2550" data-t="2550">42:30</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2551" data-t="2551">42:31</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2551" data-t="2551">42:31</a><b class="who">James Hartt</b> And</p>
+      <p class="turn"><a class="at" href="#t=2551" data-t="2551">42:31</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2551" data-t="2551">42:31</a><b class="who">James Hartt</b> You actually have control over it that&#x27;s a good place to end it obviously the little silly kind of gift that we give to every guest is the yeah whether or not you&#x27;ve chosen the which animation was it that you wanted</p>
+      <p class="turn"><a class="at" href="#t=2566" data-t="2566">42:46</a><b class="who">Toby Reid</b> I believe it was the attentive animation.</p>
+      <p class="turn"><a class="at" href="#t=2568" data-t="2568">42:48</a><b class="who">James Hartt</b> Attentive lovely</p>
+      <p class="turn"><a class="at" href="#t=2569" data-t="2569">42:49</a><b class="who">Toby Reid</b> Yeah.</p>
+      <p class="turn"><a class="at" href="#t=2569" data-t="2569">42:49</a><b class="who">James Hartt</b> Yeah so that will be that will be on the episode and</p>
+      <p class="turn"><a class="at" href="#t=2572" data-t="2572">42:52</a><b class="who">Toby Reid</b> Okay.</p>
+      <p class="turn"><a class="at" href="#t=2572" data-t="2572">42:52</a><b class="who">James Hartt</b> Yeah is there any like anything else you wanted to chat about Toby anything you think we&#x27;ve missed</p>
+      <p class="turn"><a class="at" href="#t=2578" data-t="2578">42:58</a><b class="who">Toby Reid</b> No,</p>
+      <p class="turn"><a class="at" href="#t=2578" data-t="2578">42:58</a><b class="who">James Hartt</b> Because</p>
+      <p class="turn"><a class="at" href="#t=2578" data-t="2578">42:58</a><b class="who">Toby Reid</b> I&#x27;m</p>
+      <p class="turn"><a class="at" href="#t=2578" data-t="2578">42:58</a><b class="who">James Hartt</b> It&#x27;s</p>
+      <p class="turn"><a class="at" href="#t=2579" data-t="2579">42:59</a><b class="who">Toby Reid</b> Excited</p>
+      <p class="turn"><a class="at" href="#t=2579" data-t="2579">42:59</a><b class="who">James Hartt</b> Starting to</p>
+      <p class="turn"><a class="at" href="#t=2579" data-t="2579">42:59</a><b class="who">Toby Reid</b> Here.</p>
+      <p class="turn"><a class="at" href="#t=2579" data-t="2579">42:59</a><b class="who">James Hartt</b> Get late it&#x27;s starting to get late with you now</p>
+      <p class="turn"><a class="at" href="#t=2581" data-t="2581">43:01</a><b class="who">Toby Reid</b> It&#x27;s well past my bedtime.</p>
+      <p class="turn"><a class="at" href="#t=2584" data-t="2584">43:04</a><b class="who">James Hartt</b> Yeah</p>
+      <p class="turn"><a class="at" href="#t=2584" data-t="2584">43:04</a><b class="who">Toby Reid</b> Time</p>
+      <p class="turn"><a class="at" href="#t=2584" data-t="2584">43:04</a><b class="who">James Hartt</b> I thank you so much for like it&#x27;s yeah I don&#x27;t think the other way would have worked particularly well like</p>
+      <p class="turn"><a class="at" href="#t=2591" data-t="2591">43:11</a><b class="who">Toby Reid</b> No it&#x27;s fine</p>
+      <p class="turn"><a class="at" href="#t=2591" data-t="2591">43:11</a><b class="who">James Hartt</b> Us</p>
+      <p class="turn"><a class="at" href="#t=2591" data-t="2591">43:11</a><b class="who">Toby Reid</b> It&#x27;s fine yeah</p>
+      <p class="turn"><a class="at" href="#t=2592" data-t="2592">43:12</a><b class="who">James Hartt</b> Like yeah so</p>
+      <p class="turn"><a class="at" href="#t=2593" data-t="2593">43:13</a><b class="who">Toby Reid</b> I&#x27;ve got</p>
+      <p class="turn"><a class="at" href="#t=2593" data-t="2593">43:13</a><b class="who">James Hartt</b> But well yeah we really appreciate you&#x27;ve put put kids to bed at like an hour ago now. So yeah, we really appreciate having you on and it was a blast to chat and catch up. And I wish you all the best of being a forward deployed engineer.</p>
+      <p class="turn"><a class="at" href="#t=2609" data-t="2609">43:29</a><b class="who">Toby Reid</b> Oh good thank</p>
+      <p class="turn"><a class="at" href="#t=2610" data-t="2610">43:30</a><b class="who">Abrar Mahmood</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=2610" data-t="2610">43:30</a><b class="who">Toby Reid</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=2610" data-t="2610">43:30</a><b class="who">Abrar Mahmood</b> You very</p>
+      <p class="turn"><a class="at" href="#t=2610" data-t="2610">43:30</a><b class="who">Toby Reid</b> You</p>
+      <p class="turn"><a class="at" href="#t=2610" data-t="2610">43:30</a><b class="who">Abrar Mahmood</b> Much.</p>
+      <p class="turn"><a class="at" href="#t=2610" data-t="2610">43:30</a><b class="who">Toby Reid</b> So much for having me. Thanks for having me. Good luck with everything. I&#x27;m excited to see what AgentSee does and I&#x27;ll be keeping</p>
+      <p class="turn"><a class="at" href="#t=2617" data-t="2617">43:37</a><b class="who">James Hartt</b> Yeah,</p>
+      <p class="turn"><a class="at" href="#t=2617" data-t="2617">43:37</a><b class="who">Toby Reid</b> Up with</p>
+      <p class="turn"><a class="at" href="#t=2617" data-t="2617">43:37</a><b class="who">James Hartt</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=2617" data-t="2617">43:37</a><b class="who">Toby Reid</b> The news.</p>
+      <p class="turn"><a class="at" href="#t=2617" data-t="2617">43:37</a><b class="who">James Hartt</b> You very much. Lovely.</p>
+      <p class="turn"><a class="at" href="#t=2618" data-t="2618">43:38</a><b class="who">Toby Reid</b> Thank you.</p>
+      <p class="turn"><a class="at" href="#t=2620" data-t="2620">43:40</a><b class="who">James Hartt</b> Cheers, Somi.</p>
+      <p class="turn"><a class="at" href="#t=2620" data-t="2620">43:40</a><b class="who">Abrar Mahmood</b> Thank</p>
+      <p class="turn"><a class="at" href="#t=2620" data-t="2620">43:40</a><b class="who">James Hartt</b> Bye.</p>
+      <p class="turn"><a class="at" href="#t=2620" data-t="2620">43:40</a><b class="who">Abrar Mahmood</b> You.</p>
+      <p class="turn"><a class="at" href="#t=2621" data-t="2621">43:41</a><b class="who">Toby Reid</b> Bye.</p>
+    </details>
+  </section>
+
+  <section class="section" id="contact">
+    <p class="kicker">06 — Classifieds</p>
+    <h2>Everything below reaches both of us directly. No sequence, no drip, no CRM.</h2>
+
+    <div class="classifieds">
+
+      <a class="ad" href="/twenty-questions/">
+        <span class="ad-head">Public notice</span>
+        <span class="ad-title">Twenty questions before you build</span>
+        <span class="ad-body">
+          Like the toy that guessed what you were thinking, but for software.
+          Think of something, answer twenty questions in your own assistant, and
+          it guesses what it should be, writes the brief, and asks who is going
+          to run it. Sometimes the answer is you.
+        </span>
+        <span class="ad-cue">Start &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:show@agentsee.work?subject=AgentSee%3A%20Come%20on%20the%20show">
+        <span class="ad-head">Wanted</span>
+        <span class="ad-title">Come on the show</span>
+        <span class="ad-body">
+          People who have run an agency, bought from one, or been chewed up by one.
+          Especially if your experience contradicts ours.
+        </span>
+        <span class="ad-cue">Pitch yourself &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:hello@agentsee.work?subject=AgentSee%3A%20Follow%20the%20build">
+        <span class="ad-head">Subscriptions</span>
+        <span class="ad-title">Follow the build</span>
+        <span class="ad-body">
+          Streams, episodes, and what we get wrong. Low volume, no marketing, and
+          we'll tell you when it stops being interesting.
+        </span>
+        <span class="ad-cue">Get the updates &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:hello@agentsee.work?subject=AgentSee%3A%20You%27re%20wrong">
+        <span class="ad-head">Corrections</span>
+        <span class="ad-title">Tell us we're wrong</span>
+        <span class="ad-body">
+          If you think the premise is nonsense, we would much rather hear it now than
+          in two years. The strongest disagreement gets a whole episode.
+        </span>
+        <span class="ad-cue">Take the swing &rarr;</span>
+      </a>
+
+      <a class="ad" href="mailto:hello@agentsee.work?subject=AgentSee%3A%20Build%20and%20run">
+        <span class="ad-head">Situations vacant</span>
+        <span class="ad-title">Build it with us, then let us run it</span>
+        <span class="ad-body">
+          Operational software for a business that needs it working next year, not
+          just finished. Built with you in the room, then run by us on a monthly
+          retainer. You'll hear what we charge before you hear a pitch; the twenty
+          questions are the way in.
+        </span>
+        <span class="ad-cue">Start the conversation &rarr;</span>
+      </a>
+
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="colophon">
+    <span>AgentSee Podcast &middot; Episode 7</span>
+    <span>Released 8 December 2026</span>
+    <span>Set in Newsreader</span>
+  </div>
+  <nav class="links social" aria-label="AgentSee elsewhere">
+    <!-- rel="me" is load-bearing: Mastodon verifies a profile link by looking for
+         a reciprocal one here. Without it the field shows unverified. -->
+    <a href="/podcast/">Podcast</a>
+    <a href="/twenty-questions/">Twenty questions</a>
+    <a href="/seymour/">Seymour</a>
+    <a href="/shortformbegone/">ShortformBeGone</a>
+    <a rel="me" href="https://mastodon.social/@agentseework">Mastodon</a>
+    <a href="https://bsky.app/profile/agentsee.work">Bluesky</a>
+    <a href="https://www.youtube.com/@agentseework">YouTube</a>
+    <a href="https://www.twitch.tv/agentseework">Twitch</a>
+    <a href="https://www.instagram.com/agentsee.work/">Instagram</a>
+    <a href="https://x.com/agentseework">X</a>
+    <a href="https://www.linkedin.com/company/agentseework">LinkedIn</a>
+  </nav>
+  <p class="footer-note">
+    Printed by nobody. No trackers, no cookies, no analytics, no third-party requests
+    of any kind — this page loads only what it serves itself. If that ever changes,
+    it will say so right here, and in the <a href="/privacy/">privacy notice</a>.
+  </p>
+</footer>
+
+<script src="/assets/eye.js" defer></script>
+<script src="/assets/player.js" defer></script>
+<script src="/assets/seymour-data.js" defer></script>
+<script src="/assets/seymour-core.js" defer></script>
+<script src="/assets/seymour-face.js" defer></script>
+</body>
+</html>
