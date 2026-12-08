@@ -48,6 +48,7 @@ textarea, input[type=text], input[type=email], input[type=url], input[type=date]
 textarea { min-height: 11rem; line-height: 1.45; }
 input[type=date], input[type=time], input[type=datetime-local], select { width: auto; }
 .actions input.why { width: auto; max-width: 18rem; margin-right: .4rem; }  /* a word with a decline or a cancel (schedule.py) */
+.actions input[type=datetime-local] { width: auto; margin: 0 .4rem; }  /* a host moves a booking to this time */
 
 /* The calendar (schedule.py): the guest's on their time page, tappable; the hosts' on /calendar, with names. */
 .cal { width: 100%; max-width: 30rem; table-layout: fixed; border-collapse: separate; border-spacing: .25rem; margin: .6rem 0 1rem; }

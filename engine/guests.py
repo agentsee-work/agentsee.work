@@ -951,8 +951,8 @@ def get(h, c, path, q):
             return h.redirect("/")
         return step_page(h, c, g, "time", schedule.time_page(c, g, nxt=handoff(c, g, "time")))
     if path == "/time/recording.ics":
-        b = schedule.current(c, g["id"]) if g else None
-        if not b or b["state"] != "booked":
+        b = schedule.booked(c, g["id"]) if g else None  # under a request to move it, still the booking
+        if not b:
             return h.redirect("/time" if g else "/")
         return h.send(
             200,
@@ -1505,14 +1505,16 @@ def guest_page(c, gid, csrf, msg=None, who=None):
 def act(c, g, action, who, form=None):
     """One action on one guest from the engine's screen. Returns the sentence the screen shows."""
     gid = g["id"]
-    if action in ("accept", "decline", "cancel"):  # the booking (schedule.py), by the host behind the identity
-        b = schedule.current(c, gid)
+    if action in ("accept", "decline", "cancel", "move"):  # the booking (schedule.py), by the host behind the identity
+        b = schedule.booked(c, gid) if action == "move" else schedule.current(c, gid)
         if not b:
-            raise ValueError("No request or booking to answer")
+            raise ValueError("No booking to move" if action == "move" else "No request or booking to answer")
         form = form or {}
         note = form.get("note")
         try:
-            if action == "cancel":
+            if action == "move":
+                msg = schedule.move(c, b, host_name(who), who, form.get("when"), note)
+            elif action == "cancel":
                 msg = schedule.cancel(c, b, host_name(who), who, note)
             else:  # accept carries the ticked tiles, pick0..pick2; decline is none of them
                 picks = [i for i in range(3) if form.get(f"pick{i}")] if action == "accept" else []

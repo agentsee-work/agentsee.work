@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS claim (
 """
 
 MIGRATIONS = [
+    ("booking", "moves", "TEXT"),
     ("host_approval", "forced_at", "TEXT"),
     ("download", "country", "TEXT"),
     ("event", "guest", "TEXT"),

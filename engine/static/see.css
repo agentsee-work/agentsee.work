@@ -103,6 +103,9 @@ button[aria-busy] { opacity: .55; cursor: progress; }
 .times { max-width: 32rem; }
 .times select, .times input[type=datetime-local] { width: 100%; box-sizing: border-box; }
 .times .legend { font-size: .85rem; }
+details.move { margin-top: 1rem; }  /* a booking's way to another time (schedule.py) */
+details.move summary { cursor: pointer; font-weight: 600; }
+details.move[open] summary { margin-bottom: .6rem; }
 /* The chosen times, under the grid. Named picks, not chosen: a chosen day's button carries that class, and a rule for
    the list once pushed the button down by its own margin. */
 .picks { list-style: none; padding: 0; margin: .4rem 0; }

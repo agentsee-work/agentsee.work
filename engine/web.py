@@ -1088,7 +1088,8 @@ class App(BaseHTTPRequestHandler):
                     msg = str(e)
                 return self.redirect("/seymour?" + urllib.parse.urlencode({"msg": msg}))
             m = re.fullmatch(
-                r"/guests/([0-9a-f]{8})/(send|nudge|revoke|reissue|accept|decline|cancel|seymour|seymour/release)", path
+                r"/guests/([0-9a-f]{8})/(send|nudge|revoke|reissue|accept|decline|cancel|move|seymour|seymour/release)",
+                path,
             )
             if m:
                 g = guests.guest(c, m.group(1))

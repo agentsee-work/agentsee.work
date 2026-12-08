@@ -4890,9 +4890,25 @@ class EngineTest(unittest.TestCase):
         st, h, body = req("GET", "/time/recording.ics", host=SEE, cookies=ada)
         self.assertEqual((st, h["Content-Type"]), (200, "text/calendar; charset=utf-8"))
         self.assertIn(backup.strftime("%a %d %b, %H:%M"), req("GET", "/guests")[2])
-        st, h, body = ask()
+
+        # ── a booking still to come can move: the guest asks again from the same page, inside the week too; the
+        #    booking, its link and its calendar file stand until the hosts accept; kept as it is, nothing changed ──
+        self.assertIn("<summary>Move it</summary>", req("GET", "/time", host=SEE, cookies=ada)[2])
+        st, h, body = ask(when0=sydney(backup))
         self.assertEqual(st, 400)
-        self.assertIn("You have a booking", body)
+        self.assertIn("that is the time you have", body)
+        near = (dt.datetime.now(ledger.ZONE) + dt.timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+        self.assertEqual(ask(when0=sydney(near))[0], 303)
+        self.assertEqual(FakeSMTP.sent[-1]["Subject"], "A time to move: Ada Lovelace")
+        body = req("GET", "/time", host=SEE, cookies=ada)[2]
+        self.assertIn("To move it: with James and Abrar now", body)
+        self.assertIn("You are still booked for", body)
+        self.assertIn("asked to move the booking for", req("GET", f"/guests/{gid}")[2])
+        self.assertEqual(req("GET", "/time/recording.ics", host=SEE, cookies=ada)[0], 200, "still the booking")
+        self.assertEqual(req("POST", "/time/withdraw", {}, SEE, ada)[0], 303)
+        self.assertEqual(schedule.current(c, gid)["id"], b["id"])
+        self.assertIn('action="/guests/' + gid + '/move"', req("GET", f"/guests/{gid}")[2])
+        linear.drain(c, env, log=lambda s: None)
 
         # ── the join link: a page before the window, the studio inside it, a page after; nothing for a stranger id ──
         st, h, body = req("GET", f"/join/{b['id']}", host=SEE)
@@ -4977,10 +4993,189 @@ class EngineTest(unittest.TestCase):
         self.assertIn("pick again", drained()[1])
         self.assertEqual(
             [x["state"] for x in json.loads(FakeR2.state["objects"][f"guests/{gid}/guest.json"]["body"])["bookings"]],
-            ["cancelled", "declined", "withdrawn", "declined"],
+            ["cancelled", "withdrawn", "declined", "withdrawn", "declined"],  # the second, the move kept as it was
             "the archive copy carries the bookings",
         )
         srv.shutdown()
+
+    def test_23b_move(self):
+        """A booking moves, because a week changes (schedule.py). The guest's first request is held to the week's
+        notice; once booked they ask again for any time still to come, and that request names the booking, which
+        stands while the hosts answer and after a no; accepted, the old booking is moved and its link is off. A
+        host moves a booking to a time they give, at once, outside the guest's hours if they like, but not onto
+        another recording; the guest's pending request to move it is withdrawn. A booking a host cancels leaves
+        the guest free of the week. A recording that has been does not move."""
+        import schedule
+
+        c = self.c()
+        os.environ.update(self.menv)
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in self.menv])
+        pace, mail.PACE = mail.PACE, 0
+        self.addCleanup(setattr, mail, "PACE", pace)
+        gid = guests.create(c, "Edsger Dijkstra", "edsger@example.com", None, "james@example.com")["id"]
+        c.execute(
+            "UPDATE guest SET signed_version=1, signed_at=?, claimed_at=? WHERE id=?", (ledger.now(),) * 2 + (gid,)
+        )
+        g = c.execute("SELECT * FROM guest WHERE id=?", (gid,)).fetchone()
+        ada, tz = g["address"], "Europe/London"
+        now = dt.datetime.now(ledger.ZONE)
+
+        def tidy():  # nothing of this guest is left for the tests after
+            c.execute("DELETE FROM booking WHERE guest=? OR id='another'", (gid,))
+            c.execute("DELETE FROM guest WHERE id=?", (gid,))
+
+        self.addCleanup(tidy)
+
+        def at(days, hour=10):
+            return (now + dt.timedelta(days=days)).replace(hour=hour, minute=0, second=0, microsecond=0)
+
+        def iso(t):
+            return t.strftime("%Y-%m-%dT%H:%M")
+
+        def ask(*times):
+            return schedule.ask(c, g, tz, [iso(t) for t in times], ada)
+
+        def both(b):
+            schedule.answer(c, b, "James", [0], "james@example.com")
+            return schedule.answer(c, schedule.booking(c, b["id"]), "Abrar", [0], "abrar@example.com")
+
+        def letter(subject):
+            m = next(m for m in reversed(FakeSMTP.sent) if m["Subject"] == subject)
+            return (m.get_body(("plain",)) or m).get_content()
+
+        # a first request is held to the week; booked, the guest is not
+        self.assertFalse(schedule.waived(c, gid))
+        with self.assertRaisesRegex(schedule.ScheduleError, "at least 7 days"):
+            ask(at(2))
+        b = ask(at(10))
+        self.assertIsNone(b["moves"])
+        both(b)
+        first = schedule.booked(c, gid)
+        self.assertEqual((first["id"], first["state"]), (b["id"], "booked"))
+        self.assertTrue(schedule.waived(c, gid))
+        self.assertIn("move it at", letter("Booked: your recording with AgentSee"))
+        page = schedule.time_body(c, g)
+        self.assertIn("<summary>Move it</summary>", page)
+        self.assertIn(f'data-day="{now.date().isoformat()}"', page, "today can be asked for")
+
+        # the guest asks to move it: two days out, and later on the day they already have; the booking stands
+        with self.assertRaisesRegex(schedule.ScheduleError, "that is the time you have"):
+            ask(at(10))
+        with self.assertRaisesRegex(schedule.ScheduleError, "a time still to come"):
+            ask(at(-1))
+        mv = ask(at(2), at(10, 14))
+        self.assertEqual(mv["moves"], first["id"])
+        self.assertEqual((schedule.booked(c, gid)["id"], schedule.current(c, gid)["id"]), (first["id"], mv["id"]))
+        self.assertIn("has to move the recording on", letter("A time to move: Edsger Dijkstra"))
+        self.assertIn("The booking stands until then.", letter("A time to move: Edsger Dijkstra"))
+        page = schedule.time_body(c, g)
+        self.assertIn("You are still booked for", page)
+        self.assertIn("Keep the booking as it is", page)
+        self.assertIn("asked to move it", schedule.summary(c, gid))
+        self.assertNotIn("disabled", schedule.offer_tiles(c, mv, "James"), "its own day is not another recording")
+
+        # a no leaves it where it was, and so does a host's cancel of the request
+        said = schedule.answer(c, mv, "James", [], "james@example.com", note="away")
+        self.assertRegex(said, r"^Declined: James could not make any of them \(away\); Edsger's booking for .* stands$")
+        self.assertEqual(schedule.current(c, gid)["id"], first["id"])
+        self.assertIn("Your recording stays where\nit was", letter("Your recording: it stays where it was"))
+        mv = ask(at(3))
+        self.assertIn("booking for", schedule.cancel(c, mv, "Abrar", "abrar@example.com"))
+        self.assertEqual(schedule.booking(c, mv["id"])["state"], "declined")
+        self.assertEqual(schedule.current(c, gid)["id"], first["id"])
+        mv = ask(at(3))
+        schedule.withdraw(c, mv, g, ada)
+        self.assertEqual(schedule.current(c, gid)["id"], first["id"])
+
+        # accepted: the new time is the booking, the old one is moved and its link opens nothing
+        mv = ask(at(2))
+        self.assertIn("Booked:", both(mv))
+        self.assertEqual(schedule.booking(c, first["id"])["state"], "moved")
+        new = schedule.booked(c, gid)
+        self.assertEqual((new["id"], dt.datetime.fromisoformat(new["start_at"])), (mv["id"], at(2)))
+        self.assertIn("This replaces the recording on", letter("Moved: your recording with AgentSee"))
+        self.assertEqual(schedule.join(c, schedule.booking(c, first["id"]), "ip", "ua")[0], "off")
+        self.assertNotIn(at(10).date(), schedule.taken_days(c), "the old day is free again")
+
+        # a host moves it, at once: any time still to come, the guest's request to move it withdrawn
+        with self.assertRaisesRegex(schedule.ScheduleError, "A time still to come"):
+            schedule.move(c, new, "James", "james@example.com", iso(at(-1)))
+        with self.assertRaisesRegex(schedule.ScheduleError, "That is the time it has"):
+            schedule.move(c, new, "James", "james@example.com", iso(at(2)))
+        with self.assertRaisesRegex(schedule.ScheduleError, "hosts are James and Abrar"):
+            schedule.move(c, new, "Mallory", "mallory@example.com", iso(at(6)))
+        with self.assertRaisesRegex(schedule.ScheduleError, "A day and a time"):
+            schedule.move(c, new, "James", "james@example.com", "")
+        pending = ask(at(4))
+        said = schedule.move(c, new, "Abrar", "abrar@example.com", iso(at(1, 19)), "school  run")
+        self.assertRegex(said, r"^Moved to .*; Edsger has the new time$")
+        new = schedule.booking(c, new["id"])
+        self.assertEqual((new["state"], dt.datetime.fromisoformat(new["start_at"])), ("booked", at(1, 19)))
+        self.assertEqual(schedule.choices_of(new), [at(1, 19)])
+        self.assertEqual(schedule.can_do(new, 0), ["Abrar"])
+        self.assertEqual(schedule.booking(c, pending["id"])["state"], "withdrawn")
+        self.assertEqual(schedule.current(c, gid)["id"], new["id"])
+        text = letter("Moved: your recording with AgentSee")
+        self.assertIn("Abrar has had to move your recording (school run). It is now", text)
+        self.assertIn(schedule.join_url(new), text)
+        ev = c.execute("SELECT detail FROM event WHERE what='booking:moved' ORDER BY id DESC LIMIT 1").fetchone()
+        self.assertEqual(json.loads(ev["detail"])["by"], "Abrar")
+
+        # but not onto another guest's recording
+        other = c.execute("SELECT id FROM guest WHERE id != ? LIMIT 1", (gid,)).fetchone()["id"]
+        t = at(5).astimezone(dt.timezone.utc).isoformat()
+        c.execute(
+            "INSERT INTO booking (id, guest, tz, choices, offered, answers, state, start_at, created_at, updated_at) "
+            "VALUES ('another', ?, ?, ?, 0, '{}', 'booked', ?, ?, ?)",
+            (other, tz, json.dumps([t]), t, ledger.now(), ledger.now()),
+        )
+        with self.assertRaisesRegex(schedule.ScheduleError, "That clashes with .* recording at 10:00 that day"):
+            schedule.move(c, new, "James", "james@example.com", iso(at(5, 11)))
+        schedule.move(c, new, "James", "james@example.com", iso(at(5, 13)))  # the same day, clear of its hours
+        new = schedule.booking(c, new["id"])
+
+        # a host cancels: the guest picks again, and is not held to the week
+        schedule.cancel(c, new, "James", "james@example.com", "ill")
+        text = letter("Your recording: cancelled, another time please")
+        self.assertIn("the week's notice was for the\nfirst request", text)
+        self.assertNotIn("with a week's notice or more", text)
+        self.assertIn("The week&#8217;s notice was for your first request", schedule.time_body(c, g))
+        again = ask(at(3))
+        self.assertIsNone(again["moves"])
+        said = schedule.answer(c, again, "James", [], "james@example.com")
+        self.assertIn("is asked to pick again", said)
+        self.assertNotIn("week's notice or more", letter("Your recording: another time, please"))
+
+        # a recording that has been does not move, by the guest or by a host
+        again = ask(at(3))
+        both(again)
+        c.execute(
+            "UPDATE booking SET start_at=? WHERE id=?",
+            ((dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)).isoformat(), again["id"]),
+        )
+        again = schedule.booking(c, again["id"])
+        self.assertFalse(schedule.upcoming(again))
+        self.assertNotIn("<summary>Move it</summary>", schedule.time_body(c, g))
+        with self.assertRaisesRegex(schedule.ScheduleError, "That recording has been"):
+            ask(at(6))
+        with self.assertRaisesRegex(schedule.ScheduleError, "Only a booking still to come is moved"):
+            schedule.move(c, again, "James", "james@example.com", iso(at(6)))
+
+        # the issue is told in the same words
+        with (
+            unittest.mock.patch.object(linear, "comment", lambda env, issue, text: {"url": text}),
+            unittest.mock.patch.object(linear, "due", lambda env, issue, date: None),
+            unittest.mock.patch.object(linear, "label_softly", lambda env, issue, label: None),
+        ):
+            a = {"issue": "AGE-1", "name": "Ada Lovelace", "page": "P", "why": "W"}
+            said = schedule.job_asked({}, {**a, "first": "F", "moving": "M"})["comment"]
+            self.assertIn("to move the recording on M to F", said)
+            self.assertEqual(
+                schedule.job_declined({}, {**a, "stands": "M"})["comment"], "Declined: W; the booking for M stands."
+            )
+            booked = {**a, "time": "T", "date": "2026-12-09", "hosts": ["Abrar"], "join": "J", "moved": "M"}
+            said = schedule.job_booked({}, {**booked, "by": "Abrar", "note": "school run"})["comment"]
+            self.assertTrue(said.startswith("Moved from M by Abrar (school run). Booked: T, accepted by Abrar."), said)
 
     def test_24_deploy(self):
         """What Health says about the commit running and the last deploy (deploy.py),
