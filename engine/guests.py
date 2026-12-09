@@ -1505,14 +1505,16 @@ def guest_page(c, gid, csrf, msg=None, who=None):
 def act(c, g, action, who, form=None):
     """One action on one guest from the engine's screen. Returns the sentence the screen shows."""
     gid = g["id"]
-    if action in ("accept", "decline", "cancel", "move"):  # the booking (schedule.py), by the host behind the identity
+    if action in ("accept", "decline", "cancel", "move", "set"):  # the booking (schedule.py), by the host behind
         b = schedule.booked(c, gid) if action == "move" else schedule.current(c, gid)
-        if not b:
+        if not b and action != "set":
             raise ValueError("No booking to move" if action == "move" else "No request or booking to answer")
         form = form or {}
         note = form.get("note")
         try:
-            if action == "move":
+            if action == "set":  # a host books a guest who has not asked, once the run-sheet is drafted
+                msg = schedule.place(c, g, host_name(who), who, form.get("when"), note)
+            elif action == "move":
                 msg = schedule.move(c, b, host_name(who), who, form.get("when"), note)
             elif action == "cancel":
                 msg = schedule.cancel(c, b, host_name(who), who, note)

@@ -180,6 +180,26 @@ not suit you, move it at
     https://{host_name}/time"""
 
 
+SET_MAIL = """Hello {name},
+
+{host} has booked your recording with James and Abrar{note}. It is
+
+    {time}
+
+Two hours, over a video link. Your link to the studio:
+
+    {join}
+
+It opens the studio from an hour before the start to three hours after it;
+before then it shows this booking. A calendar file is attached. Have a quiet
+room, headphones and, if you can, a wired connection; a laptop with a camera
+is better than a phone.
+
+If the time does not suit you, move it at
+
+    https://{host_name}/time"""
+
+
 class ScheduleError(Exception):
     pass
 
@@ -799,6 +819,89 @@ def book(c, b, g, who, i=None):
     return b
 
 
+def _host_time(c, value, but=None, was=None):
+    """The time a host gives, in London's: still to come and clear of every other recording by the clock. The
+    notice, the days and the hours are rules for a guest's request, and the hosts are who they protect."""
+    t = parse(value, ledger.CONFIG.get("timezone") or "Europe/London")
+    if t <= dt.datetime.now(dt.timezone.utc):
+        raise ScheduleError("A time still to come")
+    if was and t == was:
+        raise ScheduleError("That is the time it has")
+    hit = clashing(t, taken_days(c, but=but), settings())
+    if hit:
+        at = dt.datetime.fromisoformat(hit[0]["start_at"]).astimezone(ledger.ZONE)
+        raise ScheduleError(f"That clashes with {hit[0]['name']}'s recording at {at:%H:%M} that day")
+    return t
+
+
+def settable(c, g):
+    """True when a host may set this guest's time themselves: the run-sheet is drafted, so there is an episode to
+    record, and no booking of theirs is still to come (that one is moved, not set)."""
+    return bool(g["brief"]) and not upcoming(booked(c, g["id"]))
+
+
+def place(c, g, host, who, value, note=None):
+    """A host books a guest who has not asked, at the time they give, in London's, at once: for the date agreed
+    in a message or a call. Only once the run-sheet is drafted. Held to the clock and the other recordings, as
+    a host's move is. A request of the guest's still unanswered is withdrawn, since this settles it. The guest
+    gets the time, a calendar file, the join link and the way to move it if it does not suit."""
+    if host not in HOSTS:
+        raise ScheduleError(f"This engine's hosts are {' and '.join(HOSTS)}; you are {who}")
+    if not g["brief"]:
+        raise ScheduleError("A time is set once the run-sheet is drafted; there is no draft yet")
+    if upcoming(booked(c, g["id"])):
+        raise ScheduleError("There is a booking still to come; move that one")
+    t = _host_time(c, value)
+    note, first = " ".join((note or "").split())[:200], g["name"].split()[0]
+    live = current(c, g["id"])
+    if live and live["state"] == "asked":
+        withdraw(c, live, g, who, replaced=True)
+    tz = g["tz"] if g["tz"] in zoneinfo.available_timezones() else ledger.CONFIG.get("timezone") or "Europe/London"
+    bid, at = secrets.token_urlsafe(12), ledger.now()
+    answers = {host: {"picks": [0], "at": at, "note": note, "set": True}}
+    c.execute(
+        "INSERT INTO booking (id, guest, tz, choices, offered, answers, state, start_at, note, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (bid, g["id"], tz, json.dumps([t.isoformat()]), 0, json.dumps(answers), "booked", t.isoformat(), note or None)
+        + (at, at),
+    )
+    b = booking(c, bid)
+    ledger.event(
+        c,
+        "booking:booked",
+        who,
+        detail={"booking": bid, "start": t.isoformat(), "by": host, "note": note},
+        guest=g["id"],
+    )
+    time = describe(t, tz)
+    text = SET_MAIL.format(
+        name=first, host=host, note=f" ({note})" if note else "", time=time, join=join_url(b), host_name=HOST
+    )
+    _mail(
+        c,
+        who,
+        g["address"],
+        "Booked: your recording with AgentSee",
+        text,
+        g["id"],
+        attachments=[("agentsee-recording.ics", ics(b, g).encode("utf-8"), "text/calendar")],
+        copy=True,
+    )
+    _tell(
+        c,
+        g,
+        "booked",
+        time=time,
+        date=t.astimezone(ledger.ZONE).strftime("%Y-%m-%d"),
+        hosts=[host],
+        join=join_url(b),
+        by=host,
+        note=note,
+    )
+    _clear_clashes(c, b, who)
+    return f"Booked for {time}; {first} has the time and the link"
+
+
 def move(c, b, host, who, value, note=None):
     """A host moves a booking to the time they give, in London's, at once: for the week that changed, after a
     word with the guest. Any time still to come that no other recording clashes with; the notice, the days and
@@ -809,17 +912,8 @@ def move(c, b, host, who, value, note=None):
         raise ScheduleError(f"This engine's hosts are {' and '.join(HOSTS)}; you are {who}")
     if not upcoming(b):
         raise ScheduleError("Only a booking still to come is moved")
-    g, s, first = _guest(c, b["guest"]), settings(), None
-    t = parse(value, ledger.CONFIG.get("timezone") or "Europe/London")
-    was = dt.datetime.fromisoformat(b["start_at"])
-    if t <= dt.datetime.now(dt.timezone.utc):
-        raise ScheduleError("A time still to come")
-    if t == was:
-        raise ScheduleError("That is the time it has")
-    hit = clashing(t, taken_days(c, but=b["id"]), s)
-    if hit:
-        at = dt.datetime.fromisoformat(hit[0]["start_at"]).astimezone(ledger.ZONE)
-        raise ScheduleError(f"That clashes with {hit[0]['name']}'s recording at {at:%H:%M} that day")
+    g, was = _guest(c, b["guest"]), dt.datetime.fromisoformat(b["start_at"])
+    t = _host_time(c, value, but=b["id"], was=was)
     note, first = " ".join((note or "").split())[:200], g["name"].split()[0]
     for o in c.execute("SELECT * FROM booking WHERE state='asked' AND moves=?", (b["id"],)).fetchall():
         _update(c, o["id"], state="withdrawn")
@@ -1001,8 +1095,11 @@ def job_booked(env, a, c=None):
     if a.get("moved"):
         moved = f"Moved from {a['moved']}" + (f" by {a['by']}" if a.get("by") else "")
         moved += (f" ({a['note']})" if a.get("note") else "") + ". "
+    how = f"accepted by {' and '.join(a['hosts'])}"
+    if a.get("by") and not a.get("moved"):  # a host set the time; the guest had not asked for it
+        how = f"set by {a['by']}" + (f" ({a['note']})" if a.get("note") else "")
     text = (
-        f"{moved}Booked: {a['time']}{rank}, accepted by {' and '.join(a['hosts'])}. The join link {a['join']} opens the "
+        f"{moved}Booked: {a['time']}{rank}, {how}. The join link {a['join']} opens the "
         "studio from an hour before the start to three hours after it, and shows the booking outside that."
     )
     cm = linear.comment(env, key, text)
@@ -1309,12 +1406,24 @@ def host_section(c, g, csrf, host):
     """The Booking section of a guest's page on the engine: the request as it stands and, while it is asked,
     the tiles the host ticks; the table once it is settled."""
     b = current(c, g["id"]) or latest(c, g["id"])
-    if not b:
-        return section(
-            "Booking", "No request yet", "<p>The guest picks a time in the office once the release is signed.</p>"
-        )
     gid, acts, inner = esc(g["id"]), "", ""
     first = g["name"].split()[0]
+    place_form = ""
+    if host in HOSTS and settable(c, g):  # a date agreed in a message or a call: the host books it themselves
+        now = dt.datetime.now(ledger.ZONE).strftime("%Y-%m-%dT%H:%M")
+        place_form = (
+            f'<form method="post" action="/guests/{gid}/set" class="inline confirm"><input type="hidden" name="_t" value="{esc(csrf)}">'
+            f'<label>Book it for, London time <input type="datetime-local" name="when" min="{now}" required></label>'
+            '<input type="text" name="note" placeholder="a few words for the guest (optional)" maxlength="200" class="why">'
+            '<button type="submit">Set the time</button></form>'
+        )
+    if not b:
+        text = "<p>The guest picks a time in the office once the release is signed.</p>"
+        if place_form:
+            text += f"<p>Or set it yourself, if you have agreed a date with {esc(first)}: they get the time and the link.</p>"
+        elif host in HOSTS:
+            text += '<p class="muted">You can set the time yourself once the run-sheet is drafted.</p>'
+        return section("Booking", "No request yet", text + f'<div class="actions">{place_form}</div>')
     if b["state"] == "asked" and host in HOSTS:
         mine, left = picks_of(b, host), ", ".join(waiting_for(b))
         if mine is None:
@@ -1369,4 +1478,4 @@ def host_section(c, g, csrf, host):
         inner += f'<p>Join link <span class="mono">{esc(join_url(b))}</span>: the studio from an hour before to three hours after.</p>'
     if b["note"]:
         inner += f"<p>Note: {esc(b['note'])}</p>"
-    return section("Booking", head, inner + f'<div class="actions">{acts}</div>')
+    return section("Booking", head, inner + f'<div class="actions">{acts}{place_form}</div>')

@@ -5176,6 +5176,102 @@ class EngineTest(unittest.TestCase):
             booked = {**a, "time": "T", "date": "2026-12-09", "hosts": ["Abrar"], "join": "J", "moved": "M"}
             said = schedule.job_booked({}, {**booked, "by": "Abrar", "note": "school run"})["comment"]
             self.assertTrue(said.startswith("Moved from M by Abrar (school run). Booked: T, accepted by Abrar."), said)
+            del booked["moved"]
+            said = schedule.job_booked({}, {**booked, "by": "Abrar", "note": "agreed by text"})["comment"]
+            self.assertTrue(said.startswith("Booked: T, set by Abrar (agreed by text)."), said)
+
+    def test_23c_set(self):
+        """A host sets a guest's time themselves (schedule.place), for a date agreed outside the office: only
+        once the run-sheet is drafted, at any time still to come that no other recording clashes with, the
+        week's notice and the guest's hours aside. The guest gets the time, the link and the way to move it; a
+        request of theirs still unanswered is withdrawn. A booking still to come is moved, not set again."""
+        import schedule
+
+        c = self.c()
+        os.environ.update(self.menv)
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in self.menv])
+        pace, mail.PACE = mail.PACE, 0
+        self.addCleanup(setattr, mail, "PACE", pace)
+        gid = guests.create(c, "Barbara Liskov", "barbara@example.com", None, "james@example.com")["id"]
+        c.execute(
+            "UPDATE guest SET signed_version=1, signed_at=?, claimed_at=? WHERE id=?", (ledger.now(),) * 2 + (gid,)
+        )
+
+        def tidy():  # nothing of this guest is left for the tests after
+            c.execute("DELETE FROM booking WHERE guest=?", (gid,))
+            c.execute("DELETE FROM guest WHERE id=?", (gid,))
+
+        self.addCleanup(tidy)
+
+        def g():
+            return c.execute("SELECT * FROM guest WHERE id=?", (gid,)).fetchone()
+
+        now = dt.datetime.now(ledger.ZONE)
+
+        def at(days, hour=10):
+            return (now + dt.timedelta(days=days)).replace(hour=hour, minute=0, second=0, microsecond=0)
+
+        def iso(t):
+            return t.strftime("%Y-%m-%dT%H:%M")
+
+        def letter(subject):
+            m = next(m for m in reversed(FakeSMTP.sent) if m["Subject"] == subject)
+            return (m.get_body(("plain",)) or m).get_content()
+
+        # no draft, no time: the page says why, and the action refuses
+        self.assertFalse(schedule.settable(c, g()))
+        page = schedule.host_section(c, g(), "t", "James")
+        self.assertNotIn(f"/guests/{gid}/set", page)
+        self.assertIn("once the run-sheet is drafted", page)
+        with self.assertRaisesRegex(ValueError, "there is no draft yet"):
+            guests.act(c, g(), "set", "james@example.com", {"when": iso(at(2))})
+
+        c.execute("UPDATE guest SET brief='# Run-sheet draft', brief_at=? WHERE id=?", (ledger.now(), gid))
+        self.assertTrue(schedule.settable(c, g()))
+        self.assertIn(f'action="/guests/{gid}/set"', schedule.host_section(c, g(), "t", "James"))
+        self.assertNotIn(f"/guests/{gid}/set", schedule.host_section(c, g(), "t", "someone else"))
+        with self.assertRaisesRegex(schedule.ScheduleError, "hosts are"):
+            schedule.place(c, g(), "Mallory", "mallory@example.com", iso(at(2)))
+        with self.assertRaisesRegex(schedule.ScheduleError, "A time still to come"):
+            schedule.place(c, g(), "James", "james@example.com", iso(at(-1)))
+
+        # the guest's own request, unanswered, gives way to the time a host sets: two days off, at seven
+        asked = schedule.ask(c, g(), "Europe/London", [iso(at(12))], "barbara@example.com")
+        self.assertIn(f'action="/guests/{gid}/set"', schedule.host_section(c, g(), "t", "James"))
+        t = at(2, hour=19)
+        msg = guests.act(c, g(), "set", "james@example.com", {"when": iso(t), "note": "as  agreed on the phone"})
+        self.assertRegex(msg, r"^Booked for .*; Barbara has the time and the link$")
+        self.assertEqual(schedule.booking(c, asked["id"])["state"], "withdrawn")
+        b = schedule.booked(c, gid)
+        self.assertEqual(dt.datetime.fromisoformat(b["start_at"]), t)
+        self.assertEqual((b["state"], b["note"], b["moves"]), ("booked", "as agreed on the phone", None))
+        self.assertEqual(schedule.can_do(b, 0), ["James"])
+        text = letter("Booked: your recording with AgentSee")
+        self.assertIn("James has booked your recording with James and Abrar (as agreed on the phone).", text)
+        self.assertIn(schedule.join_url(b), text)
+        self.assertIn("move it at", text)
+        self.assertIn("<summary>Move it</summary>", schedule.time_body(c, g()))
+
+        # booked, it is moved and not set again; and it holds its hours against another guest's time
+        page = schedule.host_section(c, g(), "t", "James")
+        self.assertNotIn(f"/guests/{gid}/set", page)
+        self.assertIn(f'action="/guests/{gid}/move"', page)
+        with self.assertRaisesRegex(schedule.ScheduleError, "move that one"):
+            schedule.place(c, g(), "Abrar", "abrar@example.com", iso(at(3)))
+        other = guests.create(c, "Grace Hopper", "grace@example.com", None, "james@example.com")["id"]
+        self.addCleanup(c.execute, "DELETE FROM guest WHERE id=?", (other,))
+        self.addCleanup(c.execute, "DELETE FROM booking WHERE guest=?", (other,))
+        c.execute("UPDATE guest SET brief='# Run-sheet draft' WHERE id=?", (other,))
+        o = c.execute("SELECT * FROM guest WHERE id=?", (other,)).fetchone()
+        with self.assertRaisesRegex(schedule.ScheduleError, "clashes with Barbara Liskov's recording at 19:00"):
+            schedule.place(c, o, "Abrar", "abrar@example.com", iso(at(2, hour=20)))
+
+        # a recording that has been leaves the host free to set another
+        past = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)).isoformat()
+        c.execute("UPDATE booking SET start_at=? WHERE id=?", (past, b["id"]))
+        self.assertTrue(schedule.settable(c, g()))
+        schedule.place(c, g(), "Abrar", "abrar@example.com", iso(at(5)))
+        self.assertEqual(len(schedule.bookings(c, gid)), 3)
 
     def test_24_deploy(self):
         """What Health says about the commit running and the last deploy (deploy.py),

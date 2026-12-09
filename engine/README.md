@@ -57,8 +57,9 @@ schedule.py      the time: the guest's choices in their zone against the rules,
                  both hosts' answers, the booking with its mail and calendar
                  file, the join link in its window; a booking moved, by the guest
                  (asked again, free of the week's notice, the booking standing
-                 until the hosts accept) or by a host (to a time, at once); the
-                 issue told
+                 until the hosts accept) or by a host (to a time, at once); a
+                 time set by a host for a guest who has not asked, once the
+                 run-sheet is drafted; the issue told
 review.py        the review: the round's render from the archive through signed
                  links, the guest's notes with the moment each is about, their
                  approval with its signature and the clips vetoed, the copies
