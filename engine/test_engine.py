@@ -5273,6 +5273,64 @@ class EngineTest(unittest.TestCase):
         schedule.place(c, g(), "Abrar", "abrar@example.com", iso(at(5)))
         self.assertEqual(len(schedule.bookings(c, gid)), 3)
 
+    def test_23d_recorded_without_a_draft(self):
+        """A guest who recorded from a conversation that never saved a run-sheet (progress.steps): until the
+        recording the idea is theirs to finish; once the booked time has passed it is done, nothing sends them
+        back to it, and with the round approved they are all done and no reminder is due."""
+        import progress
+        import remind
+        import schedule
+
+        c = self.c()
+        gid = guests.create(c, "Alan Kay", "alan@example.com", None, "james@example.com")["id"]
+        at = ledger.now()
+        c.execute("UPDATE guest SET signed_version=1, signed_at=?, claimed_at=? WHERE id=?", (at, at, gid))
+
+        def tidy():
+            for t in ("approval", "review", "booking"):
+                c.execute(f"DELETE FROM {t} WHERE guest=?", (gid,))
+            c.execute("DELETE FROM guest WHERE id=?", (gid,))
+
+        self.addCleanup(tidy)
+
+        def w():
+            return progress.where(c, c.execute("SELECT * FROM guest WHERE id=?", (gid,)).fetchone())
+
+        def book(start):
+            c.execute("DELETE FROM booking WHERE guest=?", (gid,))
+            c.execute(
+                "INSERT INTO booking (id, guest, tz, choices, offered, answers, state, start_at, created_at, updated_at) "
+                "VALUES ('kay', ?, 'Europe/London', ?, 0, '{}', 'booked', ?, ?, ?)",
+                (gid, json.dumps([start.isoformat()]), start.isoformat(), at, at),
+            )
+
+        now = dt.datetime.now(dt.timezone.utc)
+        book(now + dt.timedelta(days=3))  # booked, not yet recorded: the idea is still theirs
+        self.assertEqual((w()["next"]["key"], w()["by"]["idea"]["state"]), ("idea", "current"))
+
+        book(now - dt.timedelta(days=1))  # the time has passed: the idea is settled, the review is awaited
+        got = w()
+        self.assertEqual(
+            (got["by"]["idea"]["state"], got["by"]["idea"]["line"]), ("done", "Settled before the recording")
+        )
+        self.assertIsNone(got["next"])
+        self.assertIsNone(remind.stage(c, c.execute("SELECT * FROM guest WHERE id=?", (gid,)).fetchone()))
+
+        c.execute(  # the round arrives and is approved: all four
+            "INSERT INTO review (guest, slug, round, record, seen_at, fetched_at) VALUES (?, 'kay', 1, '{}', ?, ?)",
+            (gid, at, at),
+        )
+        self.assertEqual(w()["next"]["key"], "review")
+        c.execute(
+            "INSERT INTO approval (guest, slug, round, vetoed, name, address, png, at, sha256) "
+            "VALUES (?, 'kay', 1, '[]', 'Alan Kay', 'alan@example.com', x'00', ?, 'x')",
+            (gid, at),
+        )
+        got = w()
+        self.assertEqual((got["done"], got["next"]), (4, None))
+        self.assertEqual(progress.rest(got)[0], "All done")
+        self.assertFalse(schedule.settable(c, c.execute("SELECT * FROM guest WHERE id=?", (gid,)).fetchone()))
+
     def test_24_deploy(self):
         """What Health says about the commit running and the last deploy (deploy.py),
         and the gate GitHub's key opens on the box (home/deploy-gate.sh): three

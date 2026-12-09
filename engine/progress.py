@@ -14,7 +14,9 @@ idea hands on to, and a guest who books first is handed back to the idea.
 
 A step is done (with its date), current (the guest's to do), waiting (on
 the hosts: the release they are signing, the times they are answering) or
-locked (with why). The next step is the first current one; when there is
+locked (with why). The idea is done once the recording has been, draft or
+no draft: a guest who recorded from a conversation that never saved one was
+reminded to finish it after their episode was out. The next step is the first current one; when there is
 none, the sentence says who is being waited on, or that it is all done.
 """
 
@@ -62,6 +64,11 @@ def steps(c, g):
     """The four, in order. Nothing here asks the network: the review's row is what the last fetch left."""
     gid, signed = g["id"], g["signed_version"]
     out = []
+    b = schedule.current(c, gid)
+    row = review.current(c, gid) if signed else None  # a round to review means the recording happened
+    recorded = row["seen_at"] if row else None  # when the recording is known to have been, or None
+    if not recorded and b and b["state"] == "booked" and not schedule.upcoming(b):
+        recorded = b["start_at"]  # the booked time has passed
     if signed:
         out.append(_step("release", "done", f"Signed {when(g['signed_at'], DAY)}", "Your copy", since=g["signed_at"]))
     elif release.issued(c):
@@ -82,6 +89,8 @@ def steps(c, g):
                 since=g["brief_at"],
             )
         )
+    elif recorded:  # recorded without a draft saved: the idea was settled some other way, and is not asked for now
+        out.append(_step("idea", "done", "Settled before the recording", since=recorded))
     elif signed:
         begun = idea.exchanges(c, gid) > 0
         out.append(
@@ -96,8 +105,6 @@ def steps(c, g):
         )
     else:
         out.append(_step("idea", "locked", "After the release."))
-    b = schedule.current(c, gid)
-    row = review.current(c, gid) if signed else None  # a round to review means the recording happened
     if b and b["state"] == "booked":
         out.append(
             _step(
