@@ -8386,6 +8386,33 @@ class TidyTest(unittest.TestCase):
             self.release.transcript_files(out, self.tidy(words), {"a": "A", "b": "B"}, "Show")
             return [s["body"] for s in json.loads((out / "transcript.json").read_text())["segments"]]
 
+    def test_a_clips_layout_from_either_export(self):
+        """Riverside's timeline put the crop inside Basic Motion until November 2026, and in an effect of
+        its own since; both give the same layout, and an audio clip gives none."""
+        import xml.etree.ElementTree as ET
+
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+        spec = importlib.util.spec_from_file_location("tools_ingest", tools / "ingest.py")
+        ingest_ = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ingest_)
+
+        def param(pid, value):
+            return f"<parameter><parameterid>{pid}</parameterid>{value}</parameter>"
+
+        motion = param("scale", "<value>100</value>") + param(
+            "center", "<value><horiz>-0.25</horiz><vert>0</vert></value><keyframe><when>0</when></keyframe>"
+        )
+        sides = ("left", "right", "top", "bottom")
+        old = "".join(param(f"{s}crop", f"<value>{v}</value>") for s, v in zip(sides, (25, 25, 0, 0)))
+        new = "".join(param(s, f"<value>{v}</value>") for s, v in zip(sides, (25, 25, 0, 0)))
+        want = {"scale": 100.0, "centre": -0.25, "crop": [25.0, 25.0, 0.0, 0.0]}
+        for xml in (
+            f"<clipitem><filter><effect>{motion}{old}</effect></filter></clipitem>",
+            f"<clipitem><filter><effect>{motion}</effect></filter><filter><effect>{new}</effect></filter></clipitem>",
+        ):
+            self.assertEqual(ingest_.clip_layout(ET.fromstring(xml)), want)
+        self.assertIsNone(ingest_.clip_layout(ET.fromstring("<clipitem><name>a.wav</name></clipitem>")))
+
     def test_the_afterword_goes_where_the_summary_goes(self):
         """notes.afterword: a paragraph under the summary in every form of the notes, and nowhere without one."""
         show = {

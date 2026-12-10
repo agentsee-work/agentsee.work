@@ -504,7 +504,8 @@ is enough for that round.
 
 **One host and a guest.** An episode one host records alone with a guest is
 an ordinary guest's episode with two tracks: ingest seats the guest on the
-right, the two-up and the clips are the two-person ones, the notes and the
+right (by the show's seats, whatever a timeline's own layout says, as for
+every guest's episode; Riverside's is kept as `riverside_centre`), the two-up and the clips are the two-person ones, the notes and the
 episode page list who was on a track, and the title card's credits are the
 hosts on the tracks (`show.credits`; `"hosts"` in `episode.json`, or
 `cards.py --hosts`, says otherwise). The approval is the guest's and the

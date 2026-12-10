@@ -91,6 +91,27 @@ def unpack(src, dest):
     die(f"{src} is neither a zip nor a folder")
 
 
+def clip_layout(clip):
+    """A clip's place in the picture, from its effects: scale and centre from Basic Motion, the crop from
+    the same effect (leftcrop, ...; the export until November 2026) or from a Crop effect of its own (left,
+    ...; the export since). None for a clip with no centre, which is an audio clip."""
+    p = {}
+    for eff in clip.findall("filter/effect"):
+        for x in eff.findall("parameter"):
+            p.setdefault((x.findtext("parameterid") or "").strip(), x)
+
+    def num(key, default=None):
+        el = p.get(key)
+        text = el.findtext("value") if el is not None else None
+        return float(text) if text and text.strip() else default
+
+    horiz = p["center"].findtext("value/horiz") if "center" in p else None
+    if horiz is None:
+        return None
+    crop = [num(f"{side}crop", num(side, 0.0)) for side in ("left", "right", "top", "bottom")]
+    return {"scale": num("scale", 100.0), "centre": float(horiz), "crop": crop}
+
+
 def read_xml(path):
     """The sequence: fps, size, each clip's timeline start and layout, chapters.
 
@@ -127,20 +148,9 @@ def read_xml(path):
                 entry["segments"].append((st, i_, o_))
                 if "start" not in entry or st < entry["start"]:
                     entry["start"] = st
-                eff = c.find("filter/effect")
-                if eff is not None:
-                    p = {x.find("parameterid").text: x for x in eff.findall("parameter")}
-                    try:
-                        entry["layout"] = {
-                            "scale": float(p["scale"].find("value").text),
-                            "centre": float(p["center"].find("value/horiz").text),
-                            "crop": [
-                                float(p[k].find("value").text)
-                                for k in ("leftcrop", "rightcrop", "topcrop", "bottomcrop")
-                            ],
-                        }
-                    except KeyError, AttributeError:
-                        pass
+                layout = clip_layout(c)
+                if layout:
+                    entry["layout"] = layout
     for m in seq.findall("marker"):
         if (m.findtext("type") or "").lower() == "chapter":
             info["chapters"].append(
@@ -301,7 +311,8 @@ def settle(d, parts):
 
 
 def seat(parts, order):
-    """Left to right, for tracks no timeline laid out: --order, or the show's seats (tools/show.json) with the
+    """Left to right, for tracks no timeline laid out and for any episode with a guest: --order, or the
+    show's seats (tools/show.json) with the
     guest as the focus of the picture: in the middle when the hosts are both there, on the right of a host
     alone. Written as the centre a timeline's layout gave, which is all the picture reads."""
     if order:
@@ -320,7 +331,10 @@ def seat(parts, order):
         half = len(hosts) // 2 if len(hosts) > 1 else len(hosts)
         row = hosts[:half] + guests + hosts[half:]
     for i, p in enumerate(row):
-        p["layout"] = {"centre": round((i + 0.5) / len(row) - 0.5, 4)}
+        was = p.get("layout") or {}
+        p["layout"] = {**was, "centre": round((i + 0.5) / len(row) - 0.5, 4)}
+        if "centre" in was:  # where Riverside's timeline had them, kept beside where the show seats them
+            p["layout"]["riverside_centre"] = was["centre"]
 
 
 def participants(source, xml):
@@ -555,6 +569,10 @@ def main():
         )
     if not xml:
         warnings += settle(d, parts)
+    # A timeline carries Riverside's own seating, which is the show's for the hosts alone. A guest is the
+    # focus wherever Riverside put them, so a guest's episode is seated by the show, as a folder of tracks is.
+    seats = load_json(SHOW).get("seats") or []
+    if not xml or a.order or any(p["short"] not in seats for p in parts):
         seat(parts, a.order)
 
     fps = xml["fps"] if xml else parts[0].get("video", {}).get("fps", 24)

@@ -23,7 +23,13 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    hosts are recognised from `tools/show.json`, and anyone else takes
    `--names <file prefix>="Full Name"`. Left to right is the show's seats with
    a guest as the focus (in the middle of three, on the right of a host alone);
-   `--order` says otherwise. One host alone with a guest needs nothing
+   `--order` says otherwise. A guest's episode is seated this way from a
+   `timeline.zip` too (Riverside's own seating is kept in the manifest as
+   `riverside_centre`); the hosts' own keeps the timeline's. In a
+   `timeline.zip` the files are named by id, not by person: look at a frame
+   of each camera, tell whose it is by the room an earlier episode shows
+   them in, and give every one in `--names <id prefix>="Full Name"`.
+   One host alone with a guest needs nothing
    more: the two-up and the clips take the two who are on the tracks, the
    title card credits the host who is there, and the notes list only them.
    Read ingest's output: each WAV should be "placed
