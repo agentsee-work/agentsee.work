@@ -388,10 +388,13 @@ def notes_html(r, d):
 
 def page_notes(r, d):
     """What the directories' description carries that the page does not already
-    show: the links, and which of the site's questions the episode touched.
+    show: the afterword, the links, and which of the site's questions the episode touched.
     The deck is the summary and the chapters have their own section."""
     cfg = load(d / "episode.json").get("notes") or {}
     out = []
+    after = r["episode"].get("afterword")
+    if after:
+        out.append(f"      <h3>After the recording</h3>\n      <p>{esc(after)}</p>")
     links = r["notes"].get("links") or []
     if links:
         out.append("      <h3>Mentioned</h3>\n      <ul>")

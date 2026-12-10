@@ -408,7 +408,12 @@ runs in seconds, and is safe to re-run.
   links, guests, question numbers, tags), written by a person or by Claude
   from the transcript; the questions' own text is read from the site so it
   is typed once. Without a summary the notes build from the chapter list
-  and the warning says so.
+  and the warning says so. `notes.afterword` is a paragraph for what
+  someone on the episode wanted said and did not say on the day: it goes
+  under the summary in every form of the notes, on the episode's page as
+  "After the recording", and on the guest's review page beside the summary,
+  so their approval of the round covers its words. A second recording
+  spliced in before the outro is not built.
 - **The clips, placed in the episode.** A clip's first surviving word is
   mapped through the edit list to the output's time, so a post can say "at
   6:52" and link there, and the feed can carry the clip as a
@@ -496,6 +501,15 @@ refuse a guest's episode until every host in `engine/config.json`'s
 ahead without the other from the same page, for the weeks one is away:
 their entry then carries `"forced"` with the time, and that one approval
 is enough for that round.
+
+**One host and a guest.** An episode one host records alone with a guest is
+an ordinary guest's episode with two tracks: ingest seats the guest on the
+right (by the show's seats, whatever a timeline's own layout says, as for
+every guest's episode; Riverside's is kept as `riverside_centre`), the two-up and the clips are the two-person ones, the notes and the
+episode page list who was on a track, and the title card's credits are the
+hosts on the tracks (`show.credits`; `"hosts"` in `episode.json`, or
+`cards.py --hosts`, says otherwise). The approval is the guest's and the
+host's, who goes ahead without the other as above.
 
 **A Seymour of their own (AGE-159).** A guest may claim one of the eye's
 poses or chains in the office, with their approval or later, and it is the

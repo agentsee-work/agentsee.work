@@ -1162,6 +1162,25 @@ def host_review_page(c, g, host, csrf, msg=None, client=None):
     return f"{g['name']}: the review", body
 
 
+def words_body(row, host=None):
+    """The words that go out with the episode, as the round's release.json has them: the summary, and the
+    afterword when there is one (what someone wanted said and did not say on the day). Approving the round
+    approves them, so they are on the page; none before the pipeline has written a summary."""
+    ep = release_of(row).get("episode") or {}
+    if not ep.get("summary"):
+        return ""
+    paras = f"<p>{esc(ep['summary'])}</p>"
+    if ep.get("afterword"):
+        paras += f"<p>{esc(ep['afterword'])}</p>"
+    tail = (
+        "The description on every platform; a note below asks for a change."
+        if host
+        else "This is the description under the episode wherever it is published. If a word of it is wrong, "
+        "or you would put it differently, say so in a note below."
+    )
+    return section("Words", "What goes out with it", paras + f'<p class="deck">{tail}</p>', anchor="words")
+
+
 def round_body(c, g, row, note="", client=None, host=None, csrf=None):
     """The round as a page body, less the approval: the lead, the player, the notes, the clips."""
     doc = record(row)
@@ -1199,7 +1218,7 @@ def round_body(c, g, row, note="", client=None, host=None, csrf=None):
     else:
         watch = '<p class="honesty"><b>The files could not be reached just now. Try again in a minute.</b></p>'
     # The episode, the notes under it, the clips, then the approval, which is the order a guest works in.
-    body = lead + note + section("Watch", "The episode", watch, anchor="watch")
+    body = lead + note + section("Watch", "The episode", watch, anchor="watch") + words_body(row, host)
     body += notes_body(c, g, row, host=host, csrf=csrf)
     if clips:
         figs = "".join(

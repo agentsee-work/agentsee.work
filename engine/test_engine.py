@@ -5551,7 +5551,16 @@ class EngineTest(unittest.TestCase):
                 "clips/02-the-second.mp4",
             )
         }
-        rel = {"episode": {"title": "Ada, on engines", "number": None}, "clips": clips, "files": {}}
+        rel = {
+            "episode": {
+                "title": "Ada, on engines",
+                "number": None,
+                "summary": "Ada on what the engine is for.",
+                "afterword": "Ada wanted to add one thing & forgot.",
+            },
+            "clips": clips,
+            "files": {},
+        }
         doc = {
             "slug": "ada-engines",
             "round": 1,
@@ -5645,6 +5654,9 @@ class EngineTest(unittest.TestCase):
             "X-Amz-Expires=3600&amp;X-Amz-SignedHeaders=host&amp;X-Amz-Signature=",
             f'<a href="{signed}episode.mp3?X-Amz-Algorithm',
             "Download the video",
+            "What goes out with it",
+            "<p>Ada on what the engine is for.</p><p>Ada wanted to add one thing &amp; forgot.</p>",
+            "say so in a note below",
             "2 for the socials",
             "1. The first one",
             f'poster="{signed}clips/01-the-first-one.png?',
@@ -8147,6 +8159,14 @@ class FaceTest(unittest.TestCase):
         self.assertEqual(len(gone), 1)
         self.assertIn("the pose smug is Ada's and is not in the tables", gone[0])
 
+    def test_the_credits_are_the_hosts_on_the_tracks(self):
+        credits = self.show.credits
+        self.assertEqual(credits(), self.show.HOSTS)
+        self.assertEqual(credits({"abrar", "james", "besar"}), self.show.HOSTS)
+        self.assertEqual(credits({"james", "sam"}), "James Hartt")
+        self.assertEqual(credits({"abrar", "sam"}), "Abrar Mahmood")
+        self.assertEqual(credits({"sam"}), self.show.HOSTS)
+
     def test_the_face_of_an_episode(self):
         face = self.show.face
         self.assertIsNone(face({"title": "Ours"}))
@@ -8365,6 +8385,71 @@ class TidyTest(unittest.TestCase):
             out = pathlib.Path(tmp)
             self.release.transcript_files(out, self.tidy(words), {"a": "A", "b": "B"}, "Show")
             return [s["body"] for s in json.loads((out / "transcript.json").read_text())["segments"]]
+
+    def test_a_clips_layout_from_either_export(self):
+        """Riverside's timeline put the crop inside Basic Motion until November 2026, and in an effect of
+        its own since; both give the same layout, and an audio clip gives none."""
+        import xml.etree.ElementTree as ET
+
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+        spec = importlib.util.spec_from_file_location("tools_ingest", tools / "ingest.py")
+        ingest_ = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ingest_)
+
+        def param(pid, value):
+            return f"<parameter><parameterid>{pid}</parameterid>{value}</parameter>"
+
+        motion = param("scale", "<value>100</value>") + param(
+            "center", "<value><horiz>-0.25</horiz><vert>0</vert></value><keyframe><when>0</when></keyframe>"
+        )
+        sides = ("left", "right", "top", "bottom")
+        old = "".join(param(f"{s}crop", f"<value>{v}</value>") for s, v in zip(sides, (25, 25, 0, 0)))
+        new = "".join(param(s, f"<value>{v}</value>") for s, v in zip(sides, (25, 25, 0, 0)))
+        want = {"scale": 100.0, "centre": -0.25, "crop": [25.0, 25.0, 0.0, 0.0]}
+        for xml in (
+            f"<clipitem><filter><effect>{motion}{old}</effect></filter></clipitem>",
+            f"<clipitem><filter><effect>{motion}</effect></filter><filter><effect>{new}</effect></filter></clipitem>",
+        ):
+            self.assertEqual(ingest_.clip_layout(ET.fromstring(xml)), want)
+        self.assertIsNone(ingest_.clip_layout(ET.fromstring("<clipitem><name>a.wav</name></clipitem>")))
+
+    def test_the_afterword_goes_where_the_summary_goes(self):
+        """notes.afterword: a paragraph under the summary in every form of the notes, and nowhere without one."""
+        show = {
+            "name": "Show",
+            "site": "https://s",
+            "feed_url": "https://s/f",
+            "footer": [],
+            "youtube": {"title": "{title} | {show}, episode {number}"},
+        }
+        ep = {
+            "title": "T",
+            "number": None,
+            "date": "2026-12-10",
+            "duration_hms": "1:00",
+            "url": "https://s/t/",
+            "summary": "What happened.",
+        }
+        chapters = [{"hms": f"{i}:00", "title": f"C{i}", "start": i * 60} for i in range(3)]
+        warned = []
+        plain = self.release.build_notes(ep, show, chapters, [], [], [], warned.append)
+        told = self.release.build_notes(
+            {**ep, "afterword": "Ada forgot one thing & says it here."}, show, chapters, [], [], [], warned.append
+        )
+        self.assertEqual(warned, [])
+        self.assertIn("What happened.\n\nAda forgot one thing & says it here.\n\n## Chapters", told["markdown"])
+        self.assertIn("What happened.\n\nAda forgot one thing & says it here.\n\nChapters:", told["text"])
+        self.assertIn("<p>What happened.</p>\n<p>Ada forgot one thing &amp; says it here.</p>", told["html"])
+        self.assertIn("What happened.\n\nAda forgot one thing & says it here.\n", told["youtube"]["description"])
+        for form in ("markdown", "text", "html"):
+            self.assertNotIn("forgot", plain[form])
+            self.assertEqual(plain[form], told[form].replace(self.afterword_in[form], ""))
+
+    afterword_in = {
+        "markdown": "Ada forgot one thing & says it here.\n\n",
+        "text": "\nAda forgot one thing & says it here.\n",
+        "html": "<p>Ada forgot one thing &amp; says it here.</p>\n",
+    }
 
     def test_a_wrapped_cue_keeps_its_case(self):
         """The issue's five: each sat at the start of a cue, and the cue took a capital of its own."""

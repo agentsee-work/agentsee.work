@@ -786,10 +786,14 @@ def cut_with_crossfades(x, items, xf=0.02):
             seg = np.zeros(b - a)
             lo, hi = max(0, a), min(len(x), b)
             seg[lo - a : hi - a] = x[lo:hi]
+            # A sliver shorter than its fade (18 ms left after a chapter card, with a 60 ms fade out)
+            # takes as much of the fade as it has: the start of the fade in, the end of the fade out.
             if n_in:
-                seg[:n_in] *= ramp(n_in)
+                k = min(n_in, len(seg))
+                seg[:k] *= ramp(n_in)[:k]
             if n_out:
-                seg[-n_out:] *= ramp(n_out)[::-1]
+                k = min(n_out, len(seg))
+                seg[-k:] *= ramp(n_out)[::-1][-k:]
             start = pos - n_in // 2
             if start < 0:
                 seg, start = seg[-start:], 0
