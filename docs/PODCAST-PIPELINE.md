@@ -497,6 +497,14 @@ ahead without the other from the same page, for the weeks one is away:
 their entry then carries `"forced"` with the time, and that one approval
 is enough for that round.
 
+**One host and a guest.** An episode one host records alone with a guest is
+an ordinary guest's episode with two tracks: ingest seats the guest on the
+right, the two-up and the clips are the two-person ones, the notes and the
+episode page list who was on a track, and the title card's credits are the
+hosts on the tracks (`show.credits`; `"hosts"` in `episode.json`, or
+`cards.py --hosts`, says otherwise). The approval is the guest's and the
+host's, who goes ahead without the other as above.
+
 **A Seymour of their own (AGE-159).** A guest may claim one of the eye's
 poses or chains in the office, with their approval or later, and it is the
 eye of their episode. The office writes `guests/<id>/claim.json`, `{"guest":

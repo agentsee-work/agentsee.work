@@ -48,7 +48,7 @@ from banner import THEMES
 from eplib import ROOT, ep_dir, load_json, need, run, save_json
 from eye import mark_css
 from eyeanim import CHAINS, HOLD, TRANS, ease, frame_key, lerp, merge, render_alpha, step_axes, timeline
-from show import ASSETS, _mark, build, face, face_key
+from show import ASSETS, _mark, build, credits, face, face_key
 
 CARDS = {
     # name: (layout, chain, note)
@@ -464,10 +464,14 @@ def main():
 
     d = ep_dir(a.slug)
     cfg = load_json(d / "episode.json") if (d / "episode.json").exists() else {}
+    # The credits are the hosts who are on the tracks: one of them alone with a guest is credited alone.
+    on = (
+        {p["short"] for p in load_json(d / "manifest.json")["participants"]} if (d / "manifest.json").exists() else None
+    )
     fields = {
         "title": a.title if a.title is not None else cfg.get("title", ""),
         "number": a.number if a.number is not None else cfg.get("number"),
-        "hosts": a.hosts if a.hosts is not None else cfg.get("hosts"),
+        "hosts": a.hosts if a.hosts is not None else cfg.get("hosts") or credits(on),
     }
     fields = {k: v for k, v in fields.items() if v is not None}
     theme = "newsprint" if a.newsprint else "noir"

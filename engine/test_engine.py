@@ -8147,6 +8147,14 @@ class FaceTest(unittest.TestCase):
         self.assertEqual(len(gone), 1)
         self.assertIn("the pose smug is Ada's and is not in the tables", gone[0])
 
+    def test_the_credits_are_the_hosts_on_the_tracks(self):
+        credits = self.show.credits
+        self.assertEqual(credits(), self.show.HOSTS)
+        self.assertEqual(credits({"abrar", "james", "besar"}), self.show.HOSTS)
+        self.assertEqual(credits({"james", "sam"}), "James Hartt")
+        self.assertEqual(credits({"abrar", "sam"}), "Abrar Mahmood")
+        self.assertEqual(credits({"sam"}), self.show.HOSTS)
+
     def test_the_face_of_an_episode(self):
         face = self.show.face
         self.assertIsNone(face({"title": "Ours"}))

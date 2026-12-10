@@ -31,6 +31,7 @@ and lets you see what survives. Everything else here is checked by eye.
 """
 
 import argparse
+import json
 import pathlib
 import sys
 
@@ -41,6 +42,17 @@ from eye import EXPRESSIONS, REST, expr_mark, expr_vars, font_b64, mark_css, mar
 HOSTS = "James Hartt & Abrar Mahmood"
 EMAIL = "hello@agentsee.work"
 SITE = "agentsee.work"
+
+
+def credits(on=None):
+    """The credits line under an episode's title: the show's hosts (tools/show.json), or those of
+    them `on` the episode, by the manifest's short names, when one records without the other. A
+    guest is never in it, and an episode with none of the hosts on it carries the show's line."""
+    people = json.loads((ROOT / "tools" / "show.json").read_text()).get("people", {})
+    hosts = [(k, p["name"]) for k, p in people.items() if p.get("role", "host") == "host"]
+    there = [name for k, name in hosts if on is None or k in on]
+    return " & ".join(there or [name for _, name in hosts]) or HOSTS
+
 
 # name -> (w, h, basis, expression, note)
 #

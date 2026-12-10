@@ -23,7 +23,10 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    hosts are recognised from `tools/show.json`, and anyone else takes
    `--names <file prefix>="Full Name"`. Left to right is the show's seats with
    a guest as the focus (in the middle of three, on the right of a host alone);
-   `--order` says otherwise. Read ingest's output: each WAV should be "placed
+   `--order` says otherwise. One host alone with a guest needs nothing
+   more: the two-up and the clips take the two who are on the tracks, the
+   title card credits the host who is there, and the notes list only them.
+   Read ingest's output: each WAV should be "placed
    by the audio inside its video" with three windows agreeing. A warning that
    a WAV was not found, that its place moves, or that the videos differ in
    length means the offsets are suspect, and nothing downstream is worth
@@ -113,7 +116,10 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    episode's state; never set or change it by hand. When the guest has
    approved on the office, and the user says the assets are approved, and
    not before: `./tools/episode.py approve <slug> --release YYYY-MM-DD`,
-   which refuses without each guest's approval of the round reviewed, mints
+   which refuses without each guest's approval of the round reviewed and
+   each host's on the engine (with one host away, the other approves the
+   round on the guest's review page there and presses "Go ahead without",
+   which is theirs to press, for that round only), mints
    the episode number (`--number N` when plans changed), redoes the render
    with it and records the approval; then `./tools/episode.py stage <slug>`
    to put the masters and every deliverable in the archive. Nothing is
