@@ -557,7 +557,9 @@ rounds" row says when it last looked), and
 the page streams the episode, the clips and the posters from the archive
 through links the archive client signs for an hour (`archive.presign`), so
 the bucket stays private and nothing passes through the box; the guest
-host's content security policy names the archive for that. A note takes the
+host's content security policy names the archive for that. Under the player
+are the words that go out with the episode, from the round's `release.json`:
+the summary, and the afterword when the notes have one. A note takes the
 moment in the player it is about (`static/review.js`) or one typed as
 `m:ss`; every note is sent as it is made, to `guests/<id>/notes.json`, to
 the hosts by mail and to the issue (the job `noted`); the page runs the

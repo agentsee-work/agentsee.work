@@ -94,7 +94,11 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    not make), `links` (what was named and deserves one: the site's own issue
    on the subject first, then the tools and services), `guests` if any
    (`name`, `who`, `href`), `questions` (the numbers of the ten questions the
-   episode touched; their text is read from the site), and `tags`. Then
+   episode touched; their text is read from the site), and `tags`. When
+   someone on the episode sends afterwards what they meant to say and did
+   not, it goes in `afterword`: one paragraph, in their name and close to
+   their words, which sits under the summary everywhere and on the guest's
+   review page, where their approval covers it. Then
    `./tools/release.py <slug>` (`episode.py run` does it last). Read
    `out/notes.md` and `out/youtube.txt` as a listener would; the summary is
    the one piece of writing that reaches every platform, and the user

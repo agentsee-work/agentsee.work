@@ -408,7 +408,12 @@ runs in seconds, and is safe to re-run.
   links, guests, question numbers, tags), written by a person or by Claude
   from the transcript; the questions' own text is read from the site so it
   is typed once. Without a summary the notes build from the chapter list
-  and the warning says so.
+  and the warning says so. `notes.afterword` is a paragraph for what
+  someone on the episode wanted said and did not say on the day: it goes
+  under the summary in every form of the notes, on the episode's page as
+  "After the recording", and on the guest's review page beside the summary,
+  so their approval of the round covers its words. A second recording
+  spliced in before the outro is not built.
 - **The clips, placed in the episode.** A clip's first surviving word is
   mapped through the edit list to the output's time, so a post can say "at
   6:52" and link there, and the feed can carry the clip as a

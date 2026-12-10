@@ -345,6 +345,9 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         guest_line = (
             "With " + ", ".join(f"{g['name']}" + (f", {g['who']}" if g.get("who") else "") for g in guests) + "."
         )
+    # What someone on the episode wanted said and did not say on the day (notes.afterword): a paragraph
+    # of its own under the summary, everywhere the summary goes.
+    afterword = ep.get("afterword")
     chap_lines = [f"{c['hms']} {c['title']}" for c in chapters]
     q_lines = [f"{n}. {text}" for n, text in q_pairs]
     footer = [ln.format(site=show["site"], feed_url=show["feed_url"]) for ln in show.get("footer", [])]
@@ -362,6 +365,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     ]
     if guest_line:
         md += [guest_line, ""]
+    if afterword:
+        md += [afterword, ""]
     md += ["## Chapters", ""] + chap_lines + [""]
     if links:
         md += ["## Mentioned", ""] + [f"- [{l['title']}]({l['url']})" for l in links] + [""]
@@ -374,6 +379,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     txt = [summary]
     if guest_line:
         txt.append(guest_line)
+    if afterword:
+        txt += ["", afterword]
     txt += ["", "Chapters:"] + chap_lines
     if links:
         txt += ["", "Mentioned:"] + [f"{l['title']}: {l['url']}" for l in links]
@@ -386,6 +393,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     h = [f"<p>{html.escape(summary)}</p>"]
     if guest_line:
         h.append(f"<p>{html.escape(guest_line)}</p>")
+    if afterword:
+        h.append(f"<p>{html.escape(afterword)}</p>")
     h.append("<p>Chapters:</p><ul>" + "".join(f"<li>{html.escape(ln)}</li>" for ln in chap_lines) + "</ul>")
     if links:
         h.append(
@@ -420,6 +429,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     yt = [summary]
     if guest_line:
         yt.append(guest_line)
+    if afterword:
+        yt += ["", afterword]
     yt += ["", "Chapters:"] + chap_lines
     if links:
         yt += ["", "Mentioned:"] + [f"{l['title']}: {l['url']}" for l in links]
@@ -533,6 +544,7 @@ def main():
         "url": show["episode_url"].format(slug=a.slug),
         "media_url": show["media_url"].format(slug=a.slug),
         "summary": notes.get("summary"),
+        **({"afterword": notes["afterword"]} if notes.get("afterword") else {}),
         "questions": notes.get("questions", []),
         "tags": notes.get("tags", []),
         "approved": {k: v for k, v in (cfg.get("approved") or {}).items() if k != "files"} or None,
