@@ -5546,6 +5546,7 @@ class EngineTest(unittest.TestCase):
                 "episode.mp3",
                 "thumbnail.png",
                 "release.json",
+                "captions.srt",
                 "clips/01-the-first-one.mp4",
                 "clips/01-the-first-one.png",
                 "clips/02-the-second.mp4",
@@ -5675,12 +5676,43 @@ class EngineTest(unittest.TestCase):
         self.assertLess(body.index('id="watch"'), body.index('id="notes"'), "the episode, then the notes under it")
         self.assertLess(body.index('id="notes"'), body.index('id="clips"'), "then the clips")
         self.assertLess(body.index('id="clips"'), body.index('id="approve"'), "then the approval")
-        self.assertIn(f"media-src {endpoint}", h["Content-Security-Policy"])
+        self.assertIn(f"media-src 'self' {endpoint}", h["Content-Security-Policy"])
         self.assertIn(f"img-src 'self' {endpoint} https://media.agentsee.work", h["Content-Security-Policy"])
         self.assertIn(
-            f"media-src {endpoint}", req("GET", "/health")[1]["Content-Security-Policy"], "the engine's policy too"
+            f"media-src 'self' {endpoint}",
+            req("GET", "/health")[1]["Content-Security-Policy"],
+            "the engine's policy too",
         )
         self.assertEqual(req("GET", "/review.js", host=SEE)[0], 200)
+
+        # ── the captions: a track on the player from this host, the round's SRT served as WebVTT ──
+        track = '<track kind="captions" srclang="en" label="English" default src="/review/captions.vtt?r=1"></video>'
+        self.assertIn(track, body)
+        self.assertIn(f"media-src 'self' {endpoint}", h["Content-Security-Policy"], "a track is media, from here")
+        self.assertEqual(req("GET", "/review/captions.vtt?r=1", host=SEE, cookies=ada)[0], 404, "none in the archive")
+        srt = "﻿1\r\n00:12:20,000 --> 00:12:23,500\r\nSo tell us, about the loom.\r\n\r\n2\r\n00:12:28,500 --> 00:12:31,000\r\nIt was my grandmother's loom,\r\n"
+        objs["episodes/ada-engines/review/captions.srt"] = {"body": srt.encode(), "type": "text/plain", "meta": {}}
+        st, vh, vtt = req("GET", "/review/captions.vtt?r=1", host=SEE, cookies=ada)
+        self.assertEqual((st, vh["Content-Type"]), (200, "text/vtt; charset=utf-8"))
+        self.assertEqual(
+            vtt,
+            "WEBVTT\n\n1\n00:12:20.000 --> 00:12:23.500\nSo tell us, about the loom.\n\n"
+            "2\n00:12:28.500 --> 00:12:31.000\nIt was my grandmother's loom,\n",
+            "the times with a full stop, the words' commas kept",
+        )
+        self.assertEqual(req("GET", "/review/captions.vtt", host=SEE)[0], 404, "nothing without a session")
+        was = os.environ.get("ENGINE_USER")
+        os.environ["ENGINE_USER"] = "jameshartt@example.com"
+        theirs = req("GET", f"/guests/{gid}/review")[2]
+        self.assertIn(f'default src="/guests/{gid}/review/captions.vtt?r=1"></video>', theirs, "the hosts' player too")
+        self.assertEqual(req("GET", f"/guests/{gid}/review/captions.vtt?r=1")[2], vtt)
+        self.assertEqual(req("GET", "/guests/00000000/review/captions.vtt")[0], 404)
+        if was is None:
+            del os.environ["ENGINE_USER"]
+        else:
+            os.environ["ENGINE_USER"] = was
+        row = review.current(c, gid)
+        self.assertIsNone(review.captions_vtt({**dict(row), "record": json.dumps({"files": {}})}), "a round without")
 
         # ── a note with its moment, sent as it is made: mirrored, mailed, on the issue; a bad one refused ──
         ai.replies = [
@@ -5954,7 +5986,7 @@ class EngineTest(unittest.TestCase):
         ):
             self.assertIn(s, body, s)
         self.assertNotIn("Yes, cut them", body, "the guest's cuts are the guest's to answer")
-        self.assertIn(f"media-src {endpoint}", h["Content-Security-Policy"])
+        self.assertIn(f"media-src 'self' {endpoint}", h["Content-Security-Policy"])
         self.assertEqual(req("GET", f"/guests/{gid}/review", host=SEE, cookies=ada)[0], 404, "not on the guest host")
         self.assertEqual(req("GET", "/office.js")[0], 200)
         ai.replies = ['{"cut": true, "phrase": "So tell us about the loom.", "why": "the lead-in"}']

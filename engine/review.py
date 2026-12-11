@@ -13,6 +13,10 @@ the link), by a note to the hosts with their own page, and on the guest's
 issue (the job `round`). The files reach the guest
 through signed links the archive client mints (archive.presign), good for
 an hour, so the bucket stays private and no byte passes through here.
+The one exception is the captions: the round's `captions.srt`, the file
+YouTube gets, is read from the archive and served from this host as WebVTT
+(`/review/captions.vtt`), a track on the player that is on by default,
+because Safari takes no track from another origin.
 
 What this module writes for the pipeline, under `guests/<id>/`: `notes.json`,
 every note of every round with the moment in the episode it is about where
@@ -338,6 +342,28 @@ def transcript_of(row, client=None):
         return []
     segs = (doc or {}).get("segments") or []
     return [(float(s.get("startTime") or 0), s.get("speaker") or "", s.get("body") or "") for s in segs]
+
+
+CAPTIONS = "captions.srt"  # the episode's captions as YouTube gets them, in the render's time
+
+
+def srt_to_vtt(srt):
+    """An SRT file as WebVTT, which is what a player's track reads: the header, and a full stop where the SRT's
+    times have a comma. The cue numbers stay, as the cues' names."""
+    lines = srt.lstrip("﻿").replace("\r\n", "\n").replace("\r", "\n").strip().split("\n")
+    return "WEBVTT\n\n" + "\n".join(ln.replace(",", ".") if "-->" in ln else ln for ln in lines) + "\n"
+
+
+def captions_vtt(row, client=None):
+    """The round's captions for the player, as WebVTT bytes; None when the round has none or the archive
+    cannot be reached. Served from the office's own address: Safari takes no track from another origin."""
+    if not row or CAPTIONS not in (record(row).get("files") or {}):
+        return None
+    try:
+        data = (client or archive.Client()).get_bytes(f"episodes/{row['slug']}/review/{CAPTIONS}")
+    except archive.ArchiveError:
+        return None
+    return srt_to_vtt(data.decode("utf-8", "replace")).encode("utf-8") if data else None
 
 
 def occurrences(segs, phrase):
@@ -1204,10 +1230,18 @@ def round_body(c, g, row, note="", client=None, host=None, csrf=None):
     lead = f'<article class="lead"><p class="kicker">The review</p><h1>{esc(title)}</h1><p class="deck">{deck}</p></article>'
     poster = urls.get("thumbnail.png") or urls.get("episode-art.png")
     if urls.get("episode.mp4"):
+        # The captions are a track from this host, on unless the viewer turns them off; the round in the
+        # address keeps a browser from showing the last round's over this one.
+        base = f"/guests/{g['id']}/review" if host else "/review"
+        track = (
+            f'<track kind="captions" srclang="en" label="English" default src="{base}/captions.vtt?r={row["round"]}">'
+            if CAPTIONS in (doc.get("files") or {})
+            else ""
+        )
         player = (
             '<video class="episode" data-episode controls playsinline preload="metadata"'
             + (f' poster="{esc(poster)}"' if poster else "")
-            + f' src="{esc(urls["episode.mp4"])}"></video>'
+            + f' src="{esc(urls["episode.mp4"])}">{track}</video>'
         )
         downloads = " ".join(
             link(urls[n], t)

@@ -831,11 +831,12 @@ def code_page(h, cid, address, msg=None, status=200, headers=None):
 
 def csp(base):
     """The guest host's content security policy: the engine's, plus the archive, where the review's signed links
-    point (review.py), for the player and the posters."""
+    point (review.py), for the player and the posters; and this host itself as media, for the player's captions,
+    which are a track served from here."""
     origin = review.archive_origin()
     if not origin:
         return base
-    return base.replace("img-src 'self'", f"img-src 'self' {origin}") + f"; media-src {origin}"
+    return base.replace("img-src 'self'", f"img-src 'self' {origin}") + f"; media-src 'self' {origin}"
 
 
 def office(c, h, g, s):
@@ -900,6 +901,9 @@ def get(h, c, path, q):
         if not g:
             return h.redirect("/")
         return step_page(h, c, g, "review", review.review_page(c, g))
+    if path == "/review/captions.vtt":  # the round's captions, for the player's track (review.captions_vtt)
+        vtt = review.captions_vtt(review.current(c, g["id"])) if g else None
+        return h.send(200, vtt, "text/vtt; charset=utf-8", "private, no-store") if vtt else not_found(h)
     if path == "/review/approval.html":
         a = review.approval(c, g["id"]) if g else None
         if not a:
