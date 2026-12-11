@@ -4,6 +4,7 @@ The pipeline's end of the guest office (AGE-92): what the engine wrote
 about a guest into the archive, read back on the workstation.
 
     ./tools/episode.py notes ep4        # the guest's confirmed cuts into removals.json; name, line, link into the notes
+                                        # and where in the recording each moment a note names is
     ./tools/episode.py approve ep4 --release 2026-11-24   # the gate, the number, the numbered render, the record
     ./tools/episode.py claims           # who holds which of Seymour's poses and chains, for the site
 
@@ -49,8 +50,8 @@ import pathlib
 import subprocess
 import sys
 
-from eplib import EPISODES, ROOT, die, ep_dir, load_json, save_json
-from stage import boto, connect, get_json, guests_of, hosts_of, review_record, unapproved
+from eplib import EPISODES, ROOT, die, ep_dir, hms, load_json, moments_in, out_to_src, said_around, save_json
+from stage import boto, connect, get_json, guests_of, hosts_of, review_record, round_edit, unapproved
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 BOARD = ROOT / "build" / "seymour" / "claims.json"  # the claims as the workstation last saw them (eyeanim.CLAIMS)
@@ -215,6 +216,45 @@ def drop_vetoed(d, guests):
     return dropped
 
 
+def note_moments(d, guests):
+    """Where each note of the newest round with notes points, as lines to print: every moment the
+    note carries or names in its words is a time in the render the guest watched, and here it is
+    the second of the recording heard then, with what was said around it. That is what an edit is
+    written from (removals.json takes a phrase near a second, or two seconds), and the office finds
+    the words for one cut a note at most; a guest who lists four changes in one note gets all four
+    here. Nothing without the edit that round was made from (rounds/<n>.json, kept by `review`)."""
+    words_p = d / "transcript" / "words.json"
+    words = load_json(words_p)["words"] if words_p.exists() else []
+    lines = []
+    for g in guests:
+        rounds = [r for r in (g["notes"] or {}).get("rounds") or [] if r.get("notes")]
+        if not rounds or not words:
+            continue
+        rnd = max(rounds, key=lambda r: r.get("n") or 0)
+        edit = round_edit(d, rnd.get("n"))
+        for k, note in enumerate(rnd["notes"], 1):
+            text = " ".join((note.get("text") or "").split())
+            ts = ([note["t"]] if note.get("t") is not None else []) + moments_in(text)
+            ts = [t for i, t in enumerate(ts) if t not in ts[:i]]
+            if not ts:
+                continue
+            lines.append(f"{g['name']}, round {rnd.get('n')}, note {k}: {text[:100]}{'…' if len(text) > 100 else ''}")
+            if edit is None:
+                lines.append(
+                    f"  names {', '.join(hms(t, frac=False) for t in ts)} in the render, but the edit of round "
+                    f"{rnd.get('n')} is not on this machine, so not where in the recording that is"
+                )
+                continue
+            for t in ts:
+                src = out_to_src(edit, t - edit.get("dialogue_in", 0.0))
+                if src is None:
+                    continue
+                lines.append(f"  {hms(t, frac=False)} in the render is {hms(src)} in the recording:")
+                for t0, spk, said in said_around(words, src):
+                    lines.append(f"    [{hms(t0)}] {spk}: {said}")
+    return lines
+
+
 def notes_cmd(a, d, cfg, guests):
     if not guests:
         die('episode.json names no guest ("guests": [ids from the engine\'s Guests screen]): nothing to read')
@@ -248,6 +288,8 @@ def notes_cmd(a, d, cfg, guests):
         )
     else:
         print("removals.json: nothing new")
+    for line in note_moments(d, guests):
+        print(line)
     return 0
 
 

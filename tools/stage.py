@@ -258,6 +258,23 @@ def review_record(d):
     return load_json(p) if p.exists() else None
 
 
+def round_edit(d, n):
+    """The edit review round `n` was rendered from, as {"dialogue_in", "items"}: the copy `review`
+    kept (rounds/<n>.json), or the edit on disk when it is still that round's; None when the
+    episode has been cut again since and no copy was kept. A guest's notes give times in the
+    render they watched, and only that round's edit says where in the recording those are."""
+    kept = d / "rounds" / f"{n}.json"
+    if kept.exists():
+        return load_json(kept)
+    rev, edl, qc = review_record(d), d / "edl.json", d / "out" / "qc.json"
+    if not rev or rev.get("round") != n or not edl.exists():
+        return None
+    if (rev.get("edit") or {}).get("edl.json") != sha256_of(edl):
+        return None
+    din = ((load_json(qc).get("timings") or {}).get("dialogue_in") or 0.0) if qc.exists() else 0.0
+    return {"round": n, "dialogue_in": din, "items": load_json(edl)["items"]}
+
+
 def hosts_of(cfg, s3, bucket):
     """The hosts' approvals of the round, as the engine mirrors them (episodes/<slug>/review/hosts.json)."""
     doc, _ = get_json(s3, bucket, f"episodes/{cfg['slug']}/review/hosts.json")
@@ -584,6 +601,11 @@ def main():
             "changed": sorted(k for k, v in files.items() if before.get(k) != v) if prev else [],
         }
         save_json(d / "out" / "review.json", review)
+        # the round's own edit, kept beside the episode: the next cut overwrites edl.json, and the
+        # guest's notes on this round give times in this render (office.note_moments)
+        edit = round_edit(d, review["round"])
+        if edit:
+            save_json(d / "rounds" / f"{review['round']}.json", edit)
         try:
             put_json(s3, buckets["archive"], f"episodes/{a.slug}/review/review.json", review)
             for g in guests:

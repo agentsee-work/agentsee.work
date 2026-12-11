@@ -8229,6 +8229,42 @@ class FaceTest(unittest.TestCase):
         self.assertEqual(tight[-1], ea.step_axes("asleep"), "no room for the chain: its last pose, not half of it")
         self.assertEqual(len(tight), len(plain))
 
+    def test_where_a_note_points_in_the_recording(self):
+        """`notes` says, for each moment a note of the newest round names, where in the recording it is and
+        what was said there, from the edit that round was rendered from; without that edit it says so."""
+        office = self.office
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp)
+            words = [
+                {"w": w, "t0": 100.0 + i, "t1": 100.5 + i, "spk": "ada"}
+                for i, w in enumerate("my mum's middle name into my professional name".split())
+            ]
+            (d / "transcript").mkdir()
+            (d / "transcript" / "words.json").write_text(json.dumps({"words": words}))
+            ada = {
+                "name": "Ada Lovelace",
+                "notes": {
+                    "rounds": [
+                        {"n": 1, "notes": [{"t": None, "text": "old, at 0:01"}]},
+                        {
+                            "n": 2,
+                            "notes": [{"t": None, "text": "At 0:48 I said middle"}, {"t": None, "text": "Lovely"}],
+                        },
+                    ]
+                },
+            }
+            lines = office.note_moments(d, [ada])
+            self.assertEqual(len(lines), 2)
+            self.assertIn("round 2, note 1", lines[0])
+            self.assertIn("the edit of round 2 is not on this machine", lines[1])
+            edit = {"round": 2, "dialogue_in": 6.0, "items": [{"type": "src", "t0": 60.0, "t1": 200.0, "out": 0.0}]}
+            (d / "rounds").mkdir()
+            (d / "rounds" / "2.json").write_text(json.dumps(edit))
+            lines = office.note_moments(d, [ada])
+            self.assertIn("00:00:48 in the render is 00:01:42.000 in the recording", lines[1])
+            self.assertIn("ada: my mum's middle name into my professional name", lines[2])
+            self.assertEqual(office.note_moments(d, [{"name": "B", "notes": None}]), [])
+
     def test_the_claim_into_episode_json(self):
         office = self.office
         besar = {
@@ -8450,6 +8486,72 @@ class TidyTest(unittest.TestCase):
         "text": "\nAda forgot one thing & says it here.\n",
         "html": "<p>Ada forgot one thing &amp; says it here.</p>\n",
     }
+
+    def test_a_word_said_whole_then_half_again_is_not_a_stammer(self):
+        """Episode 8: "AI cloning voices, voices, um" lost the word and kept a seventh of a second of it. The
+        repeat goes when it is half the length or less and the speaker stops after it; a stammer that runs on
+        into the sentence, and a repeat as long as the first, lose the first try as before."""
+        eplib = sys.modules["eplib"]
+        fillers = {"um", "uh"}
+
+        def line(*spans):
+            words = [{"w": w, "t0": t0, "t1": t1, "spk": spk} for w, t0, t1, spk in spans]
+            return words, [w["w"].lower() for w in words]
+
+        words, toks = line(
+            ("cloning", 3.88, 4.18, "s"),
+            ("voices", 4.22, 4.62, "s"),
+            ("voices", 5.18, 5.32, "s"),
+            ("um", 5.34, 5.44, "s"),
+            ("yeah", 5.59, 5.85, "j"),
+            ("during", 6.36, 6.62, "s"),
+        )
+        self.assertTrue(eplib.trails_off(words, toks, 1, 2, fillers))
+        words, toks = line(("the", 1.0, 1.3, "s"), ("the", 1.4, 1.52, "s"), ("thing", 1.56, 1.9, "s"))
+        self.assertFalse(eplib.trails_off(words, toks, 0, 1, fillers), "they went straight on: the first is the try")
+        words, toks = line(("quite", 1.0, 1.3, "s"), ("quite", 1.9, 2.2, "s"))
+        self.assertFalse(eplib.trails_off(words, toks, 0, 1, fillers), "as long as the first: a second go at it")
+        words, toks = line(("I", 1.0, 1.1, "s"), ("I", 1.2, 1.24, "s"))
+        self.assertFalse(eplib.trails_off(words, toks, 0, 1, fillers), "too short a first try to call a word")
+
+    def test_a_moment_in_the_render_back_in_the_recording(self):
+        """A guest's note gives times in the render they watched; the round's edit says where in the recording
+        each is, and the words there are what an edit is written from."""
+        eplib = sys.modules["eplib"]
+        edit = {
+            "items": [
+                {"type": "src", "t0": 10.0, "t1": 20.0, "out": 0.0},
+                {"type": "card", "dur": 3.0, "out": 10.0},
+                {"type": "src", "t0": 50.0, "t1": 60.0, "out": 13.0},
+            ]
+        }
+        self.assertEqual(eplib.out_to_src(edit, 4.0), 14.0)
+        self.assertEqual(eplib.out_to_src(edit, 11.0), 50.0, "inside a card: the first word after it")
+        self.assertEqual(eplib.out_to_src(edit, 15.5), 52.5)
+        self.assertEqual(eplib.out_to_src(edit, 99.0), 60.0)
+        for t in (10.0, 14.0, 52.5):
+            self.assertEqual(eplib.out_to_src(edit, eplib.src_to_out(edit, t)), t)
+        note = "Only a few notes:\nAt 0:48 I said middle. 02:32 maybe remove. 1:02:03 too, and 0:48 again; 3 of 12:5 no"
+        self.assertEqual(eplib.moments_in(note), [48, 152, 3723])
+        self.assertEqual(eplib.moments_in(""), [])
+        words = self.said("one two three", "a", start=50.0) + self.said("four five", "b", start=53.0)
+        words += self.said("far away", "a", start=90.0)
+        self.assertEqual(eplib.said_around(words, 52.0), [(50.0, "a", "one two three"), (53.0, "b", "four five")])
+
+    def test_the_render_heard_again_at_a_join(self):
+        """listen.py's comparison: the words beside a cut are heard, a near spelling counts, small words are not
+        judged, and four words in a row of what was cut are the cut still there."""
+        eplib = sys.modules["eplib"]
+        must = "told you that, Jim, because of the wonderful".split()
+        kept = "I haven't actually told you that, Jim, because of the wonderful Sam Thomson from Chelsea".split()
+        cut = "I've just incorporated my mum's middle name into my professional name".split()
+        heard = "I haven't actually told you that, Jim. Because of the wonderful Sam Thompson from Chelsea".split()
+        self.assertEqual(eplib.heard_at(must, kept, cut, heard), ([], False))
+        self.assertEqual(eplib.heard_at(["cloning", "voices"], kept, [], "AI cloning. Yeah.".split())[0], ["voices"])
+        self.assertEqual(eplib.heard_at(["Thomson"], kept, [], "Sam Thompson".split())[0], [])
+        back = heard + "I've just incorporated my mum's middle name".split()
+        self.assertTrue(eplib.heard_at(must, kept, cut, back)[1])
+        self.assertFalse(eplib.heard_at(must, kept, kept[:6], heard)[1], "the kept words say the same four")
 
     def test_a_wrapped_cue_keeps_its_case(self):
         """The issue's five: each sat at the start of a cue, and the cue took a capital of its own."""
