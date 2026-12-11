@@ -982,6 +982,12 @@ class App(BaseHTTPRequestHandler):
                     return self.fail(404, "No such guest")
                 host = guests.host_name(self.who())
                 return self.html(*review.host_review_page(c, g, host, CSRF, q.get("msg")))
+            m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/captions\.vtt", path)
+            if m:  # the round's captions, for the player's track on a host's page
+                vtt = review.captions_vtt(review.current(c, m.group(1)))
+                if not vtt:
+                    return self.fail(404, "No captions for this round")
+                return self.send(200, vtt, "text/vtt; charset=utf-8", "private, no-store")
             return self.fail(404, "No such page")
         finally:
             c.close()

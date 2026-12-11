@@ -7,6 +7,12 @@
   var video = document.querySelector("video[data-episode]");
   if (!video) return;
 
+  // The captions are a track marked default, which WebKit leaves off unless the
+  // viewer's own settings ask for captions; a review is of the captions too, so
+  // they start on. Once, at load: turned off in the player, they stay off.
+  var caps = video.querySelector("track[kind=captions]");
+  if (caps && caps.track && caps.track.mode !== "showing") caps.track.mode = "showing";
+
   function mmss(t) {
     t = Math.round(t);
     var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
