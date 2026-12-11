@@ -14,5 +14,12 @@ window.SEYMOUR_CLAIMS = {
    "what": "Episode 7"
   }
  },
- "pose": {}
+ "pose": {
+  "curious": {
+   "guest": "9a7b71d9",
+   "href": "/podcast/ep8/",
+   "owner": "Sam Thomson",
+   "what": "Episode 8"
+  }
+ }
 };
