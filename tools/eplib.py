@@ -472,6 +472,94 @@ def src_to_out(edl, t):
     return None
 
 
+def out_to_src(edl, t):
+    """The source second that is heard at an output second: the inverse of src_to_out. A moment
+    inside a card is the first word after it; past the end, the end."""
+    last = None
+    for it in sorted(edl["items"], key=lambda it: it["out"]):
+        if it["type"] != "src":
+            continue
+        if t < it["out"]:
+            return it["t0"]
+        if t < it["out"] + (it["t1"] - it["t0"]):
+            return it["t0"] + (t - it["out"])
+        last = it
+    return last["t1"] if last else None
+
+
+MOMENT = re.compile(r"(?<![\d:.])(?:(\d{1,2}):)?(\d{1,2}):([0-5]\d)(?![\d:])")
+
+
+def moments_in(text):
+    """The moments a note names in its own words ("At 0:48 I said", "02:32 maybe remove"), in
+    seconds, in the order written, each once."""
+    out = []
+    for h, m, s in MOMENT.findall(text or ""):
+        t = int(h or 0) * 3600 + int(m) * 60 + int(s)
+        if t not in out:
+            out.append(t)
+    return out
+
+
+def said_around(words, t, before=8.0, after=8.0):
+    """What was said in the source around second `t`, a line per turn: (start, speaker, words)."""
+    turns = []
+    for w in words:
+        if w["t1"] < t - before or w["t0"] > t + after:
+            continue
+        if turns and turns[-1][1] == w.get("spk"):
+            turns[-1][2].append(w["w"])
+        else:
+            turns.append((w["t0"], w.get("spk"), [w["w"]]))
+    return [(t0, spk, " ".join(ws)) for t0, spk, ws in turns]
+
+
+def heard_at(must, kept, cut, heard):
+    """A fresh transcription of the render at an editorial join, against the edit: (missing, still).
+    `must` are the words that have to be audible (the few either side of a cut, or the words an
+    editor asked to keep), `kept` everything the edit leaves in the stretch listened to, `cut` what
+    it took out, `heard` what the transcriber wrote. `missing` are the words of `must` it did not
+    write, judged only on words of four letters or more, since a second hearing drops and merges
+    the small ones; a near spelling counts ("Thompson" for "Thomson"). `still` is true when four
+    words in a row of what was cut are heard and the kept words do not say the same four."""
+    import difflib
+
+    def toks(ws):
+        return [t for t in (re.sub(r"[^a-z0-9']", "", w.lower()) for w in ws) if t]
+
+    h, k, c = toks(heard), toks(kept), toks(cut)
+
+    def there(t):
+        return any(t == x or difflib.SequenceMatcher(None, t, x).ratio() >= 0.8 for x in h)
+
+    missing = [w for w, t in ((w, "".join(toks([w]))) for w in must) if len(t) >= 4 and not there(t)]
+
+    def grams(ts):
+        return {tuple(ts[i : i + 4]) for i in range(len(ts) - 3)}
+
+    still = bool((grams(c) & grams(h)) - grams(k))
+    return missing, still
+
+
+def trails_off(words, toks, i, j, fillers):
+    """Is the repeat at `j` the stray one, and the first try at `i` the word? A stammer is a short
+    first try and then the word, said on into the sentence. The other way round is a word said
+    whole, then half of it again as the speaker runs out and stops: the repeat is half the length
+    or less, and nothing of theirs follows it for half a second but a filler. Only the aligner's
+    word edges are good enough to tell (Whisper's own stretch across a pause). Episode 8 had "AI
+    cloning voices, voices, um" cut to the second, a seventh of a second long."""
+    w, r = words[i], words[j]
+    first, again = w["t1"] - w["t0"], r["t1"] - r["t0"]
+    if toks[i] != toks[j] or first < 0.25 or again > first / 2:
+        return False
+    for k in range(j + 1, len(words)):
+        if words[k]["t0"] - r["t1"] >= 0.5:
+            break
+        if words[k]["spk"] == r["spk"] and toks[k] and toks[k] not in fillers:
+            return False
+    return True
+
+
 def sub_edl(edl, t0, t1):
     """The episode's edit, restricted to a clip's range: the kept stretches
     inside [t0, t1], with output times from 0. Cards are not part of a clip.

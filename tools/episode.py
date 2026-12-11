@@ -24,6 +24,7 @@ The stages, each its own tool and each re-runnable on its own:
     cards       animated title and end cards, chapter cards     (cards.py)
     assemble    the mix, the video, captions, chapters, notes   (assemble.py)
     clips       vertical clips, if clips.json exists            (clips.py)
+    listen      the render heard again at each cut asked for    (listen.py)
     release     notes, chapters, transcript, art: the manifest  (release.py)
                 a publisher needs, from what was made
 
@@ -71,7 +72,7 @@ from eplib import EPISODES, ROOT, die, load_json, save_json
 TOOLS = pathlib.Path(__file__).resolve().parent
 # The archive service account's token, on a machine that has one (docs/CREDENTIALS.md); mode 600.
 ACCOUNT = pathlib.Path.home() / ".config" / "agentsee" / "archive-account"
-STAGES = ["ingest", "transcribe", "fillers", "align", "cut", "cards", "assemble", "clips", "release"]
+STAGES = ["ingest", "transcribe", "fillers", "align", "cut", "cards", "assemble", "clips", "listen", "release"]
 # with erm installed: transcribe is skipped, align also merges the aligned
 # words into the transcript, and clips render alongside assemble
 
@@ -109,6 +110,11 @@ def stage_cmd(stage, slug, cfg, extra):
         if not (d / "clips.json").exists():
             return None
         return [TOOLS / "clips.py", slug, *extra]
+    if stage == "listen":
+        # only where an editor asked for a cut or a keep, and only with the transcriber to hear it
+        if not (d / "removals.json").exists() or not (EPISODES.parent / "venv-transcribe").exists():
+            return None
+        return [TOOLS / "listen.py", slug, *extra]
     if stage == "release":
         return [TOOLS / "release.py", slug, *extra]
     die(f"unknown stage {stage}")
@@ -323,7 +329,11 @@ def main():
             return None
         return got if isinstance(got[0], list) else [got]
 
-    skipped_why = {"clips": "no clips.json", "transcribe": "erm's verbatim transcript is used instead"}
+    skipped_why = {
+        "clips": "no clips.json",
+        "transcribe": "erm's verbatim transcript is used instead",
+        "listen": "no removals.json, or no build/venv-transcribe",
+    }
     i = 0
     while i < len(stages):
         st = stages[i]

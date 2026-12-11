@@ -21,7 +21,10 @@ What it removes, and how it decides:
              filler is cut out with the silence around it closed to --pause.
   Stammers.  A word said twice in a row, or a word that is the start of the
              next one ("start started", "that that's"). The first goes; the
-             speaker lands on the last.
+             speaker lands on the last. Unless the second is the stray one,
+             half the length or less with the speaker stopping after it
+             ("cloning voices, voi-, um"): then the word stays and the
+             repeat goes.
   Pauses.    Silence longer than --max-pause, closed to --pause. Silence is
              measured on the audio, not inferred from word times, because
              Whisper stretches a word's end across the pause that follows it.
@@ -64,6 +67,7 @@ from eplib import (
     save_json,
     snap_quiet,
     src_to_out,
+    trails_off,
 )
 
 BUTTON_LEN = 2.7  # 04-button's first phrase; see AGE-62 for why not 5.0
@@ -129,7 +133,7 @@ def segment_of(words, segments):
     return ids
 
 
-def fillers_and_stammers(words, segments, extra, do_fillers, do_stammers):
+def fillers_and_stammers(words, segments, extra, do_fillers, do_stammers, aligned=False):
     """Word indexes to remove, with a reason code."""
     out = {}
     toks = [tok(w["w"]) for w in words]
@@ -156,7 +160,11 @@ def fillers_and_stammers(words, segments, extra, do_fillers, do_stammers):
             if seg[i] is None or seg[i] != seg[j]:
                 continue
             if a == b or (len(a) >= 3 and b.startswith(a)):
-                out.setdefault(i, 2)
+                if aligned and trails_off(words, toks, i, j, FILLERS):
+                    out.setdefault(j, 2)
+                    print(f"  stammer: '{w['w']}' at {hms(w['t0'])} stays, the half-said repeat after it goes")
+                else:
+                    out.setdefault(i, 2)
     return out
 
 
@@ -407,7 +415,7 @@ def main():
 
     # ── fillers and stammers: removed, edges snapped to the quiet ─────────
     extra = {tok(x) for x in a.fillers_extra.split(",") if x.strip()}
-    drop = fillers_and_stammers(words, segments, extra, a.fillers != "off", a.stammers != "off")
+    drop = fillers_and_stammers(words, segments, extra, a.fillers != "off", a.stammers != "off", bool(t.get("aligned")))
     reason = np.zeros(n, dtype=np.int8)
 
     # Words that stay are protected: no rule may remove a hop inside one.
@@ -1352,6 +1360,11 @@ def main():
     if moves:
         # only when there are any: every reader that minds the order asks for this
         edl["moves"] = moves
+    if manual or keeps:
+        # what an editor asked for, as it was asked: listen.py hears the render at each of these
+        edl["by_request"] = [{"t0": round(t0_, 3), "t1": round(t1_, 3), "what": what} for t0_, t1_, what in manual] + [
+            {"t0": round(t0_, 3), "t1": round(t1_, 3), "what": what, "keep": True} for t0_, t1_, what in keeps
+        ]
     save_json(edl_path, edl)
 
     print(f"{edl_path.relative_to(ROOT) if edl_path.is_relative_to(ROOT) else edl_path}")

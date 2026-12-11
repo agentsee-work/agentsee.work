@@ -118,6 +118,28 @@ Stammers: a word said twice, or a word that is the start of the next one,
 with the first going and the speaker landing on the last. Pauses longer than
 0.7 seconds, closed to 0.4. The numbers are arguments.
 
+One kind of repeat is not a stammer, and episode 8's guest found it: a word
+said whole, then half of it again as the speaker runs out and stops ("AI
+cloning voices, voi-, um"). The rule kept the second, a seventh of a second
+long. With aligned words, a repeat half the length of the first or less,
+with nothing more from that speaker for half a second but a filler, is the
+stray one: the word stays, the repeat goes, and `cut.py` says so on a line
+of its own.
+
+What an editor asks for in `removals.json` (a cut, or a `keep`) goes into
+the edit list as `by_request`, and `listen.py` hears each one in the render:
+the twelve seconds around the join transcribed afresh and compared with the
+edit, the words beside a cut there and the words cut gone. It runs after
+`assemble` when there is a `removals.json`, prints both readings, and marks
+a place that does not agree CHECK. It stops nothing: a second hearing
+drops small words and misspells names, so it judges words of four letters
+and more and lets one of the eight beside a cut go unwritten.
+
+A guest's notes give times in the render they watched. `review` keeps the
+edit each round was rendered from in `rounds/<n>.json`, and `notes` uses it
+to say where in the recording each time a note names is, with the words
+said around it, since the next cut overwrites `edl.json`.
+
 What makes a cut inaudible is not where the transcript says the word ends.
 Whisper's word timing is good to about 50 ms and it stretches a word's end
 across the pause after it. So every cut is placed on a 2 ms energy envelope

@@ -87,7 +87,11 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    and say if a panel still cuts a face. Then `out/qc.json`: every deliverable within 1 LU of -16 LUFS
    and under -1 dBTP, chapters present in the mp3, caption count sane,
    `picture.wrong` empty (assemble stops the run when the video is not the
-   picture the edit asks for). Look at `out/contact.png`.
+   picture the edit asks for). Look at `out/contact.png`. Where
+   `removals.json` asked for a cut or a keep, the run's `listen` stage
+   transcribes the render afresh around each one and prints what the edit
+   expects beside what was heard; a CHECK there is a join to listen to
+   before anyone else does (`./tools/listen.py <slug>` on its own).
 7. **Clips.** `./tools/clips.py <slug> --propose 8`, read the candidates and
    the transcript, choose 3 to 5 passages that stand alone (a claim and a
    reason, ending on a line), write `clips.json`, run `./tools/clips.py <slug>`.
@@ -115,7 +119,13 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    <slug>` puts the render in the archive, unnumbered and nowhere public,
    for the office to show them; `./tools/episode.py notes <slug>` brings
    their confirmed cuts back into `removals.json` (re-cut, review again)
-   and their name, line and link into `notes.guests`. It also writes the
+   and their name, line and link into `notes.guests`. The office finds the
+   words for one cut a note at most, and a guest often lists several changes
+   in one note, each with a time ("At 0:48…", "23:14…"): `notes` prints, for
+   every such time, where in the recording it is and what was said around
+   it, from the edit that round was rendered from (`review` keeps it in
+   `rounds/<n>.json`). Write the rest into `removals.json` from that; a word
+   a rule took that they want back is a `keep: true` span. It also writes the
    pose or chain of Seymour's the guest has claimed in the office, if they
    have, into `episode.json` as `"seymour"`: the cards, the art, the
    thumbnail and the clips are drawn with it from the next
