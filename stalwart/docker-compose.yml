@@ -2,21 +2,26 @@
 #
 # Image name verified 11 September 2026: stalwartlabs/stalwart is current.
 # The old stalwartlabs/mail-server repository stops at v0.11, which predates the
-# v0.16 config model this directory is written for — pulling it would give you a
-# server that wants a config.toml.
+# registry-in-the-datastore config model this directory is written for —
+# pulling it would give you a server that wants a config.toml.
 #
 # Pinned, not :latest. This holds the mail; an unattended major upgrade is not
 # something to discover from a container that will not start.
 #
-# Bumped 0.16.21 → 0.16.27 on 24 October 2026. No published CVE affected
-# 0.16.21, but 0.16.22 shipped STARTTLS session-state hardening (SMTP/IMAP/POP3
-# discard any partial command received before STARTTLS — the plaintext
-# command-injection class), plus LDAP filter-placeholder escaping and
-# shared-mailbox read-right checks; 0.16.23–0.16.27 added DANE delivery, VAPID
-# audience and DKIM-rotation fixes. None are labelled security releases, so
-# check the upstream notes by hand — being 6 releases behind within 7 weeks is
-# the gap. Config and data persist across the image swap; `docker compose up -d`
-# recreates only the container.
+# 0.16.27 → 1.2.4 on 15 December 2026. This was NOT an image swap: v1 cannot
+# open a 0.16 datastore (it stops with "created by a Stalwart version prior to
+# 1.0"), so the store was copied into a new one with stalwartlabs/stalwart-migrate
+# 1.1.0 while the server was stopped, and the new store was put at the same
+# path. Rehearsed twice on a restored backup with no network first. The 0.16
+# store and the tool's state were kept on the root disk
+# (/var/lib/stalwart-v016, /var/lib/stalwart-migrate) for the way back;
+# upstream's guide is https://stalw.art/docs/install/upgrade/from-0-16/.
+#
+# From here on a bump within v1 is an image swap again — config and data
+# persist, `docker compose up -d` recreates only the container — but read the
+# release's "Upgrade instructions" first: most 1.x releases add permissions the
+# default roles only gain from one start with
+# STALWART_UPDATE_ROLE_PERMISSIONS=true.
 #
 # Ports map 1:1 to the firewall rules in infra/server.tf, and all of them are
 # INBOUND. Host-level SMTP blocks are egress-only, so they do not affect these;
@@ -27,7 +32,7 @@
 
 services:
   stalwart:
-    image: stalwartlabs/stalwart:v0.16.27
+    image: stalwartlabs/stalwart:v1.2.4
     container_name: stalwart
     restart: unless-stopped
 
