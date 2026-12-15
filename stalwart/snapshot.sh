@@ -53,20 +53,30 @@ import json, sys
 SAFE = ('"@type": "Text"', '"@type": "EnvironmentVariable"',
         '"@type": "Password"', '"@type": "AppPassword"', '"@type": "ApiKey"')
 
+KEYS = ("credentials", "authSecret", "privateKey", "secret", "password")
+
 bad = []
+
+
+def walk(node, name):
+    # At any depth: v1 moved the relay's secret from a top-level `authSecret`
+    # to `auth.secret`, where a check of the top level alone never looked.
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in KEYS:
+                blob = json.dumps(value)
+                if blob != "{}" and not any(s in blob for s in SAFE):
+                    bad.append(f"{name}.{key} = {blob[:120]}")
+            walk(value, name)
+    elif isinstance(node, list):
+        for value in node:
+            walk(value, name)
+
+
 for line in open(sys.argv[1]):
-    if not line.strip():
-        continue
-    obj = json.loads(line)
-    for _, body in obj.get("value", {}).items():
-        if not isinstance(body, dict):
-            continue
-        for key in ("credentials", "authSecret", "privateKey", "secret", "password"):
-            if key not in body:
-                continue
-            blob = json.dumps(body[key])
-            if blob != "{}" and not any(s in blob for s in SAFE):
-                bad.append(f"{obj.get('object')}.{key} = {blob[:120]}")
+    if line.strip():
+        obj = json.loads(line)
+        walk(obj.get("value", {}), obj.get("object"))
 
 if bad:
     print("REFUSING TO WRITE — secret values present:", file=sys.stderr)

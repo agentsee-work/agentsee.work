@@ -1,15 +1,18 @@
 {
-  "_comment": "REFERENCE ONLY \u2014 not a plan file. JSON has no comments, so read stalwart/README.md alongside this. Field names are from the MtaRoute docs; the plan envelope must come from `stalwart-cli snapshot` against a running server, because the CLI is schema-driven and the server is the authority on its own shape.",
+  "_comment": "REFERENCE ONLY \u2014 not a plan file. JSON has no comments, so read stalwart/README.md alongside this. Field names are the v1 server's, as snapshotted 15 December 2026 (0.16 had address, authUsername and authSecret on the route itself); the plan envelope must come from `stalwart-cli snapshot` against a running server, because the CLI is schema-driven and the server is the authority on its own shape.",
   "@type": "Relay",
-  "address": "mail.smtp2go.com",
+  "host": "mail.smtp2go.com",
   "port": 8465,
   "protocol": "smtp",
   "implicitTls": true,
   "allowInvalidCerts": false,
-  "authUsername": "REPLACE \u2014 created at SMTP2GO under Sending > SMTP Users",
-  "authSecret": {
-    "@type": "EnvironmentVariable",
-    "name": "RELAY_SMTP_PASSWORD"
+  "auth": {
+    "@type": "Basic",
+    "username": "REPLACE \u2014 created at SMTP2GO under Sending > SMTP Users",
+    "secret": {
+      "@type": "EnvironmentVariable",
+      "variableName": "RELAY_SMTP_PASSWORD"
+    }
   },
   "_notes": {
     "why_environment_variable": "The `Value` variant would inline the password into a file committed to a PUBLIC repo \u2014 and deleting a secret from git does not remove it from history. EnvironmentVariable keeps the plan committable and the secret in the vault.",

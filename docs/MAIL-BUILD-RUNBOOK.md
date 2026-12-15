@@ -1005,6 +1005,62 @@ addresses, same domain, about an hour. That exit staying cheap is what made this
 worth trying.
 
 
+## Moving from 0.16 to v1
+
+Done on 15 December 2026, 0.16.27 to 1.2.4, with the server down for about
+fifty seconds. Kept here because the next person to read "bump the image" in a
+changelog will otherwise try exactly that.
+
+**It is not an image swap.** A v1 server refuses a 0.16 datastore ("created by
+a Stalwart version prior to 1.0"). Upstream's tool,
+`stalwartlabs/stalwart-migrate`, copies the old store into a new, empty one;
+their guide is <https://stalw.art/docs/install/upgrade/from-0-16/>. What we ran,
+with the server stopped:
+
+1. A fresh backup to both repositories, and note the snapshot ids.
+2. `prepare`: reads the old store and writes its questions to `answers.toml`.
+   Ours had four (categories, changed defaults, the OIDC registration, new
+   permissions) and the recommended answer was right for each. It reported 12
+   objects dropped, all `LLM_*` spam tags we never used.
+3. `run --final --yes` into `/var/lib/stalwart-v1`, with
+   `--target-path-map /var/lib/stalwart=/var/lib/stalwart-v1` so the new store
+   records the path it will finally live at, not the one it was built at.
+4. `verify`: 0 mismatches. 6 accounts, 726 messages.
+5. Copy the 0.16 store to the root disk, empty the volume, copy the new store
+   in, and write `etc/config.json` pointing at `/var/lib/stalwart/`.
+6. Start v1 once with `STALWART_UPDATE_ROLE_PERMISSIONS=true` in `.env`, then
+   take the line out and restart.
+
+**Rehearse it on a restored backup first, with no network.** We did, twice:
+once into a separate path, once in the same-path layout above. The second
+rehearsal is the one that found the need for `--target-path-map`.
+
+What to check afterwards, because each was a way this could have gone quietly
+wrong: no bootstrap password in the log (the server found its config); every
+listener bound; a sign-in on IMAP and on submission; mail in on port 25; mail
+out through the relay, with the headers read at the far end for DKIM and DMARC;
+then a backup of the new store and the restore test against it.
+
+Three things changed for whoever comes next:
+
+- **Backups from before 11:15 UTC on 15 December 2026 hold a 0.16 store.**
+  Restoring one needs the `v0.16.27` image, not the current one; pass it to
+  `restore-test.sh` as `IMAGE=`.
+- **The CLI must be v2**, and `plan.json` was re-snapshotted because field
+  names changed. Both are in [`stalwart/README.md`](../stalwart/README.md).
+- **The spam rules were updated by hand**, as the 1.2.2 notes ask:
+  `stalwart-cli create Task/SpamFilterMaintenance --field maintenanceType=updateRules`.
+  The log answers with `spam.rules-updated`.
+- **The `http` listener now binds `127.0.0.1:8080`**, not every address. It
+  took a restart to take effect.
+- **Most 1.x releases need step 6 again.** Read the release's "Upgrade
+  instructions" before every bump.
+
+The way back is the tool's `rollback`, or the kept 0.16 store with the old
+image. Both stop being useful once enough new mail has arrived that losing it
+would hurt more than the fault being escaped.
+
+
 ## Rebuilding the box
 
 Transcribed from a real rebuild on 24 October 2026 — done to replace a
@@ -1225,6 +1281,12 @@ stalwart-cli create Action/ReloadLookupStores    # for the list below
 
 Neither writes a line to the log. The proof is the next message: its
 `X-Spam-Score` header says `ham` or `spam` beside the score.
+
+(On CLI v2 a bare `create Action/ReloadSettings` stops with "no input
+provided; use --field, --json, --file, or --stdin". An empty payload,
+`--json '{}'`, is the likely answer and has not been tried: on 15 December
+2026 the change in hand was a listener's bind address, which needed a
+container restart in any case.)
 
 **Five alone was not enough either.** The scores on the 257 messages then in
 the mailbox showed real junk at 5.6 to 19.2, all of it from blocklists, and
