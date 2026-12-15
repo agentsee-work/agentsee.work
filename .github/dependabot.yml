@@ -12,10 +12,20 @@
 # dependency surface in the repo; the box's OS packages are kept current by
 # unattended-upgrades.
 #
-# The `docker` ecosystem scans both docker-compose.yml image tags and the
-# Dockerfile FROM, so these two directories cover:
-#   /stalwart       stalwartlabs/stalwart
-#   /engine/home    cloudflare/cloudflared  +  python base image (Dockerfile)
+# Two ecosystems, because Dependabot treats them as two: `docker` reads
+# Dockerfiles (and Kubernetes manifests), `docker-compose` reads the image tags
+# in compose files. Until 15 December 2026 only `docker` was listed, on the
+# belief that it scanned both, so the only PR it ever opened was for the python
+# base image; Stalwart reached v1.3.0 and cloudflared 2026.12.0 without one,
+# which is exactly the gap this file was added to close.
+#   docker           /engine/home    python base image (Dockerfile)
+#   docker-compose   /stalwart       stalwartlabs/stalwart
+#                    /engine/home    cloudflare/cloudflared
+#
+# A Stalwart PR is a prompt to read the release's upgrade instructions, not a
+# merge-and-go: the move from 0.16 to 1.x needed a data migration
+# (stalwart/docker-compose.yml), and the restore test's pin in
+# stalwart/backup/restore-test.sh moves by hand with it.
 #
 # A bump of the python image is a real test, not only a tag change:
 # workflows/check.yml reads the version from the Dockerfile's FROM line and
@@ -25,6 +35,15 @@
 version: 2
 updates:
   - package-ecosystem: "docker"
+    directories:
+      - "/engine/home"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    commit-message:
+      prefix: "chore"
+
+  - package-ecosystem: "docker-compose"
     directories:
       - "/stalwart"
       - "/engine/home"
