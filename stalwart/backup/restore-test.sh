@@ -29,7 +29,7 @@ RESTORE_ROOT="${RESTORE_ROOT:-/var/tmp/stalwart-restore-test}"
 DATA_DIR="${DATA_DIR:-/var/lib/stalwart}"
 # Must match docker-compose.yml. A restore tested against a different version
 # than the one running is not a test of this server.
-IMAGE="${IMAGE:-stalwartlabs/stalwart:v0.16.21}"
+IMAGE="${IMAGE:-stalwartlabs/stalwart:v0.16.27}"
 
 WHICH="${1:-primary}"
 case "$WHICH" in
