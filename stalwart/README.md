@@ -18,7 +18,7 @@ datastore as JMAP objects. What remains on disk is a single file whose only job
 is to say where the database lives:
 
 ```json
-{ "@type": "RocksDb", "path": "/opt/stalwart" }
+{ "@type": "RocksDb", "path": "/var/lib/stalwart/" }
 ```
 
 Everything else — domains, accounts, DKIM signatures, listeners, routing, spam
@@ -77,7 +77,7 @@ produced a fresh wizard and a fresh password, as though nothing had been done.
 So the config now lives on the mounted volume, created by Stalwart itself:
 
 ```yaml
-command: ["--config", "/opt/stalwart/etc/config.json"]
+command: ["--config", "/var/lib/stalwart/etc/config.json"]
 ```
 
 That path is inside `/var/lib/stalwart`, which means it survives a rebuild and
@@ -98,7 +98,7 @@ that admits a gap:
 |---|---|
 | `docker-compose.yml` | **Run on a real box 11 September 2026.** Image name, ports, the loopback bootstrap port and the `--config` path are all corrected from what actually happened rather than what was designed |
 | `relay-smtp2go.reference.json` | **Superseded by `plan.json`.** Kept for its notes on ports, DANE and signed headers; the real object is in the plan |
-| `plan.json` | **Snapshotted from the running server 14 September 2026, re-snapshotted 6 October 2026 and verified identical.** The 6 October snapshot was taken after the hand edit that added `reports` and changed the `dmarc@` member, and matched the committed file field for field across all twelve lines — so the hand edit was indistinguishable from what the server would have produced. This describes what is running, and that is now checked rather than asserted |
+| `plan.json` | **Snapshotted from the running server 14 September 2026, re-snapshotted 6 October 2026 and verified identical, and re-snapshotted 15 December 2026 after the move to v1** (see "The v1 schema" below). The 6 October snapshot was taken after the hand edit that added `reports` and changed the `dmarc@` member, and matched the committed file field for field across all twelve lines — so the hand edit was indistinguishable from what the server would have produced. This describes what is running, and that is now checked rather than asserted |
 
 ## `plan.json` — the running server, as a file
 
@@ -110,17 +110,25 @@ and the next server is an `apply`.
 
 It is **not in the Docker image** — the maintainers moved it to its own
 repository, [`stalwartlabs/cli`](https://github.com/stalwartlabs/cli), with its
-own version line (v1.0.12 while the server was v0.16.21). There is no CLI asset
-in the server's releases, which is a confusing place to spend ten minutes.
+own version line. There is no CLI asset in the server's releases, which is a
+confusing place to spend ten minutes.
+
+**The CLI's major version follows the server's schema, not its number.** CLI
+v1.0.x was for server v0.16; a v1 server needs CLI v2 (v2.0.1 against server
+v1.2.4, 15 December 2026). The commands are the same in both.
 
 ```sh
-V=v1.0.12
+V=v2.0.1
 curl -fsSL -O "https://github.com/stalwartlabs/cli/releases/download/$V/stalwart-cli-x86_64-unknown-linux-gnu.tar.xz"
-curl -fsSL "https://github.com/stalwartlabs/cli/releases/download/$V/stalwart-cli-x86_64-unknown-linux-gnu.tar.xz.sha256" \
-  | sed 's|$|  stalwart-cli-x86_64-unknown-linux-gnu.tar.xz|' | sha256sum -c -
+curl -fsSL -O "https://github.com/stalwartlabs/cli/releases/download/$V/stalwart-cli-x86_64-unknown-linux-gnu.tar.xz.sha256"
+sha256sum -c stalwart-cli-x86_64-unknown-linux-gnu.tar.xz.sha256   # the file names the archive itself
 tar xf stalwart-cli-x86_64-unknown-linux-gnu.tar.xz
-sudo install -m 0755 "$(find . -name stalwart-cli -type f | head -1)" /usr/local/bin/
+install -m 0755 "$(find . -name stalwart-cli -type f | head -1)" ~/.local/bin/
 ```
+
+`~/.local/bin` rather than `/usr/local/bin` so it needs no `sudo`; if an older
+copy sits in `/usr/local/bin`, check that `stalwart-cli --version` picks up the
+new one.
 
 ### Taking a snapshot
 
@@ -163,10 +171,13 @@ Secrets are stripped by default, which is the right default and worth not
 overriding. What survives is the shape:
 
 ```
-authSecret  {"@type":"EnvironmentVariable","variableName":"RELAY_SMTP_PASSWORD"}
+auth.secret {"@type":"EnvironmentVariable","variableName":"RELAY_SMTP_PASSWORD"}
 privateKey  {"@type":"Text"}          ← DKIM key, no value
 credentials types and descriptions, no passwords
 ```
+
+(Before v1 the relay's secret was a top-level `authSecret`. It now sits one
+level down, in `auth`, which is why the check below walks the whole object.)
 
 So **`apply` alone does not rebuild this server.** A rebuild is `apply` plus the
 restored datastore, or `apply` plus re-entering credentials from the vault. Say
@@ -174,18 +185,22 @@ that plainly rather than claiming the plan is sufficient — it is exactly the
 kind of thing that would be believed until the day it was tested.
 
 Verify before every commit, on values rather than keys — a `grep` for `secret`
-matches nearly every line of NDJSON and tells you nothing:
+matches nearly every line of NDJSON and tells you nothing. `snapshot.sh` runs
+this check at any depth and refuses to write the file; to see what it saw:
 
 ```sh
 python3 - <<'EOF'
 import json
+KEYS = ("credentials", "authSecret", "privateKey", "secret", "password")
+def walk(o, obj):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k in KEYS: print(obj, k, "=", json.dumps(v)[:160])
+            walk(v, obj)
 for line in open('plan.json'):
-    if not line.strip(): continue
-    o = json.loads(line)
-    for _, body in o.get("value", {}).items():
-        if not isinstance(body, dict): continue
-        for k in ("credentials", "authSecret", "privateKey", "secret"):
-            if k in body: print(o.get("object"), k, "=", json.dumps(body[k])[:160])
+    if line.strip():
+        o = json.loads(line)
+        walk(o.get("value", {}), o.get("object"))
 EOF
 ```
 
@@ -235,10 +250,32 @@ Don't reach for `git diff` alone when a snapshot does show changes — compare t
 two files as parsed JSON. One moved key still looks like a rewritten line in a
 terminal.
 
+### The v1 schema
+
+The server moved from v0.16.27 to v1.2.4 on 15 December 2026 (the how is in
+`docker-compose.yml`'s header and the runbook). The plan was re-snapshotted the
+same day with CLI v2 and compared with the 6 October file as parsed JSON.
+**A plan written for 0.16 does not apply to a v1 server**: fields were renamed.
+
+| Object | 0.16 | v1 |
+|---|---|---|
+| `NetworkListener` | `tlsImplicit` | `implicitTls`; new `tlsClientAuth` |
+| `NetworkListener` | `maxConnections: 8192` | `null` (the default was removed; null is automatic) |
+| `MtaRoute` Relay | `address`, `authUsername`, `authSecret` | `host`, `auth: {"@type":"Basic","username","secret"}`; new `tlsSettings` |
+| `Domain` | `isEnabled`, `logo` | `enable`, a `branding` object; new `dkimManagement.rsaKeySize` |
+| aliases on `Account` and `MailingList` | `enabled` | `enable` |
+| `AcmeProvider` | `maxRetries` | gone |
+
+Everything else in the diff was real drift since October, all of it made by
+hand in the WebAdmin: the `office` account, the `apps` list, and one more app
+password.
+
 ## The relay: keeping the secret out of a public repo
 
-`MtaRoute`'s `Relay` variant takes `authSecret`, which supports variants
-`None`, `Value`, `EnvironmentVariable` and `File`.
+`MtaRoute`'s `Relay` variant takes `auth`, whose `Basic` variant holds a
+`username` and a `secret`; the secret supports variants `Value`,
+`EnvironmentVariable` and `File`. (Before v1 these were `authUsername` and
+`authSecret` on the route itself.)
 
 **Use `EnvironmentVariable`.** It means the committed plan references
 `RELAY_SMTP_PASSWORD` rather than containing it, so the plan is safe in a public
