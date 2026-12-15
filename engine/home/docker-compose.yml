@@ -65,7 +65,8 @@ services:
     # must be re-pulled. Our ingress is http://engine:8877 (plain HTTP to the
     # sibling container), so the advisory's rejected-HTTPS-origin caveat does
     # not apply here.
-    image: cloudflare/cloudflared:2026.10.5
+    # Bumped 2026.10.5 → 2026.12.0 on 15 December 2026, routine maintenance.
+    image: cloudflare/cloudflared:2026.12.0
     container_name: agentsee-engine-tunnel
     restart: unless-stopped
     # cloudflared only holds an outbound connection to Cloudflare; it needs no
