@@ -30,6 +30,35 @@
     <podcast:person role="host" href="https://www.linkedin.com/in/james-hartt-78519132/" img="https://agentsee.work/assets/james-hartt.jpg">James Hartt</podcast:person>
     <podcast:person role="host" href="https://www.linkedin.com/in/abrar-m-339b61386/" img="https://agentsee.work/assets/abrar-mahmood.jpg">Abrar Mahmood</podcast:person>
     <item>
+      <title>Merry Christmas from AgentSee</title>
+      <itunes:title>Merry Christmas from AgentSee</itunes:title>
+      <link>https://agentsee.work/podcast/ep9/</link>
+      <guid isPermaLink="false">7f2100ed-0a9d-4108-84c1-c598033411b0</guid>
+      <pubDate>Tue, 22 Dec 2026 06:00:00 +0000</pubDate>
+      <description><![CDATA[<p>A short one for Christmas. James, beside a sound-activated Christmas tree, wishes everyone a merry Christmas and a lovely break, then plays the AgentSee theme in full on classical guitar, live and in one take. The walking bass under him is the show&#x27;s own, with Seymour on the wall playing the line.</p>
+<p>Chapters:</p><ul><li>00:00 Merry Christmas from AgentSee</li><li>01:05 The theme, live</li><li>01:49 Outro</li></ul>
+<p>Mentioned:</p><ul><li><a href="https://agentsee.work/issues/04-music">Issue No. 4: how the theme was written, and cut into cues</a></li><li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room, where the walking bass plays</a></li></ul>
+<p>AgentSee is two people building a company in public, with agents doing the work.</p>
+<p><a href="https://agentsee.work">https://agentsee.work</a>  ·  hello@agentsee.work</p>
+<p>Subscribe: <a href="https://agentsee.work/podcast/feed.xml">https://agentsee.work/podcast/feed.xml</a></p>]]></description>
+      <content:encoded><![CDATA[<p>A short one for Christmas. James, beside a sound-activated Christmas tree, wishes everyone a merry Christmas and a lovely break, then plays the AgentSee theme in full on classical guitar, live and in one take. The walking bass under him is the show&#x27;s own, with Seymour on the wall playing the line.</p>
+<p>Chapters:</p><ul><li>00:00 Merry Christmas from AgentSee</li><li>01:05 The theme, live</li><li>01:49 Outro</li></ul>
+<p>Mentioned:</p><ul><li><a href="https://agentsee.work/issues/04-music">Issue No. 4: how the theme was written, and cut into cues</a></li><li><a href="https://agentsee.work/seymour/">Seymour&#x27;s room, where the walking bass plays</a></li></ul>
+<p>AgentSee is two people building a company in public, with agents doing the work.</p>
+<p><a href="https://agentsee.work">https://agentsee.work</a>  ·  hello@agentsee.work</p>
+<p>Subscribe: <a href="https://agentsee.work/podcast/feed.xml">https://agentsee.work/podcast/feed.xml</a></p>]]></content:encoded>
+      <enclosure url="https://media.agentsee.work/podcast/ep9/episode.mp3" length="2975089" type="audio/mpeg"/>
+      <itunes:duration>120</itunes:duration>
+      <itunes:episode>9</itunes:episode>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:image href="https://media.agentsee.work/podcast/ep9/episode-art.jpg"/>
+      <podcast:transcript url="https://media.agentsee.work/podcast/ep9/transcript.vtt" type="text/vtt" language="en"/>
+      <podcast:transcript url="https://media.agentsee.work/podcast/ep9/transcript.json" type="application/json" language="en"/>
+      <podcast:chapters url="https://media.agentsee.work/podcast/ep9/chapters.json" type="application/json+chapters"/>
+      <podcast:person role="host" href="https://www.linkedin.com/in/james-hartt-78519132/" img="https://agentsee.work/assets/james-hartt.jpg">James Hartt</podcast:person>
+    </item>
+    <item>
       <title>Video editing with AI: a bit of both</title>
       <itunes:title>Video editing with AI: a bit of both</itunes:title>
       <link>https://agentsee.work/podcast/ep8/</link>
