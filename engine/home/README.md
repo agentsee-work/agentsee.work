@@ -202,7 +202,7 @@ exists). The tunnel token and the service-account token come from the
 vault again, and so does the deploy key: redo the box half of "Setting it
 up, once" (the user, its authorized_keys line, the sudoers file). The new
 box has a new host key, and the deploy job pins the old one, so
-`ssh-keyscan -t ed25519 mail.agentsee.work` goes into `known_hosts` here,
+`ssh-keyscan -t rsa mail.agentsee.work` goes into `known_hosts` here,
 in a PR, before the next merge is expected to deploy. Nothing else is
 state.
 
@@ -247,9 +247,9 @@ On a workstation, with the vault: a key pair that lives in 1Password, its
 private half in the repository's Actions secrets, never on a disk.
 
 ```sh
-op item create --category "SSH Key" --title "Engine deploy key" --vault Engineering --ssh-generate-key ed25519
-op read "op://Engineering/Engine deploy key/private key?ssh-format=openssh" | gh secret set ENGINE_DEPLOY_KEY --repo agentsee-work/agentsee.work
-op read "op://Engineering/Engine deploy key/public key"      # for the box, below
+op item create --category "SSH Key" --title "Engine deploy key RSA" --vault Engineering --ssh-generate-key rsa4096
+op read "op://Engineering/Engine deploy key RSA/private key?ssh-format=openssh" | gh secret set ENGINE_DEPLOY_KEY --repo agentsee-work/agentsee.work
+op read "op://Engineering/Engine deploy key RSA/public key"      # for the box, below
 ```
 
 On the box, as root, after a `git pull` that has this section:
@@ -263,7 +263,7 @@ $EDITOR /var/lib/agentsee-deploy/.ssh/authorized_keys
 one line, the public key with the gate in front of it:
 
 ```
-restrict,command="/opt/agentsee/repo/engine/home/deploy-gate.sh" ssh-ed25519 AAAA… Engine deploy key
+restrict,command="/opt/agentsee/repo/engine/home/deploy-gate.sh" ssh-rsa AAAA… Engine deploy key RSA
 ```
 
 then
