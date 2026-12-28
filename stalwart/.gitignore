@@ -14,6 +14,9 @@
 # Secrets supplied to docker compose.
 .env
 *.env
+# The one exception: op:// references for the admin CLI, no values, as
+# infra/op.env is.
+!op.env
 
 # Snapshots taken for debugging — likely to contain more than you think.
 *.snapshot.json

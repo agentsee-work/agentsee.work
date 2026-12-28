@@ -28,8 +28,9 @@
 # objects and deletes signatures by type, read from the server, never by an
 # id typed in here.
 #
-# Credentials as snapshot.sh takes them: STALWART_URL, STALWART_USER and
-# STALWART_PASSWORD in the environment, from one `op run`.
+# Credentials from the vault, through op.env beside this file, in one prompt:
+#
+#   OP_ACCOUNT=agentsee.1password.eu op run --env-file=stalwart/op.env -- ./stalwart/dkim-rsa-only.sh
 #
 # ⚠ Written 28 December 2026 against CLI v2.0.1's help text and the shapes in
 # plan.json, and NOT yet run against the server. The read-only pass prints
@@ -43,6 +44,14 @@ USER="${STALWART_USER:-admin@agentsee.work}"
 S=(stalwart-cli --url "$URL" --user "$USER")
 APPLY=0
 [ "${1:-}" = "--apply" ] && APPLY=1
+
+# Without it the CLI asks at the terminal once per call, and a wrong or empty
+# answer surfaces as a JSON error three lines later.
+if [ -z "${STALWART_PASSWORD:-}" ]; then
+  echo "STALWART_PASSWORD is not set. Run this through the vault:" >&2
+  echo "  OP_ACCOUNT=agentsee.1password.eu op run --env-file=stalwart/op.env -- ./stalwart/dkim-rsa-only.sh" >&2
+  exit 2
+fi
 
 # The same picker for both types: the ids of the objects a filter keeps, from
 # whatever JSON `query --json` prints (a list, or an object holding one).
