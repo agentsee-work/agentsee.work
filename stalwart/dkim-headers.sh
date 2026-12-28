@@ -21,6 +21,9 @@
 #
 # Then ./snapshot.sh, and compare with plan.json as parsed JSON.
 #
+# Run against the server on 28 December 2026: two signatures changed, and the
+# snapshot afterwards matched the plan with no difference.
+#
 set -euo pipefail
 cd "$(dirname "$0")"
 
