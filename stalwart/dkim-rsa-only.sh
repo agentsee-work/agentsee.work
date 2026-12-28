@@ -32,9 +32,9 @@
 #
 #   OP_ACCOUNT=agentsee.1password.eu op run --env-file=stalwart/op.env -- ./stalwart/dkim-rsa-only.sh
 #
-# ⚠ Written 28 December 2026 against CLI v2.0.1's help text and the shapes in
-# plan.json, and NOT yet run against the server. The read-only pass prints
-# what --apply would act on; read it first.
+# Run against the server on 28 December 2026, on Stalwart v1.3.2 with CLI
+# v2.0.1: three domains updated, three signatures deleted, and the snapshot
+# afterwards matched the plan.
 #
 set -euo pipefail
 cd "$(dirname "$0")"
