@@ -27,9 +27,10 @@ smtp2go_cname_records = {
 
 # Stalwart's own DKIM public keys, read from the WebAdmin 11 September 2026.
 # Public halves only — the private keys live on the box and in the backups.
+# RSA only since 28 December 2026: the Ed25519 key was withdrawn (see
+# stalwart/dkim-rsa-only.sh for why, and for the order to do it in).
 dkim_records = {
   "v1-rsa-20260911"     = "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1J2+1+nwOpZiDgdA+LbrhR58tFljrB2cYFrtyQiOfYFQlTAFMn2/bjO2IKDW5HY2C8tbthi4UVtQckktu61/kxtcojYMAIkLfM0K9z+nlCw8EenQIfcoG7k5B1qTK2sG50aRZq242I3Hy6F7cU4TWZ0JDuEjvDGU+qK+EvpmIaJNNmZXMJNsIzWHhjgfd84hDcHWA3j6a+wPRoqocl9QRvaN9dpA/iJ+pUm1Sy7VP9rMJnNiOwDbiwpwXqVMQBBCyupMNArq/XFDiJ8BNtUbgovB6FJesey7rtFaKq8YsiDRW4154gRE8tZamiR1p8l1qAdx0xp751SpeZdLTrwIBwIDAQAB"
-  "v1-ed25519-20260911" = "v=DKIM1; k=ed25519; p=WbUQ92pA20J/BnUytSg7C0dQev02H1dEQPPUl/jiGSk="
 }
 
 # ⚠ THE CUTOVER — 14 September 2026. Apex MX moves to our own server.

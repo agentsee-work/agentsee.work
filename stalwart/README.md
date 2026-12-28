@@ -99,6 +99,7 @@ that admits a gap:
 | `docker-compose.yml` | **Run on a real box 11 September 2026.** Image name, ports, the loopback bootstrap port and the `--config` path are all corrected from what actually happened rather than what was designed |
 | `relay-smtp2go.reference.json` | **Superseded by `plan.json`.** Kept for its notes on ports, DANE and signed headers; the real object is in the plan |
 | `plan.json` | **Snapshotted from the running server 14 September 2026, re-snapshotted 6 October 2026 and verified identical, and re-snapshotted 15 December 2026 after the move to v1** (see "The v1 schema" below). The 6 October snapshot was taken after the hand edit that added `reports` and changed the `dmarc@` member, and matched the committed file field for field across all twelve lines — so the hand edit was indistinguishable from what the server would have produced. This describes what is running, and that is now checked rather than asserted |
+| `dkim-rsa-only.sh` | **Written 28 December 2026, not yet run against the server.** Sets the three domains to sign with RSA only and deletes the Ed25519 signatures. `plan.json` was edited by hand to say the same in the same change, so until the script has run and a snapshot has come back identical, the plan is one step ahead of the server on exactly that point |
 
 ## `plan.json` — the running server, as a file
 

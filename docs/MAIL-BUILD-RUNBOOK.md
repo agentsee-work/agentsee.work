@@ -686,9 +686,10 @@ password inlined itself, switch the route's `authSecret` to the
 `EnvironmentVariable` variant and re-snapshot.
 
 Publish DKIM by putting the public keys in `infra/terraform.tfvars` and
-re-applying. **Plural** — Stalwart signs with both Ed25519 and RSA, and the
-selector carries its generation date, so there are at least two and they change
-on rotation:
+re-applying. **Plural** — out of the box Stalwart signs with both Ed25519 and
+RSA, and the selector carries its generation date, so there are at least two
+and they change on rotation. (Since 28 December 2026 we sign with RSA only and
+publish one: see `stalwart/dkim-rsa-only.sh`.)
 
 ```sh
 cd infra && $EDITOR terraform.tfvars   # dkim_records = { "v1-rsa-…" = "…" }
@@ -792,7 +793,8 @@ problem is in the signed headers — no need to look anywhere else.
 
 **Ed25519 will report `neutral (no key)` at Gmail.** It does not validate
 RFC 8463 signatures. Neutral does not fail DMARC and the RSA signature carries
-alignment, so this is not a fault to chase.
+alignment, so this is not a fault to chase. That it carried nothing is also why
+it was the easy one to withdraw in December 2026.
 
 > ✅ **Checkpoint 4 — PASSED 14 September 2026.** Inbound from Gmail ingested
 > into a mailbox; outbound routed through SMTP2GO with `spf=pass`,

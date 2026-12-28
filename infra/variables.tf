@@ -59,10 +59,15 @@ variable "dkim_records" {
   description = <<-EOT
     Stalwart's DKIM public keys, as { "<selector>" = "<full TXT value>" }.
 
-    A map rather than a single key because Stalwart signs with BOTH Ed25519 and
-    RSA by default, and rotates selectors on a schedule — the selector contains
+    A map rather than a single key because Stalwart can sign with more than
+    one algorithm and rotate selectors on a schedule — the selector contains
     the date it was generated (v1-rsa-20260911). One variable could never hold
-    that, and the rotation would quietly break alignment.
+    that, and a rotation would quietly break alignment.
+
+    RSA only since 28 December 2026. Stalwart's default is Ed25519 as well,
+    and ours was withdrawn after that month's advisories on 256-bit elliptic
+    curves: a DKIM public key is world-readable by design, and the Ed25519
+    signature was never what carried alignment (stalwart/dkim-rsa-only.sh).
 
     Until a key is published, its signature arrives as
     `dkim=permerror (no key for signature)` at the receiver. Deliveries still
