@@ -53,37 +53,67 @@ if [ -z "${STALWART_PASSWORD:-}" ]; then
   exit 2
 fi
 
-# The same picker for both types: the ids of the objects a filter keeps, from
-# whatever JSON `query --json` prints (a list, or an object holding one).
-pick() {
-  python3 -c '
+# What the CLI prints with --json is not one shape: `query` gives one object a
+# line (found the hard way, 28 December 2026), `get` gives one object. So read
+# either, or a list, and say what arrived when it is none of them.
+READ='
 import json, sys
-want = sys.argv[1]
-data = json.load(sys.stdin)
-rows = data if isinstance(data, list) else next(v for v in data.values() if isinstance(v, list))
-for r in rows:
-    if want == "domains" or r.get("@type") == want:
-        print(r["id"])
-' "$1"
+def rows(text):
+    try:
+        data = json.loads(text)
+        if isinstance(data, list): return data
+        if isinstance(data, dict):
+            inner = [v for v in data.values() if isinstance(v, list)]
+            return inner[0] if len(inner) == 1 and len(data) <= 3 and "id" not in data else [data]
+    except ValueError:
+        pass
+    out = []
+    for line in text.splitlines():
+        if line.strip():
+            try: out.append(json.loads(line))
+            except ValueError: sys.exit("not JSON from the CLI:\n" + text[:400])
+    return out
+text = sys.stdin.read()
+got = rows(text)
+'
+
+# ids <Type>: every id of that type on the server.
+ids() {
+  "${S[@]}" query "$1" --json | python3 -c "$READ"'
+for r in got:
+    i = r if isinstance(r, str) else r.get("id")
+    if not i: sys.exit("a row with no id:\n" + text[:400])
+    print(i)'
 }
 
+# field <Type> <id> <python expression over d>: one object, one value printed.
+field() {
+  "${S[@]}" get "$1" "$2" --json | python3 -c "$READ"'
+if len(got) != 1: sys.exit("expected one object:\n" + text[:400])
+d = got[0]
+print(eval(sys.argv[1]))' "$3"
+}
+
+ALGS='",".join(sorted((d.get("dkimManagement") or {}).get("algorithms") or {}))'
+
 echo "→ domains"
-domains=$("${S[@]}" query Domain --json | pick domains)
+domains=$(ids Domain)
+[ -n "$domains" ] || { echo "no domains came back" >&2; exit 1; }
 for id in $domains; do
-  "${S[@]}" get Domain "$id" --json | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-print("  ", d.get("id"), d.get("name"), sorted((d.get("dkimManagement") or {}).get("algorithms") or {}))'
+  echo "   $id $(field Domain "$id" 'd.get("name")') [$(field Domain "$id" "$ALGS")]"
 done
 
 echo "→ Ed25519 signatures"
-ed=$("${S[@]}" query DkimSignature --json | pick Dkim1Ed25519Sha256)
-for id in $ed; do
-  "${S[@]}" get DkimSignature "$id" --json | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-print("  ", d.get("id"), d.get("selector"), d.get("stage"), d.get("domainId"))'
+ed=""
+sigs=$(ids DkimSignature)
+for id in $sigs; do
+  # By the type the server reports for the object itself, never by its name.
+  if [ "$(field DkimSignature "$id" 'd.get("@type")')" = Dkim1Ed25519Sha256 ]; then
+    ed="$ed $id"
+    echo "   $id $(field DkimSignature "$id" '" ".join(str(d.get(k)) for k in ("selector", "stage", "domainId"))')"
+  fi
 done
+ed="${ed# }"
 [ -n "$ed" ] || echo "   none"
 
 if [ "$APPLY" = 0 ]; then
@@ -96,12 +126,9 @@ for id in $domains; do
   # The whole algorithms object, so that it is replaced whether the server
   # treats a patch as a merge or as a set.
   "${S[@]}" update Domain "$id" --field 'dkimManagement/algorithms={"Dkim1RsaSha256":true}'
-  "${S[@]}" get Domain "$id" --json | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-algs = sorted((d.get("dkimManagement") or {}).get("algorithms") or {})
-print("  ", d.get("name"), algs)
-sys.exit(0 if algs == ["Dkim1RsaSha256"] else "   not RSA only; nothing deleted")'
+  got="$(field Domain "$id" "$ALGS")"
+  echo "   $id [$got]"
+  [ "$got" = Dkim1RsaSha256 ] || { echo "   not RSA only; nothing deleted" >&2; exit 1; }
 done
 
 if [ -n "$ed" ]; then
