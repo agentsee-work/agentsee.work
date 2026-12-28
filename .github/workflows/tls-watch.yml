@@ -1,0 +1,32 @@
+name: TLS watch
+
+# Once a week, what our public hosts answer with: the keys in each certificate
+# chain, how long each certificate has left, whether the post-quantum hybrid
+# key exchange is still accepted, and whether the DKIM records in the repo are
+# the ones in DNS (tools/tls-watch.sh says why each, and AGE-163 the story).
+#
+# Nothing here is ours to fix by a commit: the chains are Cloudflare's and
+# Let's Encrypt's. It exists because the first sign of trouble would otherwise
+# be a browser refusing the site. A P-256 CA key in a chain is a warning until
+# 16 January 2027 and a red run from then, two months before browsers reject it.
+#
+# A red run mails whoever last changed this file, which is the alarm. Monday
+# morning, so it is read at the start of a week and not on a Saturday.
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    name: Certificates, key exchange, DKIM
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check
+        run: ./tools/tls-watch.sh
