@@ -1,5 +1,12 @@
 # The box's SSH host key, pinned so the deploy job (.github/workflows/check.yml)
 # talks to mail.agentsee.work and to nothing pretending to be it. Public, as
 # every host key is. It changes only when the box is rebuilt (README.md,
-# "Rebuilding"): `ssh-keyscan -t ed25519 mail.agentsee.work` then, in a PR.
-mail.agentsee.work ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFWTEm8lDIWAm3be80HKYMYcfalc78NRjnVMLezzWuwA
+# "Rebuilding"): `ssh-keyscan -t rsa mail.agentsee.work` then, in a PR.
+#
+# The RSA key (3072 bits), not the Ed25519 one the box also holds, since
+# 28 December 2026: that month's advisories put 256-bit elliptic curves on
+# the list to move off, and a pin is only worth the key it names (AGE-163).
+# Checked against the box itself before it was committed:
+# `ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub` gave the fingerprint
+# SHA256:0LxcKsaagq0zD2sVNw4TUarDeJbxZ8kXxNaEyXUPGk4.
+mail.agentsee.work ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDFz+N4wUNkP/iXsK70gKaeYqn4mVbMFm3aSYrwbVnA9M9UX6Sxtbs4yM4E4BTIMb+Ivcqd9VZSPKzB2ICZjiQPy6MDXtD5YCkK9MsiPMoZZSIDRODLOyzwxtJgGg7lYZO1/UHDP4yKtmc58eJDSiW4/vY2RKTTr7p6/+OU0dyGec828UmWtV7mNQniE13wEHS4Gh4AIlWgZf67jnZT1F1h0fpHaExXgb1MjnS0OgQIyOLGPVyKiecYcbEvdmWCy5+ApqYqMdFwx3ZqBneg+9PYqU6u5CcXropmO7/5P+Bj+IsTz5BJBP9slOgHbAB6OWwvlTbu597ppJHCvLuYiAtSCjBCGVy3lSMdl+edQEsBLDX+/DhhY/CxR1/mvsRpViMmDUvtLl+N5X9qL497pM1UyZPxDHWL/z60sHHG2knN6yVWl618foBoh4lQs4pa4semctVNAWmdPnS2GLSl3+0LWPFmDZ1AXzZM4k7Wo6et8oC3J8ezMq/+hTfW9xdKHmU=

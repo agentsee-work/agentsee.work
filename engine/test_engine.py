@@ -5447,7 +5447,9 @@ class EngineTest(unittest.TestCase):
 
         # ── the wiring the runbook relies on ──
         self.assertIn("/opt/agentsee/repo/engine/home/deploy.sh", (home / "sudoers-deploy").read_text())
-        self.assertRegex((home / "known_hosts").read_text(), r"(?m)^mail\.agentsee\.work ssh-ed25519 ")
+        # One pin, and the box's RSA key: not an elliptic-curve one (AGE-163).
+        pins = [ln.split() for ln in (home / "known_hosts").read_text().splitlines() if ln and not ln.startswith("#")]
+        self.assertEqual([p[:2] for p in pins], [["mail.agentsee.work", "ssh-rsa"]])
         flow = (ledger.ROOT / ".github" / "workflows" / "check.yml").read_text()
         self.assertIn("needs: [engine, ruff]", flow)
         self.assertIn("UserKnownHostsFile=engine/home/known_hosts", flow)
