@@ -787,6 +787,11 @@ Working set for relayed mail:
 From:Subject:To
 ```
 
+Every domain's signature, not only the apex's: keys made later for
+`test.` and `mail.` came with the default set and were corrected on
+28 December 2026 (`stalwart/dkim-headers.sh`). A key made by rotation will
+come with the default again, so run that script's read-only pass after one.
+
 The body hash is the tell for narrowing this down. If `bh=` is identical across
 your signature and the relay's, and theirs passes, the body is untouched and the
 problem is in the signed headers — no need to look anywhere else.
