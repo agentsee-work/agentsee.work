@@ -691,7 +691,12 @@ def caption_words(words):
     """The words worth captioning. Fillers are not. Nor is a brief
     interjection — three words at most, under 1.2 s — from the other person
     while a speaker holds the floor: captioned, it broke the speaker's
-    sentence into one-word cues on either side of a one-word cue."""
+    sentence into one-word cues on either side of a one-word cue. The
+    speaker's own few words between two such interjections are theirs and
+    stay: "rather than [yeah] equals or [yeah] something like that" lost its
+    "equals or" on episode 11, because by length alone they were the brief
+    run between two runs of the other person. So a brief run goes only when
+    one of the runs either side of it is more than an interjection itself."""
     import re as _re
 
     ws = [w for w in words if _re.sub(r"[^a-z]", "", w["w"].lower()) not in CAPTION_FILLERS]
@@ -701,9 +706,10 @@ def caption_words(words):
             runs[-1][1].append(w)
         else:
             runs.append([w.get("spk"), [w]])
+    briefs = [len(run) <= 3 and run[-1]["t1"] - run[0]["t0"] < 1.2 for _, run in runs]
     out = []
     for k, (spk, run) in enumerate(runs):
-        brief = len(run) <= 3 and run[-1]["t1"] - run[0]["t0"] < 1.2
+        brief = briefs[k] and not (0 < k < len(runs) - 1 and briefs[k - 1] and briefs[k + 1])
         if brief and 0 < k < len(runs) - 1 and runs[k - 1][0] == runs[k + 1][0]:
             before, after = runs[k - 1][1][-1], runs[k + 1][1][0]
             if run[0]["t0"] - before["t1"] < 1.0 and after["t0"] - run[-1]["t1"] < 1.0:

@@ -8572,6 +8572,51 @@ class TidyTest(unittest.TestCase):
         words += self.said("far away", "a", start=90.0)
         self.assertEqual(eplib.said_around(words, 52.0), [(50.0, "a", "one two three"), (53.0, "b", "four five")])
 
+    def test_a_clip_captions_the_speakers_own_words_between_two_interjections(self):
+        """Episode 11's clip: "rather than [yeah] equals or [yeah] something like that". The two yeahs are the
+        other person's and are not captioned; "equals or" is the speaker's, however short, and is."""
+        eplib = sys.modules["eplib"]
+
+        def captioned(*lines):
+            words, t = [], 0.0
+            for spk, text in lines:
+                words += self.said(text, spk, start=t)
+                t = words[-1]["t1"] + 0.1
+            return " ".join(w["w"] for w in eplib.caption_words(words))
+
+        self.assertEqual(
+            captioned(
+                ("a", "literally just saying does not equal rather than"),
+                ("b", "yeah"),
+                ("a", "equals or"),
+                ("b", "yeah"),
+                ("a", "something like that and someone would just come along"),
+            ),
+            "literally just saying does not equal rather than equals or something like that and someone would "
+            "just come along",
+        )
+        self.assertEqual(
+            captioned(
+                ("a", "this is the long sentence I am saying"), ("b", "yeah"), ("a", "and it carries on from there")
+            ),
+            "this is the long sentence I am saying and it carries on from there",
+            "one interjection in a sentence is left out, as before",
+        )
+        self.assertEqual(
+            captioned(("a", "shall we"), ("b", "yeah"), ("a", "right then"), ("b", "go on"), ("a", "okay")),
+            "shall we yeah right then go on okay",
+            "a quick exchange, nobody holding the floor: every word of it",
+        )
+        self.assertEqual(
+            captioned(
+                ("a", "a long sentence that holds the floor here"),
+                ("b", "um yeah"),
+                ("a", "and on it goes for a while"),
+            ),
+            "a long sentence that holds the floor here and on it goes for a while",
+            "fillers are not captioned",
+        )
+
     def test_the_render_heard_again_at_a_join(self):
         """listen.py's comparison: the words beside a cut are heard, a near spelling counts, small words are not
         judged, and four words in a row of what was cut are the cut still there."""
