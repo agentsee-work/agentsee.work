@@ -7,6 +7,12 @@ window.SEYMOUR_CLAIMS = {
    "owner": "Besar Krasniqi",
    "what": "Episode 6"
   },
+  "eyeroll": {
+   "guest": "78ab2846",
+   "href": "/podcast/ep10/",
+   "owner": "Simon Hopkins",
+   "what": "Episode 10"
+  },
   "scrutinise": {
    "guest": "da50dec2",
    "href": "/podcast/ep7/",
