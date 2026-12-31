@@ -19,7 +19,7 @@ ssh_public_key = "ssh-ed25519 AAAA... you@host"
 
 # ⚠ Verify before the first plan — image names move:
 #     openstack image list | grep -i debian
-# image_name = "Debian 12 bookworm"
+# image_name = "Debian 13 trixie"
 
 # Oversized for mail on purpose: this box is also where things get tried.
 # flavor = "a2-ram4-disk20-perf1"
