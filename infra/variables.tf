@@ -122,7 +122,7 @@ variable "image_name" {
     kind of failure, but it fails.
   EOT
   type        = string
-  default     = "Debian 12 bookworm"
+  default     = "Debian 13 trixie"
 }
 
 variable "mail_volume_gb" {
