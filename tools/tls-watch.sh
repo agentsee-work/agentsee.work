@@ -29,6 +29,15 @@
 # (a missing one breaks alignment the day the relay changes), with a warning
 # for any Ed25519 key still in DNS.
 #
+# And for the relay our mail leaves through (SMTP2GO, not ours): whether it
+# accepts the hybrid key exchange is compared with RELAY_HYBRID, what it did
+# when last looked at. On 31 December 2026 it did not, on any port or address,
+# and nobody there has said when it will. So a difference is a failure in
+# either direction: the day it starts is news worth a red run (set
+# RELAY_HYBRID=yes below, and from then a miss is a regression like our own).
+# A relay that does not answer at all is skipped: its being up is not this
+# script's business.
+#
 # Needs openssl and dig. Port 25 is skipped where the network refuses it
 # (GitHub's runners do), since 465 and 993 show the same certificate.
 #
@@ -42,6 +51,9 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 WEB=("$DOMAIN" "www.$DOMAIN" "engine.$DOMAIN" "see.$DOMAIN" "media.$DOMAIN" "mta-sts.$DOMAIN")
 MAIL="mail.$DOMAIN"
+# The relay host and port in stalwart/plan.json.
+RELAY="${RELAY:-mail.smtp2go.com:8465}"
+RELAY_HYBRID="${RELAY_HYBRID:-no}"
 
 fails=0
 warns=0
@@ -129,6 +141,25 @@ check "$MAIL" 443
 check "$MAIL" 465
 check "$MAIL" 993
 check "$MAIL" 25 smtp
+
+echo "relay ${RELAY}"
+relay_host="${RELAY%:*}"
+relay_port="${RELAY##*:}"
+if [ "$hybrid_here" != 1 ]; then
+  echo "  skip  this OpenSSL has no ML-KEM"
+elif ! connect "$relay_host" "$relay_port" "" | grep -q 'BEGIN CERTIFICATE'; then
+  echo "  skip  no answer from the relay"
+else
+  relay_now=no
+  connect "$relay_host" "$relay_port" "" -groups X25519MLKEM768 | grep -q 'Negotiated TLS1.3 group: X25519MLKEM768' && relay_now=yes
+  if [ "$relay_now" = "$RELAY_HYBRID" ]; then
+    ok "hybrid key exchange: $relay_now, as expected"
+  elif [ "$relay_now" = yes ]; then
+    fail "the relay $RELAY now accepts the hybrid key exchange X25519MLKEM768: set RELAY_HYBRID=yes in tools/tls-watch.sh and note it on AGE-163"
+  else
+    fail "the relay $RELAY no longer accepts the hybrid key exchange X25519MLKEM768"
+  fi
+fi
 
 echo "DKIM"
 # The selectors between `dkim_records = {` and its closing brace.
