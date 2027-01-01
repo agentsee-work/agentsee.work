@@ -103,6 +103,13 @@ first word. Chapter cards sit between segments for the length of the button.
 The outro starts half a second after the last word, the end card fades in
 with it, and the episode ends when the outro does.
 
+A part of a split recording may open or close on a seam (below). A seam at
+the start takes the dialogue's place at 6.0s: the title card crossfades into
+its picture, the bed runs under it, and the bed's fade moves later by the
+seam's length, so the first words still come in over it. A seam at the end
+follows the last word, and the outro and the end card follow the seam as
+they would have followed the word.
+
 Every one of those numbers is an argument to `assemble.py` and a default
 here, not a decision made per episode at 11pm.
 
@@ -209,6 +216,69 @@ addition, listed with where it sits, and allowed only at a seam: the start
 of a part after the first or the end of a part before the last.
 `episode.py review <part>` writes the whole answer into the part's review
 record as `"split"`, which is what the office and `approve` read.
+
+**The seam.** What closes one part and opens the next is made outside the
+recording (AGE-169): first of all Seymour, the show's eye, saying a line in
+a generated voice over a rendered animation (AGE-173), since no host is
+there to say who the guest is and what the part before covered. A close and
+an opening the hosts record would come in the same way. `episode.py seam
+<part> --at start|end --audio <wav> [--video <mp4>] --words "..."` lays a
+made one in. It refuses anywhere the proof would: on an episode that is not
+a part, at the start of part one, at the end of the last part. It refuses
+files that do not fit: no sound or a sound track with nothing in it, more
+than two channels, a picture that is
+not 16:9 at 1920x1080 or larger, a frame rate that is not the episode's or
+a whole multiple of it, a picture more than half a second longer or shorter
+than its sound. What fits is brought to what the render needs (the sound to
+48 kHz, the picture to 1920x1080 at the episode's rate and exactly the
+sound's length) and kept in the part's folder, `seams/<name>.wav` and
+`.mp4`, with a record in `seams.json`: where it goes, the files' hashes,
+what is said and by whom, the timing of the words when `--cues` gave it,
+whether the voice is generated and by what (`--generated --voice "..."`),
+and the chapter it is marked as.
+
+The seam is then an item of the part's `edl.json`, `{"type": "seam", "at",
+"name", "dur", "out", "words", "speaker", "generated", "voice", "chapter",
+"sha256"}`, first or last, and that is all the other stages need: every
+time in the pipeline comes from the edit's `out`, so the words after a seam
+at the start are captioned later by its length, the chapter cards fall
+later, a clip's place in the episode moves, and the picture check compares
+the right frames, with none of them told. The recording's own stretches are
+not touched, so the part is the same slice of the round it was, and the
+seam's files are hashed into the edit, so a changed seam is a changed edit
+to the review round. `cut` writes a part's edit afresh and lays its seams
+in again from `seams.json`; only `seam <part> --remove start|end` takes one
+out. A clip is cut from the recording between two of its seconds and so
+never holds a seam.
+
+`assemble` gives the seam's sound a plain gain to the loudness the cut
+dialogue measured and adds it to the mix before the master, with nothing
+else done to it: a made voice is not compressed again, and the master's
+limiter is the only one it meets. (`--as-made` keeps the level it came with,
+for a seam with no speech in it to match.) The dialogue either side is
+sample for sample what it is without the seam: the part's 30 ms fades are
+its first and last stretches of the recording's, wherever a seam stands.
+Its picture is cut in whole between the title card and the talk, or the talk
+and the end card. A seam that came as sound alone is shown as cards in the
+show's style, the eye above the speaker's name and the words, one card to a
+caption, changed as each is said. Its words go into the captions and both
+transcripts under the speaker's name, at their cues, or spread over the
+stretch of the file that has sound when there are none. A seam at the start
+is a chapter of its own at 0:00 (`Previously`, or `--chapter "..."`;
+`--no-chapter` for none), so a listener who has just heard the part before
+can step over it, and the part's first chapter then begins at its first
+words; a seam at the end is marked only when it is given a title, since a
+chapter under ten seconds loses YouTube's chapter bar. On a guest's episode
+the eye that leaves the title card for the corner does not leave it into a
+seam's picture; the chapter cards' eyes ride as before.
+
+The proof lists a seam under `additions` with `words`, `speaker`,
+`generated`, `voice`, and `starts`: the second of the part's finished
+render at which it begins, taken from the render's own record
+(`out/qc.json`, `seams`) and there only while that render holds this very
+seam. `release.json` carries the same list as `seams`, and when a voice is
+generated the notes say so in one sentence under the summary, in every form
+they take (`notes.seam_note` in `episode.json` words it otherwise).
 
 What a listener sees of a part is an ordinary episode that says which part
 it is (AGE-171). The title is typed once in the part's `episode.json`,
@@ -493,6 +563,15 @@ room tone; a filler cut sits right against a word and keeps 20 ms.
 The whole mix is then limited, normalised once more, and *measured*. `qc.json`
 holds measurements of the written files. See `THEME-MUSIC.md` for why not
 the forecast.
+
+A seam (the made close or opening of a part) is measured the same way. Its
+file is measured as it will sit in the mix and given the gain that brings
+it to the cut dialogue's loudness; after the master, its stretch of the
+written file is measured again, beside the stretch the recording's words
+take, and `qc.json` holds both under `seams` with the difference (`off`).
+More than 1 LU apart is flagged OFF THE DIALOGUE'S LEVEL. Its picture is
+set against the file it was laid from at three moments, as the talk's is
+against the two-up.
 
 The picture is measured too. The sound is cut from the edit list by one
 route and the picture by another, and for seven episodes nothing compared

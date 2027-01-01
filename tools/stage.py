@@ -26,6 +26,7 @@ the engine is down: it needs the podcast token and a person at the screen.
   archive  sources/<slug>/riverside-timeline.zip   the package, when it was a timeline
            sources/<slug>/tracks/<file>            each track as it came, when it was a folder of them
            episodes/<slug>/edit/{episode,manifest,chapters,clips,removals,edl,words}.json
+           episodes/<slug>/edit/seams.json, seams/<name>.{wav,mp4}   a part's seams, as they were laid
            episodes/<slug>/review/**        the render a guest reviews, unnumbered; review.json
                                             says which round it is and what changed
            episodes/<slug>/out/**           the approved episode: everything but the wav and the variants
@@ -72,6 +73,7 @@ EDIT = [
     "clips.json",
     "removals.json",
     "edl.json",
+    "seams.json",
     "transcript/words.json",
 ]
 SKIP_OUT = {"episode.wav", "variants", "staged.json", "review.json"}
@@ -398,6 +400,15 @@ def plan(d, cfg, warn, review=False):
         p = d / name
         if p.exists():
             items.append(("archive", f"episodes/{cfg['slug']}/edit/{p.name}", p, "application/json"))
+    # A part's seams were made outside the recording, so the edit cannot be rendered again without them:
+    # the sound and the picture as they were laid go beside it (seam.py; the cards drawn for one do not).
+    seams = load_json(d / "seams.json") if (d / "seams.json").exists() else []
+    for rel in [r[kind] for r in seams for kind in ("audio", "video") if r.get(kind)]:
+        if (d / rel).exists():
+            ctype = (
+                "audio/wav" if rel.endswith(".wav") else MIME.get(pathlib.Path(rel).suffix, "application/octet-stream")
+            )
+            items.append(("archive", f"episodes/{cfg['slug']}/edit/{rel}", d / rel, ctype))
     where = "review" if review else "out"
     for p in sorted(out.rglob("*")):
         if not p.is_file():

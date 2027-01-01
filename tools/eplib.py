@@ -144,15 +144,18 @@ def ffprobe(path):
     return out
 
 
-def measure(path, target=-16.0, tp=-1.0):
+def measure(path, target=-16.0, tp=-1.0, span=None):
     """Integrated loudness, true peak and range of a file, by actually
     scanning it. loudnorm's first pass is the scanner; its forecast of the
     output is not used for anything, because it is pessimistic — see
-    cues.py — and this pipeline only reports what it measured."""
+    cues.py — and this pipeline only reports what it measured. `span` is
+    (from, to) in seconds, for one stretch of the file: a seam inside a
+    finished mix (seam.py)."""
     r = subprocess.run(
         [
             "ffmpeg",
             "-nostdin",
+            *(["-ss", f"{span[0]:.3f}", "-t", f"{span[1] - span[0]:.3f}"] if span else []),
             "-i",
             str(path),
             "-af",
@@ -551,7 +554,9 @@ def find_quote(words, speakers, phrase, near, what, more="quote more of it, or a
 # unless cut.py moved a passage (the EDL then lists its `moves`, and nothing
 # may assume source times rise along the list). A `src` item keeps source
 # seconds t0..t1; a `card` item inserts `dur` seconds of something that is not
-# the recording (a chapter card, with silence under it). Each item records
+# the recording (a chapter card, with silence under it); a `seam` item, first
+# or last in a part of a split recording, is `dur` seconds made elsewhere
+# (seam.py), its sound and its picture laid in by assemble.py. Each item records
 # `out`, the output second it starts at, which is derived — so it is written
 # by cut.py once and read everywhere else rather than recomputed differently.
 
@@ -958,7 +963,8 @@ def cut_with_crossfades(x, items, xf=0.02, ends=None):
     the extras overlap, so the result is exactly as long as the stretches
     add up to — which is what the video, cut hard at the same points,
     expects. A `card` item is silence of its length, with the fades on
-    either side of it. An item may name its own fades, `xf_in` and
+    either side of it, and so is a `seam` (its sound is not the recording's:
+    assemble.py lays it into the mix). An item may name its own fades, `xf_in` and
     `xf_out`: cut.py gives a join across a pause or a chapter seam, where
     both sides are quiet, a longer one than a join against a word.
 
@@ -969,7 +975,9 @@ def cut_with_crossfades(x, items, xf=0.02, ends=None):
     part of a split recording begins and ends at a chapter's seam, against
     speech, where it is a tick. `ends` (seconds) is for that: the first
     stretch fades in from nothing and the last out to nothing over this
-    long, inside their own length."""
+    long, inside their own length. First and last of the recording, that is:
+    a seam laid before or after them is not a stretch, and leaves the
+    dialogue either side of it sample for sample what it was without one."""
     import math
 
     import numpy as np
@@ -980,9 +988,10 @@ def cut_with_crossfades(x, items, xf=0.02, ends=None):
     total = sum((it["t1"] - it["t0"]) if it["type"] == "src" else it["dur"] for it in items)
     out = np.zeros(int(round(total * RATE)) + int(0.5 * RATE))
     pos = 0
+    kept = [i for i, it in enumerate(items) if it["type"] == "src"]
     for i, it in enumerate(items):
         if it["type"] == "src":
-            lead, trail = bool(ends) and i == 0, bool(ends) and i == len(items) - 1
+            lead, trail = bool(ends) and i == kept[0], bool(ends) and i == kept[-1]
             n_in = int(float(ends if lead else it.get("xf_in", xf)) * RATE)
             n_out = int(float(ends if trail else it.get("xf_out", xf)) * RATE)
             before, after = (0 if lead else n_in // 2), (0 if trail else n_out // 2)
