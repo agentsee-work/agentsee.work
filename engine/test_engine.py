@@ -11944,6 +11944,1040 @@ class SplitTest(unittest.TestCase):
         self.assertEqual(eplib.tok("Thing,"), "thing")
 
 
+class FakeBoto:
+    """boto3 as tools/stage.py names it when an upload fails."""
+
+    class exceptions:
+        class S3UploadFailedError(Exception):
+            pass
+
+
+class GateS3(FakeS3):
+    """FakeS3 with what a staging and a number need besides: a HEAD, an upload from a file, and the listing
+    of the episodes' folders. `sent` is every key an upload wrote, in order, so a test can say what a
+    staging did not send."""
+
+    def __init__(self):
+        self.sent = []
+
+    @staticmethod
+    def _key(bucket, key):
+        return ("media-test/" if bucket == "media-test" else "") + key
+
+    def head_object(self, Bucket, Key):
+        o = FakeR2.state["objects"].get(self._key(Bucket, Key))
+        if not o:
+            raise self.exceptions.ClientError(404)
+        return {"ContentLength": len(o["body"]), "Metadata": dict(o["meta"])}
+
+    def upload_file(self, path, bucket, key, ExtraArgs=None, Callback=None):
+        extra = ExtraArgs or {}
+        FakeR2.state["objects"][self._key(bucket, key)] = {
+            "body": pathlib.Path(path).read_bytes(),
+            "type": extra.get("ContentType"),
+            "meta": dict(extra.get("Metadata") or {}),
+            "cache": extra.get("CacheControl"),
+        }
+        self.sent.append(self._key(bucket, key))
+
+    def get_paginator(self, name):
+        objects = FakeR2.state["objects"]
+
+        class Pages:
+            def paginate(self, Bucket, Prefix, Delimiter):
+                found = {
+                    Prefix + k[len(Prefix) :].split(Delimiter)[0] + Delimiter
+                    for k in objects
+                    if k.startswith(Prefix) and Delimiter in k[len(Prefix) :]
+                }
+                return [{"CommonPrefixes": [{"Prefix": f} for f in sorted(found)]}]
+
+        return Pages()
+
+
+class SplitGatesTest(unittest.TestCase):
+    """The three gates between an approved part of a recording and the public (AGE-168): `approve` and
+    `stage` on the workstation and the arrival on the engine, run as the hosts run them. Each test has an
+    archive, a ledger and a folder of episodes of its own. The recording is SplitTest's made-up one, split
+    by tools/split.py; its rounds go up with `stage --review`, its guest signs on the engine's own pages
+    (review.py, parts.py), and `office.py approve` and `stage.py` run in this process against the fake
+    archive. Only the render is stood in for (`render`): a few small files and the release.json a gate or
+    the engine reads."""
+
+    guest_of = ReviewsTest.guest
+    guest = SplitPageTest.guest
+    answers = SplitPageTest.answers
+    AT = "now something else entirely"  # where the made-up recording is divided in two
+
+    @classmethod
+    def setUpClass(cls):
+        kept = dict(FakeR2.state["objects"])  # the other classes' archive, put back as it was afterwards
+
+        def back():
+            FakeR2.state["objects"].clear()
+            FakeR2.state["objects"].update(kept)
+
+        cls.addClassCleanup(back)
+        SplitPageTest.setUpClass.__func__(cls)
+        # tools/split.py under the name stage.py and office.py import it by, which they do as they need it
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+        spec = importlib.util.spec_from_file_location("split", tools / "split.py")
+        cls.split = importlib.util.module_from_spec(spec)
+        sys.modules["split"] = cls.split
+        cls.addClassCleanup(sys.modules.pop, "split", None)
+        spec.loader.exec_module(cls.split)
+        cls.made = SplitTest("test_what_split_refuses")  # for its made-up recording
+        cls.made.eplib, cls.made.split = sys.modules["eplib"], cls.split
+
+    def setUp(self):
+        FakeR2.state["objects"].clear()
+        self.work = pathlib.Path(tempfile.mkdtemp(dir=self.root))
+        c = ledger.connect(self.work / "ledger.sqlite")
+        self.addCleanup(c.close)
+        self.conn = c
+        self.arrive.switch(c, True, "tester")
+        self.rel.add(c, RELEASE_TEXT, "tester")
+        self.rel.add(c, RELEASE_TEXT + "\nAn episode may go out in more than one part.\n", "tester", in_parts=True)
+        self.s3 = s3 = GateS3()
+
+        def connect(boto3, slug="<slug>", media=True):
+            return s3, {"archive": "archive-test", **({"media": "media-test"} if media else {})}
+
+        def folder(slug):
+            if not (self.work / slug).exists():
+                raise SystemExit(f"error: no episode at {slug}")
+            return self.work / slug
+
+        class Run:  # the render `approve` starts, and the release after it
+            run = staticmethod(subprocess.run)
+
+            @staticmethod
+            def call(cmd):
+                self.render(str(cmd[2] if str(cmd[1]) == "run" else cmd[1]))
+                return 0
+
+        for mod, name, value in (
+            (self.office, "EPISODES", self.work),
+            (self.office, "BOARD", self.work / "claims.json"),
+            (self.office, "ep_dir", folder),
+            (self.stage, "ep_dir", folder),
+            (self.office, "boto", lambda script=None: FakeBoto),
+            (self.stage, "boto", lambda script=None: FakeBoto),
+            (self.office, "connect", connect),
+            (self.stage, "connect", connect),
+            (self.office, "subprocess", Run),
+        ):
+            patch = unittest.mock.patch.object(mod, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        # one episode went out before any of this, so the next number is 11
+        old = {"episode": {"number": "10", "release": "2026-12-22"}}
+        self.stage.put_json(s3, "archive-test", "episodes/ep10/out/release.json", old)
+
+    # ── the made-up recording, its rounds and its people ──
+    def day(self, n=0):
+        """A release date well ahead of today, `n` days after the first."""
+        return (dt.date.today() + dt.timedelta(days=30 + n)).isoformat()
+
+    def said(self, n=0):
+        return self.split.day(self.day(n))
+
+    def cfg(self, slug):
+        return json.loads((self.work / slug / "episode.json").read_text())
+
+    def recording(self, slug, g=None, reviewed=True):
+        """The made-up recording as episode `slug`, with `g` its guest or nobody (the hosts' own). With
+        `reviewed`, the files round 1 leaves on the workstation are there; `round` sends it."""
+        d = self.made.recording(
+            self.work, reviewed=reviewed and g is not None, slug=slug, guests=(g["id"],) if g else ()
+        )
+        cfg = json.loads((d / "episode.json").read_text())
+        cfg["notes"]["guests"] = [{"name": g["name"]}] if g else []
+        cfg.pop("seymour", None)
+        (d / "episode.json").write_text(json.dumps(cfg, indent=2))
+        return d
+
+    def render(self, slug):
+        """What the render and tools/release.py leave in out/, as far as a gate or the engine reads it: a
+        few small deliverables that change with the edit and the number, and release.json with the number,
+        the date, the approval less its file hashes, and for a part which part of what it is."""
+        d = self.work / slug
+        cfg = self.cfg(slug)
+        out = d / "out"
+        out.mkdir(exist_ok=True)
+        edit = hashlib.sha256((d / "edl.json").read_bytes()).hexdigest()
+        number = str(cfg.get("number") or "")
+        for name in ("episode.mp4", "episode.mp3", "captions.srt", "thumbnail.png"):
+            (out / name).write_bytes(f"{name} of {slug}, episode {number}, from the edit {edit}".encode())
+        made = ("release.json", "review.json", "staged.json")
+        files = {p.relative_to(out).as_posix(): p for p in sorted(out.rglob("*")) if p.is_file() and p.name not in made}
+        release = cfg.get("release") or self.day()
+        r = json.loads(json.dumps(self.release))
+        r["slug"] = slug
+        r["episode"].update(
+            number=number,
+            title=cfg["title"],
+            slug=slug,
+            guid=f"g-{slug}",
+            date=release,
+            release=release,
+            url=f"https://agentsee.work/podcast/{slug}/",
+            media_url=f"https://media.agentsee.work/podcast/{slug}/",
+            summary=f"What {slug} is about.",
+            duration=600.0,
+        )
+        r["episode"].pop("approved", None)
+        if cfg.get("approved"):
+            r["episode"]["approved"] = {k: v for k, v in cfg["approved"].items() if k != "files"}
+        r["files"] = {
+            n: {
+                "bytes": p.stat().st_size,
+                "type": "application/octet-stream",
+                "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+            }
+            for n, p in files.items()
+        }
+        r["clips"] = []
+        r["plan"] = [{"asset": "episode", "day": 0, "date": release}]
+        if cfg.get("split"):
+            r["split"] = {k: cfg["split"][k] for k in ("of", "part", "parts")}
+        (out / "release.json").write_text(json.dumps(r))
+
+    def tool(self, which, *args):
+        """One of the workstation's commands as a host runs it, in this process: what it printed, and the
+        error it stopped with (None when it ran to its end)."""
+        mod = {"office": self.office, "stage": self.stage}[which]
+        buf = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
+        stop = None
+        with unittest.mock.patch.object(sys, "argv", [which, *args]), contextlib.redirect_stdout(buf):
+            try:
+                mod.main()
+            except SystemExit as e:
+                stop = str(e.code)
+        return buf.buffer.getvalue().decode(), stop
+
+    def approve(self, slug, release=None, *more):
+        return self.tool(
+            "office", "approve", slug, "--by", "Tester", *(["--release", release] if release else []), *more
+        )
+
+    def stage_it(self, slug, *more):
+        """`stage`, the public files put from here so the arrival has nothing to wait for. A staging is
+        known by the second it was made in, so one of an episode staged a moment ago waits for the next."""
+        was = self.work / slug / "out" / "staged.json"
+        while was.exists() and json.loads(was.read_text())["at"] == dt.datetime.now().isoformat(timespec="seconds"):
+            time.sleep(0.05)
+        return self.tool("stage", slug, "--media", *more)
+
+    def round(self, slug):
+        """The render as it stands, up for review, and the engine's look for rounds."""
+        self.render(slug)
+        out, stop = self.tool("stage", slug, "--review")
+        self.assertIsNone(stop, out)
+        guests.rounds(self.conn)
+        return json.loads((self.work / slug / "out" / "review.json").read_text())
+
+    def whole(self, g, slug):
+        """A recording its guest has reviewed and approved whole, round 1."""
+        d = self.recording(slug, g)
+        self.round(slug)
+        form = {"slug": slug, "round": "1", "name": g["name"], "agree": "yes", "signature": self.png}
+        self.review.approve(self.conn, g, form, "203.0.113.9", "a phone")
+        return d
+
+    def send(self, g, of):
+        self.parts.send(self.conn, g, of, "james@agentsee.work")
+
+    def sign(self, g, of):
+        """The guest's one signature for every part that waits, and both hosts' approval of the rounds."""
+        c = self.conn
+        self.parts.sign(c, g, self.answers(g, of), "203.0.113.9", "a phone")
+        for host in ("James", "Abrar"):
+            with contextlib.suppress(self.parts.PartsError):  # a host who has approved every part already
+                self.parts.approve_as_host(c, g, of, host, f"{host.lower()}@agentsee.work", "203.0.113.1", "a desk")
+
+    def in_parts(self, slug, g=None, ats=None, reviewed=True):
+        """A recording in parts, each part's round sent to its guest and approved by them and by both hosts
+        (for the hosts' own, each part rendered, which is all it gets). Returns the recording's folder and
+        its parts'."""
+        d = self.whole(g, slug) if g and reviewed else self.recording(slug, g, reviewed=False)
+        parts, _ = self.made.make(d, *(ats or [self.AT]))
+        for p in parts:
+            if g:
+                self.round(p.name)
+            else:
+                self.render(p.name)
+        if g:
+            self.send(g, slug)
+            self.sign(g, slug)
+        return d, parts
+
+    def look(self):
+        """The engine's pass over the archive: each episode it had to think about, as (state, why)."""
+        found = self.arrive.look(
+            self.conn, self.client, "tester", lambda link, value: None, self.menv, log=lambda s: None
+        )
+        return {x["slug"]: (x["state"], x["why"]) for x in found["results"]}
+
+    def numbers(self):
+        """The episodes in the engine's ledger, with their numbers."""
+        return {e["slug"]: str(e["number"]) for e in self.conn.execute("SELECT slug, number FROM episode")}
+
+    def staged_again(self, slug, at, **changed):
+        """A staged record put into the archive as another staging would leave it, with the episode's
+        `changed` fields (its date, its number) as given: what reaches the engine when a date moves."""
+        key = f"episodes/{slug}/out/"
+        r = json.loads(FakeR2.state["objects"][key + "release.json"]["body"])
+        r["episode"].update(changed)
+        r["episode"]["approved"].update({k: v for k, v in changed.items() if k in ("release", "number")})
+        raw = json.dumps(r).encode()
+        s = json.loads(FakeR2.state["objects"][key + "staged.json"]["body"])
+        s["at"] = at
+        s["archive"][key + "release.json"] = {"sha256": hashlib.sha256(raw).hexdigest(), "state": "put"}
+        self.client.put_bytes(key + "release.json", raw, "application/json")
+        self.client.put_bytes(key + "staged.json", json.dumps(s).encode(), "application/json")
+
+    # ── two parts, start to finish ──
+    def test_two_parts_are_approved_one_by_one_staged_and_brought_in(self):
+        """A recording its guest approved whole, in two parts they signed once: the recording itself is
+        refused at `approve` and says when each part would go out, a week apart, recording nothing; a part
+        is not approved before the part ahead of it, nor without a date; a dry run writes nothing; each
+        part's approval carries the proof as it stands and the approval of the whole recording it stands
+        on; the numbers are the next two; and both are staged and come in."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        d, (one, two) = self.in_parts("long", g)
+        before = {p.name: (p / "episode.json").read_text() for p in (d, one, two)}
+
+        def untouched():
+            return {p.name: (p / "episode.json").read_text() for p in (d, one, two)} == before
+
+        # the recording itself: never approved, and the proposal is said
+        out, stop = self.approve("long", self.day())
+        self.assertIn("long is in 2 parts (long-1, long-2) and is never approved itself", stop)
+        self.assertIn(f"part 1  long-1  {self.said()}, as given", out)
+        self.assertIn(f"part 2  long-2  {self.said(7)}, proposed: the week after part 1", out)
+        self.assertIn(
+            f"Nothing is recorded for it until `./tools/episode.py approve long-2 --release {self.day(7)}`", out
+        )
+        out, stop = self.approve("long")
+        self.assertIn("never approved itself", stop)
+        self.assertIn("part 1  long-1  no date yet", out)
+        self.assertTrue(untouched(), "asking the recording records nothing")
+
+        # a part: the part ahead first, and a date from the hosts
+        out, stop = self.approve("long-2", self.day(7))
+        self.assertEqual(stop, "error: the order of the parts does not clear long-2: nothing written")
+        self.assertIn("gate: part 1 (long-1) is not approved yet, and a part is never released before the part", out)
+        out, stop = self.approve("long-1")
+        self.assertIn("a part takes its release date from the hosts: --release YYYY-MM-DD", stop)
+        out, stop = self.approve("long-1", "next Tuesday")
+        self.assertIn("'next Tuesday' is not a date", out)
+        self.assertIsNotNone(stop)
+        out, stop = self.approve("long-1", self.day(), "--dry-run")
+        self.assertIsNone(stop, out)
+        self.assertIn("part 1 of 2 of long: an unbroken slice of round 1 of long", out)
+        self.assertIn(f"part 1  long-1  {self.said()}, as given", out)
+        self.assertIn(f"part 2  long-2  {self.said(7)}, proposed: the week after part 1", out)
+        self.assertIn("episode 11, minted (taken: 10)", out)
+        self.assertIn("dry run: nothing written, nothing rendered", out)
+        self.assertTrue(untouched(), "a dry run writes nothing")
+
+        out, stop = self.approve("long-1", self.day())
+        self.assertIsNone(stop, out)
+        self.assertIn(f"approved by Tester, release {self.day()}, episode 11", out)
+        self.assertIn("with the approval of Grace Hopper", out)
+        ok = self.cfg("long-1")["approved"]
+        self.assertEqual((ok["number"], ok["release"], ok["review"]), ("11", self.day(), 1))
+        self.assertEqual(
+            {k: v for k, v in ok["split"].items() if k != "checked"},
+            {"of": "long", "part": 1, "parts": 2, "round": 1, "verdict": "slice"},
+        )
+        whole = FakeR2.state["objects"][f"guests/{g['id']}/episodes/long/approval.json"]["body"]
+        self.assertEqual(
+            ok["guests"][0]["cites"],
+            {
+                "slug": "long",
+                "round": 1,
+                "approval": f"guests/{g['id']}/episodes/long/approval.json",
+                "sha256": hashlib.sha256(whole).hexdigest(),
+            },
+        )
+        self.assertEqual(ok["guests"][0]["approval"], f"guests/{g['id']}/episodes/long-1/approval.json")
+        self.assertNotIn("approved", self.cfg("long-2"), "one `approve` is one part")
+        self.assertNotIn("approved", self.cfg("long"))
+
+        # the part behind: never before the part ahead; the same day is not before
+        out, stop = self.approve("long-2", self.day(-1))
+        self.assertEqual(stop, "error: the order of the parts does not clear long-2: nothing written")
+        self.assertIn(f"gate: part 1 (long-1) goes out on {self.day()}, after {self.day(-1)}", out)
+        self.assertIn("a part is never released before the part ahead of it", out)
+        self.assertNotIn("approved", self.cfg("long-2"))
+        out, stop = self.approve("long-2", self.day(), "--dry-run")
+        self.assertIsNone(stop, out)
+        out, stop = self.approve("long-2", self.day(7), "--number", "5")
+        self.assertEqual(stop, "error: the order of the parts does not clear long-2: nothing written")
+        self.assertIn("gate: part 1 (long-1) is episode 11 and part 2 would be episode 5: numbers follow the", out)
+        self.assertNotIn("approved", self.cfg("long-2"))
+        out, stop = self.approve("long-2", self.day(7))
+        self.assertIsNone(stop, out)
+        self.assertIn(f"part 1  long-1  {self.said()}, approved as episode 11", out)
+        self.assertEqual(self.cfg("long-2")["approved"]["number"], "12")
+        out, stop = self.approve("long")
+        self.assertIn(f"part 2  long-2  {self.said(7)}, approved as episode 12", out)
+
+        # staged, and in
+        for slug in ("long-1", "long-2"):
+            out, stop = self.stage_it(slug)
+            self.assertIsNone(stop, out)
+        self.assertEqual(self.look(), {"long-1": ("in", None), "long-2": ("in", None)})
+        self.assertEqual(self.numbers(), {"long-1": "11", "long-2": "12"})
+        rows = c.execute("SELECT slug, release FROM episode ORDER BY slug").fetchall()
+        self.assertEqual([(r["slug"], r["release"]) for r in rows], [("long-1", self.day()), ("long-2", self.day(7))])
+
+        # a date that moves before anything is out: approved again, with no second signature
+        signed = c.execute("SELECT COUNT(*) FROM approval").fetchone()[0]
+        out, stop = self.approve("long-2", self.day(14))
+        self.assertIsNone(stop, out)
+        self.assertIn("episode 12", out)
+        out, stop = self.approve("long-2")
+        self.assertIsNone(stop, out)
+        self.assertEqual(self.cfg("long-2")["approved"]["release"], self.day(14), "approved again, it keeps its date")
+        self.assertIsNone(self.stage_it("long-2")[1])
+        self.assertEqual(self.look()["long-2"], ("in", None))
+        row = c.execute("SELECT number, release FROM episode WHERE slug='long-2'").fetchone()
+        self.assertEqual((str(row["number"]), row["release"]), ("12", self.day(14)))
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM approval").fetchone()[0], signed)
+
+    def test_the_recording_that_has_parts_is_refused_at_approve_stage_and_review(self):
+        """Once it is in parts, the recording is the record of what was reviewed: approving it, staging it
+        and sending it for review again are each refused with the parts named, with and without a dry run,
+        before the archive is asked anything; and what was there before is still there to be read."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        d, _ = self.in_parts("long", g)
+        held = dict(FakeR2.state["objects"])
+        files = {p: p.read_bytes() for p in d.rglob("*") if p.is_file()}
+        sent = len(self.s3.sent)
+        with unittest.mock.patch.object(self.stage, "connect", side_effect=AssertionError("the archive was asked")):
+            with unittest.mock.patch.object(
+                self.office, "connect", side_effect=AssertionError("the archive was asked")
+            ):
+                for args in (["--release", self.day()], ["--release", self.day(), "--dry-run"], ["--despite-guests"]):
+                    out, stop = self.tool("office", "approve", "long", *args)
+                    self.assertIn("long is in 2 parts (long-1, long-2) and is never approved itself", stop)
+                for args in ([], ["--dry-run"], ["--media"], ["--no-source"]):
+                    out, stop = self.tool("stage", "long", *args)
+                    self.assertIn("long is in 2 parts (long-1, long-2) and is never staged itself", stop)
+                    self.assertIn("`./tools/episode.py stage long-1` and so on stage the parts", stop)
+                for args in (["--review"], ["--review", "--dry-run"]):
+                    out, stop = self.tool("stage", "long", *args)
+                    self.assertIn("long is in 2 parts (long-1, long-2) and is not sent for review again", stop)
+                    self.assertIn("round 1 of it is what the parts were split from", stop)
+        self.assertEqual(self.split.whole_refusal(self.work / "long-1"), [], "a part is not the recording")
+        self.assertEqual(len(self.s3.sent), sent)
+        self.assertEqual(FakeR2.state["objects"], held, "nothing in the archive changed")
+        self.assertEqual({p: p.read_bytes() for p in d.rglob("*") if p.is_file()}, files, "nor on the workstation")
+        # its round and its guest's approval are read as before
+        row = self.review.current(c, g["id"], "long")
+        self.assertEqual((row["slug"], row["round"]), ("long", 1))
+        self.assertIsNotNone(self.review.approval(c, g["id"], row))
+        found = self.stage.guests_of(self.cfg("long"), self.s3, "archive-test")[0]
+        self.assertEqual(found["approval"]["review"]["slug"], "long")
+        self.assertEqual(
+            self.stage.unapproved([found], d, self.cfg("long"), None)[2:], [], "only the hosts are missing"
+        )
+
+    # ── the proof, again at each gate ──
+    def test_a_part_changed_since_it_was_signed_is_refused_at_approve_and_at_stage(self):
+        """What the guest signed is the part's review record with its proof, and each gate works the proof
+        out again from the files: a part with one more cut, a part whose recording was cut again or went
+        for review again, and a part with something added where no seam is allowed are each refused by
+        `approve` before it writes anything and by `stage` before it sends anything, with a sentence that
+        says which; put back, the part clears."""
+        g = self.guest("Grace Hopper")
+        d, (one, two) = self.in_parts("long", g)
+        edits = {p: (p / "edl.json").read_text() for p in (d, one, two)}
+        record = (d / "out" / "review.json").read_text()
+
+        def refused_at_approve(slug, *said):
+            had = (self.work / slug / "episode.json").read_text()
+            out, stop = self.approve(slug, self.day(7 * (int(slug[-1]) - 1)))
+            self.assertIn("the office's records do not clear this episode", stop, out)
+            for line in said:
+                self.assertIn(line, out)
+            self.assertEqual((self.work / slug / "episode.json").read_text(), had, "nothing written")
+
+        def refused_at_stage(slug, *said):
+            sent = len(self.s3.sent)
+            out, stop = self.stage_it(slug)
+            self.assertEqual(stop, f"error: the split does not clear {slug}: it stays out of the archive", out)
+            for line in said:
+                self.assertIn(line, out)
+            self.assertEqual(len(self.s3.sent), sent, "nothing sent")
+            self.assertNotIn(f"episodes/{slug}/out/staged.json", FakeR2.state["objects"])
+            dry, stop = self.tool("stage", slug, "--dry-run")
+            self.assertIsNone(stop, "a dry run says it and goes on to the list")
+            for line in said:
+                self.assertIn(line, dry)
+
+        # one more cut in the part, before it is approved
+        slice_gone = "gate: long-1 was reviewed as an unchanged slice of round 1 of long and is not one now"
+        self.made.remove(one, 21.5, 22.0)
+        refused_at_approve(
+            "long-1", slice_gone, "a removal was added", "gate: edl.json is not the one reviewed in round 1"
+        )
+        (one / "edl.json").write_text(edits[one])
+        out, stop = self.approve("long-1", self.day())
+        self.assertIsNone(stop, out)
+
+        # and after: approved as it was, cut since
+        self.made.remove(one, 21.5, 22.0)
+        refused_at_stage("long-1", slice_gone)
+        (one / "edl.json").write_text(edits[one])
+
+        # the whole recording cut again since the round the parts were split from
+        self.made.remove(d, 21.5, 22.0)
+        again = "gate: long has been cut again since round 1, which this part was split from"
+        refused_at_stage("long-1", again)
+        refused_at_approve("long-2", again, "gate: long-2 was reviewed as an unchanged slice of round 1 of long")
+        (d / "edl.json").write_text(edits[d])
+
+        # the whole recording reviewed again, as it can be only from another machine
+        (d / "out" / "review.json").write_text(json.dumps({**json.loads(record), "round": 2}))
+        round_2 = "long went for review again as round 2 after {} was split from round 1"
+        refused_at_stage("long-1", round_2.format("long-1"))
+        refused_at_approve("long-2", round_2.format("long-2"))
+        (d / "out" / "review.json").write_text(record)
+
+        # something added where no seam is: after the last words of the last part
+        edl = json.loads(edits[two])
+        seam = {"type": "seam", "name": "seymour-close", "dur": 8.5}
+        (two / "edl.json").write_text(json.dumps(dict(edl, items=[*edl["items"], seam])))
+        refused_at_approve("long-2", "gate: long-2 was reviewed as an unchanged slice", "which is not a seam")
+        (two / "edl.json").write_text(edits[two])
+
+        # everything as it was signed: both clear, and what cleared is what was signed
+        out, stop = self.stage_it("long-1")
+        self.assertIsNone(stop, out)
+        out, stop = self.approve("long-2", self.day(7))
+        self.assertIsNone(stop, out)
+        self.made.remove(two, 51.5, 52.0)
+        refused_at_stage("long-2", "gate: long-2 was reviewed as an unchanged slice of round 1 of long")
+        (two / "edl.json").write_text(edits[two])
+        self.assertIsNone(self.stage_it("long-2")[1])
+        self.assertEqual(self.look(), {"long-1": ("in", None), "long-2": ("in", None)})
+
+    def test_what_the_guest_signed_is_what_is_on_the_workstation_and_what_it_cites_is_in_the_archive(self):
+        """The signature is over the part's review record; an approval shown as unchanged stands on the
+        guest's approval of the whole recording, cited by key and hash. A record on the workstation that
+        is not the one signed, and a cited approval that is gone or is not those bytes, each refuse the
+        part at `approve` and at `stage`."""
+        g = self.guest("Grace Hopper")
+        gid = g["id"]
+        d, (one, two) = self.in_parts("long", g)
+        cfg = self.cfg("long-1")
+        key = f"guests/{gid}/episodes/long/approval.json"
+
+        def why():
+            found = self.stage.guests_of(cfg, self.s3, "archive-test")
+            return self.stage.cited(found, one, cfg, self.s3, "archive-test")
+
+        self.assertEqual(why(), [])
+        self.assertEqual(self.stage.cited([], d, self.cfg("long"), self.s3, "archive-test"), [], "not a part")
+        # the record on this machine is not the one signed
+        record = (one / "out" / "review.json").read_text()
+        (one / "out" / "review.json").write_text(json.dumps({**json.loads(record), "title": "Another title"}))
+        self.assertIn("signed a record of round 1 of long-1 that is not the one on this machine", why()[0])
+        out, stop = self.approve("long-1", self.day())
+        self.assertIn("the office's records do not clear this episode", stop)
+        self.assertIn("gate: Grace Hopper signed a record of round 1 of long-1 that is not the one on", out)
+        (one / "out" / "review.json").write_text(record)
+        # the approval it stands on: gone from the archive, then other bytes
+        held = FakeR2.state["objects"].pop(key)
+        self.assertIn(f"stands on their approval of round 1 of long, and {key} is not in the archive", why()[0])
+        FakeR2.state["objects"][key] = {**held, "body": held["body"] + b"\n"}
+        self.assertIn("in the archive is not the file their approval of the part cites", why()[0])
+        out, stop = self.approve("long-1", self.day())
+        self.assertIn("the office's records do not clear this episode", stop)
+        FakeR2.state["objects"][key] = held
+        # the whole recording's record on this machine is not the one that approval signed
+        was = (d / "out" / "review.json").read_text()
+        (d / "out" / "review.json").write_text(json.dumps({**json.loads(was), "title": "Another"}))
+        self.assertIn("what they signed then is not the review record of long on this machine", why()[0])
+        (d / "out" / "review.json").write_text(was)
+        self.assertEqual(why(), [])
+        # approved, then the cited approval changes before the part is staged
+        out, stop = self.approve("long-1", self.day())
+        self.assertIsNone(stop, out)
+        FakeR2.state["objects"][key] = {**held, "body": held["body"] + b"\n"}
+        out, stop = self.stage_it("long-1")
+        self.assertEqual(stop, "error: the office's records do not clear this render: it stays off the media host")
+        self.assertIn("in the archive is not the file their approval of the part cites", out)
+        self.assertNotIn("episodes/long-1/out/staged.json", FakeR2.state["objects"])
+        FakeR2.state["objects"][key] = held
+        self.assertIsNone(self.stage_it("long-1")[1])
+
+    # ── a part by itself ──
+    def test_a_part_arrives_while_a_later_part_is_still_under_review(self):
+        """Part 2 is cut after the guest signed, so it goes for review again and waits for them. Part 1 is
+        approved, staged and brought in meanwhile; part 2 cannot be approved until its new round is
+        signed, and then it is, as the part reviewed in full that it now is, with the next number."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        d, (one, two) = self.in_parts("long", g)
+        self.made.remove(two, 51.5, 52.0)
+        rev = self.round("long-2")
+        self.assertEqual((rev["round"], rev["split"]["verdict"]), (2, "fresh"))
+        s = self.parts.the_split(c, g["id"], "long")
+        self.assertEqual(self.parts.standing(c, g["id"], s)["state"], "held", "part 2 is not yet sent to its guest")
+
+        out, stop = self.approve("long-1", self.day())
+        self.assertIsNone(stop, out)
+        self.assertIsNone(self.stage_it("long-1")[1])
+        self.assertEqual(self.look(), {"long-1": ("in", None)})
+        self.assertEqual(self.numbers(), {"long-1": "11"})
+
+        out, stop = self.approve("long-2", self.day(7))
+        self.assertIn("the office's records do not clear this episode", stop)
+        self.assertIn("gate: Grace Hopper approved round 1; the render here is round 2", out)
+        self.send(g, "long")
+        self.assertEqual(self.parts.standing(c, g["id"], s)["state"], "open")
+        self.assertEqual(self.look(), {}, "part 1 is in, whatever part 2 waits for")
+        self.sign(g, "long")
+        out, stop = self.approve("long-2", self.day(7))
+        self.assertIsNone(stop, out)
+        ok = self.cfg("long-2")["approved"]
+        self.assertEqual((ok["number"], ok["review"], ok["split"]["verdict"]), ("12", 2, "fresh"))
+        self.assertNotIn("cites", ok["guests"][0], "reviewed in full: it stands on its own signature")
+        self.assertIsNone(self.stage_it("long-2")[1])
+        self.assertEqual(self.look(), {"long-2": ("in", None)})
+        self.assertEqual(self.numbers(), {"long-1": "11", "long-2": "12"})
+
+    def test_the_third_part_approved_weeks_later_takes_the_number_after_an_episode_in_between(self):
+        """Three parts signed once. The first two are approved a week apart; an episode that has nothing
+        to do with them is approved next; the third part is approved after that, with no second signature
+        and its proof read again. The numbers are 11, 12, 13 and 14 in that order, the third part is
+        refused a date that would put it out before the episode numbered ahead of it, and all four come
+        in."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        d, (one, two, three) = self.in_parts("long", g, ats=[self.AT, "last question where to start"])
+        out, stop = self.approve("long", self.day())
+        self.assertIn("long is in 3 parts (long-1, long-2, long-3)", stop)
+        self.assertIn(f"part 2  long-2  {self.said(7)}, proposed: the week after part 1", out)
+        self.assertIn(f"part 3  long-3  {self.said(14)}, proposed: the week after part 2", out)
+        for slug, days in (("long-1", 0), ("long-2", 7)):
+            out, stop = self.approve(slug, self.day(days))
+            self.assertIsNone(stop, out)
+        out, stop = self.approve("long")
+        self.assertIn(f"part 3  long-3  {self.said(14)}, proposed: the week after part 2", out)
+
+        other = self.recording("other")  # the hosts' own, and whole
+        self.render("other")
+        out, stop = self.approve("other", self.day(16))
+        self.assertIsNone(stop, out)
+        self.assertIn("episode 13, minted (taken: 10, 11, 12)", out)
+        self.assertNotIn("split", self.cfg("other")["approved"])
+
+        signed = c.execute("SELECT COUNT(*) FROM approval").fetchone()[0]
+        out, stop = self.approve("long-3", self.day(14))
+        self.assertEqual(stop, "error: the order of the parts does not clear long-3: nothing written")
+        self.assertIn(f"gate: episode 13 (other) goes out on {self.day(16)}, after {self.day(14)}, and this", out)
+        self.assertIn("part would be episode 14: numbers follow the order of release", out)
+        self.assertNotIn("approved", self.cfg("long-3"))
+        out, stop = self.approve("long-3", self.day(28))
+        self.assertIsNone(stop, out)
+        self.assertIn("part 3 of 3 of long: an unbroken slice of round 1 of long", out)
+        self.assertIn("episode 14, minted (taken: 10, 11, 12, 13)", out)
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM approval").fetchone()[0], signed, "no second signature")
+        self.assertEqual(
+            [self.cfg(s)["approved"]["number"] for s in ("long-1", "long-2", "other", "long-3")],
+            ["11", "12", "13", "14"],
+        )
+        # a host who names the number has said where it goes, and a number in use is still refused
+        out, stop = self.approve("long-3", self.day(14), "--number", "13", "--dry-run")
+        self.assertIn("episode 13 is other; this is long-3", stop)
+
+        for slug in ("long-1", "long-2", "other", "long-3"):
+            out, stop = self.stage_it(slug)
+            self.assertIsNone(stop, out)
+        self.assertEqual(
+            {k: v[0] for k, v in self.look().items()}, dict.fromkeys(("long-1", "long-2", "long-3", "other"), "in")
+        )
+        self.assertEqual(self.numbers(), {"long-1": "11", "long-2": "12", "other": "13", "long-3": "14"})
+        self.assertTrue(other.exists())
+
+    def test_a_part_is_refused_a_release_date_before_the_part_ahead_of_it(self):
+        """At `approve`, whichever of the two parts moves; at `stage`, when a date was changed by hand
+        after the approval; and at the arrival, when what is staged is out of order with what the ledger
+        holds or with what comes in beside it. A part staged before the part ahead of it waits for that
+        one, and comes in with it."""
+        d, (one, two) = self.in_parts("solo")
+        for slug, days in (("solo-1", 0), ("solo-2", 7)):
+            out, stop = self.approve(slug, self.day(days))
+            self.assertIsNone(stop, out)
+        # approve: the part ahead moved past the part behind, and the part behind moved before it
+        out, stop = self.approve("solo-1", self.day(8))
+        self.assertEqual(stop, "error: the order of the parts does not clear solo-1: nothing written")
+        self.assertIn(f"gate: part 2 (solo-2) goes out on {self.day(7)}, before {self.day(8)}, which is asked for", out)
+        out, stop = self.approve("solo-2", self.day(-1))
+        self.assertIn(f"gate: part 1 (solo-1) goes out on {self.day()}, after {self.day(-1)}", out)
+        self.assertEqual(self.cfg("solo-1")["approved"]["release"], self.day())
+        self.assertEqual(self.cfg("solo-2")["approved"]["release"], self.day(7))
+        self.assertEqual(self.split.sequence(two, release=self.day()), [], "the same day is not before")
+        self.assertEqual(self.split.sequence(d, release=self.day()), [], "not a part")
+
+        # the part behind, staged first: it waits for the part ahead, and a host may bring it in
+        self.assertIsNone(self.stage_it("solo-2")[1])
+        state, why = self.look()["solo-2"]
+        self.assertEqual(state, "waiting")
+        self.assertIn("part 1 of solo is not in yet, and a part does not come in before the part ahead of it", why)
+        self.assertEqual(self.numbers(), {})
+        self.assertIsNone(self.stage_it("solo-1")[1])
+        self.assertEqual(self.look(), {"solo-1": ("in", None), "solo-2": ("in", None)})
+
+        # stage: a date changed by hand after the approval
+        cfg = self.cfg("solo-1")
+        cfg["approved"]["release"] = cfg["release"] = self.day(9)
+        (one / "episode.json").write_text(json.dumps(cfg))
+        self.render("solo-1")
+        out, stop = self.stage_it("solo-1")
+        self.assertEqual(stop, "error: the split does not clear solo-1: it stays out of the archive")
+        self.assertIn(f"gate: part 2 (solo-2) goes out on {self.day(7)}, before {self.day(9)}", out)
+
+        # the arrival: part 1 staged for a day after part 2's, which the ledger holds
+        self.staged_again("solo-1", "2027-02-01T10:00:00", release=self.day(9), date=self.day(9))
+        state, why = self.look()["solo-1"]
+        self.assertEqual(state, "refused")
+        self.assertIn(f"it is part 1 of solo and is for {self.day(9)}, and part 2 (solo-2) is for {self.day(7)}", why)
+        self.assertIn("a part is never released before the part ahead of it", why)
+        row = self.conn.execute("SELECT release FROM episode WHERE slug='solo-1'").fetchone()
+        self.assertEqual(row["release"], self.day(), "the ledger keeps what it had")
+        # both moved in one pass, in order: both come in
+        self.staged_again("solo-2", "2027-02-01T10:05:00", release=self.day(16), date=self.day(16))
+        self.assertEqual(self.look(), {"solo-1": ("in", None), "solo-2": ("in", None)})
+        # both in one pass and out of order with each other: neither
+        self.staged_again("solo-1", "2027-02-02T10:00:00", release=self.day(30), date=self.day(30))
+        self.staged_again("solo-2", "2027-02-02T10:05:00", release=self.day(23), date=self.day(23))
+        found = self.look()
+        self.assertEqual((found["solo-1"][0], found["solo-2"][0]), ("refused", "refused"))
+        # numbers follow the order the parts go out in
+        self.staged_again("solo-1", "2027-02-03T10:00:00", release=self.day(9), date=self.day(9))
+        self.staged_again("solo-2", "2027-02-03T10:05:00", release=self.day(16), date=self.day(16), number="9")
+        found = self.look()
+        self.assertEqual(found["solo-1"][0], "refused")
+        self.assertIn("it is part 2 of solo as episode 9, and part 1 (solo-1) is episode 11", found["solo-2"][1])
+
+    # ── the recording, once ──
+    def test_the_recording_is_planned_and_sent_once_for_all_its_parts(self):
+        """Every part names the same objects for the recording, under the recording's own slug; the first
+        part staged sends them and leaves a record beside the recording; the next finds the record, asks
+        the archive whether each is there, and sends none; every staged record says where the recording
+        is. An object gone from the archive, or a track that is not the size recorded, and it goes up
+        again."""
+        d, (one, two) = self.in_parts("solo")
+        tracks = ["sources/solo/tracks/ann.wav", "sources/solo/tracks/bo.wav"]
+
+        def source(part):
+            items = self.stage.plan(part, self.cfg(part.name), lambda msg: None)
+            return sorted(key for _, key, _, _ in items if key.startswith("sources/"))
+
+        self.assertEqual((source(one), source(two)), (tracks, tracks), "one recording, whichever part names it")
+        for slug, days in (("solo-1", 0), ("solo-2", 7)):
+            out, stop = self.approve(slug, self.day(days))
+            self.assertIsNone(stop, out)
+        out, stop = self.tool("stage", "solo-2", "--dry-run")
+        self.assertIn("the recording (2 object(s), 0.00 GB) goes to sources/solo/, once for every part of solo", out)
+
+        out, stop = self.stage_it("solo-1")
+        self.assertIsNone(stop, out)
+        self.assertEqual(sorted(k for k in self.s3.sent if k.startswith("sources/")), tracks)
+        kept = json.loads((d / "archived.json").read_text())
+        self.assertEqual(
+            (kept["slug"], kept["source"]["by"], sorted(kept["source"]["files"])), ("solo", "solo-1", tracks)
+        )
+        self.assertEqual(kept["source"]["files"][tracks[0]]["bytes"], 100)
+        first = json.loads((one / "out" / "staged.json").read_text())
+        shas = {key: hashlib.sha256((d / "source" / key.rsplit("/", 1)[1]).read_bytes()).hexdigest() for key in tracks}
+        self.assertEqual(first["source"], {"of": "solo", "by": "solo-1", "at": first["at"], "files": shas})
+
+        sent = len(self.s3.sent)
+        out, stop = self.stage_it("solo-2")
+        self.assertIsNone(stop, out)
+        self.assertIn("is in the archive already, under sources/solo/: sent with solo-1 on", out)
+        self.assertIn("and not sent again", out)
+        self.assertEqual([k for k in self.s3.sent[sent:] if k.startswith("sources/")], [], "not sent again")
+        second = json.loads((two / "out" / "staged.json").read_text())
+        self.assertEqual(second["source"], first["source"], "and the part says where it is")
+        self.assertEqual(sorted(k for k in FakeR2.state["objects"] if k.startswith("sources/")), tracks)
+        self.assertEqual(source(two), tracks, "the plan still names it; it is the staging that leaves it out")
+
+        # an object the archive no longer holds as recorded: the recording goes up again
+        del FakeR2.state["objects"][tracks[0]]
+        sent = len(self.s3.sent)
+        out, stop = self.stage_it("solo-2")
+        self.assertIsNone(stop, out)
+        self.assertIn(f"the archive does not hold {tracks[0]} as archived.json records it", out)
+        self.assertEqual([k for k in self.s3.sent[sent:] if k.startswith("sources/")], [tracks[0]])
+        # a track that is not the size recorded: the record is not believed
+        (d / "source" / "bo.wav").write_bytes(b"\0" * 121)
+        cfg = self.cfg("solo-2")
+        self.assertIsNone(self.stage.source_kept(two, cfg, self.stage.source_items(two, cfg, lambda msg: None)[0]))
+        # told to leave the recording out: no word of it in the record
+        self.assertIsNone(self.stage_it("solo-2", "--no-source")[1])
+        self.assertNotIn("source", json.loads((two / "out" / "staged.json").read_text()))
+
+    # ── nobody to carry an approval from ──
+    def test_the_hosts_own_recording_goes_out_in_parts_with_no_guest(self):
+        """A recording with no guest, split: there is no review and no signature, the proof says so
+        ("unreviewed") and stands in nobody's way; each part is approved with its date and its number,
+        the recording itself is refused, and the parts are staged and come in."""
+        d, (one, two) = self.in_parts("solo")
+        self.assertEqual(self.split.proof(one)["verdict"], "unreviewed")
+        out, stop = self.approve("solo", self.day())
+        self.assertIn("solo is in 2 parts (solo-1, solo-2) and is never approved itself", stop)
+        self.assertIn(f"part 2  solo-2  {self.said(7)}, proposed: the week after part 1", out)
+        out, stop = self.approve("solo-1", self.day())
+        self.assertIsNone(stop, out)
+        self.assertIn("part 1 of 2 of solo: ", out)
+        self.assertNotIn("gate:", out)
+        out, stop = self.approve("solo-2", self.day(7))
+        self.assertIsNone(stop, out)
+        for k, slug in ((1, "solo-1"), (2, "solo-2")):
+            ok = self.cfg(slug)["approved"]
+            self.assertEqual((ok["number"], ok["guests"], ok["review"]), (str(10 + k), [], None))
+            self.assertEqual(
+                {x: v for x, v in ok["split"].items() if x != "checked"},
+                {"of": "solo", "part": k, "parts": 2, "round": None, "verdict": "unreviewed"},
+            )
+            self.assertNotIn("waived", ok)
+            out, stop = self.stage_it(slug)
+            self.assertIsNone(stop, out)
+            self.assertNotIn("gate:", out)
+        self.assertEqual(self.look(), {"solo-1": ("in", None), "solo-2": ("in", None)})
+        self.assertEqual(self.numbers(), {"solo-1": "11", "solo-2": "12"})
+        held = self.conn.execute("SELECT release_json FROM episode WHERE slug='solo-2'").fetchone()[0]
+        self.assertEqual(json.loads(held)["split"], {"of": "solo", "part": 2, "parts": 2})
+        # the recording itself, staged whole before it was split and still in the archive: not beside its parts
+        whole = json.loads(held)
+        del whole["split"]
+        whole["slug"] = whole["episode"]["slug"] = "solo"
+        whole["episode"].update(number="13", guid="g-solo", release=self.day(21), date=self.day(21))
+        raw = json.dumps(whole).encode()
+        listed = {"episodes/solo/out/release.json": {"sha256": hashlib.sha256(raw).hexdigest(), "state": "put"}}
+        record = {"slug": "solo", "at": "2026-12-20T10:00:00", "approved": {}, "media": {}, "archive": listed}
+        self.client.put_bytes("episodes/solo/out/release.json", raw, "application/json")
+        self.client.put_bytes("episodes/solo/out/staged.json", json.dumps(record).encode(), "application/json")
+        state, why = self.look()["solo"]
+        self.assertEqual(state, "refused")
+        self.assertIn("solo is in parts here (solo-1, solo-2), and a recording does not go out whole beside its", why)
+        self.assertEqual(self.numbers(), {"solo-1": "11", "solo-2": "12"})
+        # a part cut since it was approved: its deliverables are not the ones approved, as for any episode
+        self.made.remove(two, 51.5, 52.0)
+        self.render("solo-2")
+        out, stop = self.stage_it("solo-2")
+        self.assertEqual(stop, "error: the deliverables are not the ones approved: re-run release and approve again")
+
+    def test_a_recording_split_before_any_review_is_reviewed_in_full_and_carries_nothing(self):
+        """A guest's recording split before it ever went for review: each part goes for review as itself,
+        the guest is shown every part in full and signs once, and each approval cites no approval of the
+        whole recording, because there is none. The gates and the arrival ask for none."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        gid = g["id"]
+        d, (one, two) = self.in_parts("early", g, reviewed=False)
+        self.assertFalse((d / "out").exists(), "the recording never went for review")
+        self.assertIsNone(self.review.current(c, gid, "early"))
+        for k, slug in ((1, "early-1"), (2, "early-2")):
+            rev = json.loads((self.work / slug / "out" / "review.json").read_text())
+            self.assertEqual(
+                (rev["split"]["verdict"], rev["split"]["carries"], rev["split"]["round"]), ("unreviewed", False, None)
+            )
+            a = json.loads(FakeR2.state["objects"][f"guests/{gid}/episodes/{slug}/approval.json"]["body"])
+            self.assertEqual((a["split"]["shown"], a["split"]["verdict"]), ("in full", "unreviewed"))
+            self.assertEqual(a["split"]["parent"]["approval"], None)
+            out, stop = self.approve(slug, self.day(7 * (k - 1)))
+            self.assertIsNone(stop, out)
+            self.assertNotIn("gate:", out)
+            ok = self.cfg(slug)["approved"]
+            self.assertEqual((ok["number"], ok["review"], ok["split"]["verdict"]), (str(10 + k), 1, "unreviewed"))
+            self.assertNotIn("cites", ok["guests"][0])
+            self.assertNotIn("waived", ok)
+            out, stop = self.stage_it(slug)
+            self.assertIsNone(stop, out)
+        self.assertEqual(self.look(), {"early-1": ("in", None), "early-2": ("in", None)})
+        self.assertEqual(self.numbers(), {"early-1": "11", "early-2": "12"})
+        out, stop = self.approve("early", self.day())
+        self.assertIn("early is in 2 parts (early-1, early-2) and is never approved itself", stop)
+        out, stop = self.tool("stage", "early", "--review")
+        self.assertIn("early is in 2 parts (early-1, early-2) and is not sent for review again: it is what", stop)
+        # a part cut after it was signed is refused like any episode whose edit is not the one reviewed
+        self.made.remove(two, 51.5, 52.0)
+        out, stop = self.approve("early-2", self.day(7))
+        self.assertIn("gate: edl.json is not the one reviewed in round 1", out)
+        self.assertIn("the office's records do not clear this episode", stop)
+
+    # ── what the engine will not bring in ──
+    def test_a_part_that_cites_what_the_engine_does_not_hold_does_not_arrive(self):
+        """The arrival holds a part's approval to the ledger: the approval of the whole recording it
+        stands on is one this engine took, of the round cited, and its copy in the archive is the one
+        cited. Each failure is a refusal with its reason, looked at again every pass, and the part comes
+        in once the records agree. A staged record that does not say it is the part its guest signed is
+        refused too."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        gid = g["id"]
+        d, (one, two) = self.in_parts("long", g)
+        for slug, days in (("long-1", 0), ("long-2", 7)):
+            self.assertIsNone(self.approve(slug, self.day(days))[1])
+        self.assertIsNone(self.stage_it("long-1")[1])
+        key = f"guests/{gid}/episodes/long/approval.json"
+        held = FakeR2.state["objects"][key]
+
+        # the copy in the archive is not the one cited, then is not there
+        FakeR2.state["objects"][key] = {**held, "body": held["body"] + b"\n"}
+        state, why = self.look()["long-1"]
+        self.assertEqual(state, "refused")
+        self.assertIn(
+            "Grace Hopper's approval of long in the archive is not the one their approval of long-1 cites", why
+        )
+        del FakeR2.state["objects"][key]
+        state, why = self.look()["long-1"]
+        self.assertEqual(state, "refused")
+        self.assertIn("approval of long, which their approval of long-1 stands on, is not in the archive", why)
+        FakeR2.state["objects"][key] = held
+
+        # the ledger holds no such approval: another engine's, or a ledger restored from before it
+        row = dict(c.execute("SELECT * FROM approval WHERE guest=? AND slug='long'", (gid,)).fetchone())
+        c.execute("DELETE FROM approval WHERE id=?", (row["id"],))
+        state, why = self.look()["long-1"]
+        self.assertEqual(state, "refused")
+        self.assertIn(
+            "approval of long-1 stands on their approval of round 1 of long, and this engine holds no such approval",
+            why,
+        )
+        self.assertEqual(self.numbers(), {})
+        shown = self.conn.execute("SELECT state, why FROM arrival WHERE slug='long-1'").fetchone()
+        self.assertEqual(
+            (shown["state"], shown["why"]), ("refused", why), "said on the Episodes screen as any refusal is"
+        )
+        # one this engine took, of another record than the one cited
+        c.execute(
+            f"INSERT INTO approval ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+            [*({**row, "sha256": "0" * 64}).values()],
+        )
+        state, why = self.look()["long-1"]
+        self.assertIn("stands on an approval of round 1 of long that is not the one this engine recorded", why)
+        c.execute("UPDATE approval SET sha256=? WHERE id=?", (row["sha256"], row["id"]))
+
+        # the staged record does not say it is that part
+        r = json.loads(FakeR2.state["objects"]["episodes/long-1/out/release.json"]["body"])
+        self.assertEqual(r["split"], {"of": "long", "part": 1, "parts": 2})
+        self.staged_again("long-1", "2027-02-01T10:00:00")
+        raw = FakeR2.state["objects"]["episodes/long-1/out/release.json"]["body"]
+        bare = json.dumps({k: v for k, v in json.loads(raw).items() if k != "split"}).encode()
+        staged = json.loads(FakeR2.state["objects"]["episodes/long-1/out/staged.json"]["body"])
+        staged["archive"]["episodes/long-1/out/release.json"]["sha256"] = hashlib.sha256(bare).hexdigest()
+        self.client.put_bytes("episodes/long-1/out/release.json", bare, "application/json")
+        self.client.put_bytes("episodes/long-1/out/staged.json", json.dumps(staged).encode(), "application/json")
+        state, why = self.look()["long-1"]
+        self.assertEqual(state, "refused")
+        self.assertIn("approved long-1 as part 1 of 2 of long, and the staged record says it is not a part", why)
+
+        # as it was staged: it comes in, and the part behind it after
+        self.assertIsNone(self.stage_it("long-1")[1])
+        self.assertEqual(self.look(), {"long-1": ("in", None)})
+        self.assertIsNone(self.stage_it("long-2")[1])
+        self.assertEqual(self.look(), {"long-2": ("in", None)})
+        # the check by itself, as the files' publisher makes it with no staged record read
+        for slug in ("long-1", "long-2"):
+            self.arrive.check_guest(c, self.client, slug, self.cfg(slug)["approved"]["guests"][0])
+
+    def test_a_part_of_a_split_its_guest_refused_does_not_arrive(self):
+        """The guest signed both parts; part 2 was cut and sent again, and this time they said the episode
+        should go out whole. Part 1, approved and staged on the signature they gave before, is refused at
+        the arrival with that reason, until they approve the parts again."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        gid = g["id"]
+        d, (one, two) = self.in_parts("long", g)
+        self.assertIsNone(self.approve("long-1", self.day())[1])
+        self.assertIsNone(self.stage_it("long-1")[1])
+        self.made.remove(two, 51.5, 52.0)
+        self.round("long-2")
+        self.send(g, "long")
+        form = {**self.answers(g, "long"), "whole": "yes", "text": "Put it out whole after all."}
+        told = self.parts.refuse(c, g, form, "203.0.113.9", "a phone")
+        self.assertTrue(told["whole"])
+        state, why = self.look()["long-1"]
+        self.assertEqual(state, "refused")
+        self.assertIn("Grace Hopper said on ", why)
+        self.assertIn("that long should go out whole, and has not approved its parts since", why)
+        self.assertEqual(self.numbers(), {})
+        with self.assertRaises(self.arrive.Verdict):
+            self.arrive.check_guest(c, self.client, "long-1", self.cfg("long-1")["approved"]["guests"][0])
+        # sent again and signed: the parts go out after all
+        self.send(g, "long")
+        self.assertEqual(self.look()["long-1"][0], "refused", "sent again is not signed again")
+        self.sign(g, "long")
+        self.assertEqual(self.look(), {"long-1": ("in", None)})
+        self.assertIsNotNone(gid)
+
+    # ── everything that is not a part ──
+    def test_an_ordinary_episode_and_one_approved_before_the_gates_go_through_as_before(self):
+        """An episode that is neither a part nor a recording in parts: approved with today's rules and
+        with a record as `approve` wrote it before any of this (no "split", no "cites"), it has its
+        recording under its own slug, no word of a recording elsewhere in its staged record, and it
+        arrives. `--release` still defaults to today for it."""
+        c = self.conn
+        g = self.guest("Grace Hopper")
+        gid = g["id"]
+        d = self.whole(g, "plain")
+        for host in ("James", "Abrar"):
+            self.review.approve_as_host(c, g, "plain", host, f"{host.lower()}@agentsee.work", "203.0.113.1", "a desk")
+        self.assertIsNone(self.split.family(d))
+        self.assertEqual((self.split.gate(d), self.split.sequence(d), self.split.whole_refusal(d)), ([], [], []))
+        out, stop = self.approve("plain", None, "--dry-run")
+        self.assertIsNone(stop, out)
+        self.assertNotIn("part ", out)
+        out, stop = self.approve("plain", self.day())
+        self.assertIsNone(stop, out)
+        ok = self.cfg("plain")["approved"]
+        self.assertEqual(
+            sorted(ok), ["at", "by", "files", "guests", "hosts", "number", "release", "review"], "the record as it was"
+        )
+        self.assertEqual(
+            sorted(ok["guests"][0]), ["approval", "at", "id", "name", "round", "sha256"], "and each guest's entry"
+        )
+        self.assertEqual(ok["number"], "11")
+        out, stop = self.stage_it("plain")
+        self.assertIsNone(stop, out)
+        self.assertNotIn("the recording (", out)
+        staged = json.loads((d / "out" / "staged.json").read_text())
+        self.assertNotIn("source", staged)
+        self.assertFalse((d / "archived.json").exists())
+        self.assertEqual(
+            sorted(k for k in FakeR2.state["objects"] if k.startswith("sources/")),
+            ["sources/plain/tracks/ann.wav", "sources/plain/tracks/bo.wav"],
+        )
+        self.assertEqual(self.look(), {"plain": ("in", None)})
+        a = json.loads(FakeR2.state["objects"][f"guests/{gid}/episodes/plain/approval.json"]["body"])
+        self.assertNotIn("split", a)
+        self.arrive.check_guest(c, self.client, "plain", ok["guests"][0])
+        # staged again, sending the recording again as an episode always has
+        sent = len(self.s3.sent)
+        self.assertIsNone(self.stage_it("plain")[1])
+        self.assertEqual(self.s3.sent[sent:], ["episodes/plain/out/staged.json"], "what is there by its hash is left")
+        # the hosts' own, with no date given: today, as before
+        self.recording("own")
+        self.render("own")
+        out, stop = self.approve("own")
+        self.assertIsNone(stop, out)
+        self.assertEqual(self.cfg("own")["approved"]["release"], dt.date.today().isoformat())
+        self.assertEqual(self.cfg("own")["approved"]["number"], "12")
+
+
 class SeamTest(unittest.TestCase):
     """A made seam laid into a part of a split recording (AGE-169), on SplitTest's made-up recording: what
     the edit, the proof, the words, the chapters and the notes make of one. No media: laying the files and
