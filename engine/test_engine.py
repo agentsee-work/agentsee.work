@@ -14455,6 +14455,143 @@ class SplitGatesTest(unittest.TestCase):
         self.assertEqual(self.look(), {"solo-1": ("in", None)})
 
 
+class QcRowsTest(unittest.TestCase):
+    """What a render that writes only some of the files keeps of the last one's out/qc.json (AGE-172):
+    the rows about the files it does not write, while each is still the file that was measured. On made-up
+    files: the renders themselves need ffmpeg and are checked on a real episode."""
+
+    @classmethod
+    def setUpClass(cls):
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+        spec = importlib.util.spec_from_file_location("eplib", tools / "eplib.py")
+        cls.eplib = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.eplib)
+
+    SOUND = {
+        "speaker_ann": {"gain_db": 1.2, "speech_seconds": 900.0},
+        "speaker_bob": {"gain_db": -0.4, "speech_seconds": 700.0},
+        "dialogue_bus": {"lufs": -18.0, "tp": -3.0},
+        "dialogue": {"lufs": -16.1, "tp": -1.2, "lra": 5.0},
+        "episode_wav": {"lufs": -16.0, "tp": -1.0},
+    }
+    MP3 = {"episode_mp3": {"lufs": -16.1, "tp": -0.9}, "mp3_chapters": 9}
+    VIDEO = {
+        "episode_mp4": {"lufs": -16.2, "tp": -1.0},
+        "episode_mp4_duration": 1812.4,
+        "episode_mp4_dips": [],
+        "picture": {"checked": 24, "wrong": []},
+        "framing": None,
+        "travel": {"cards": 8, "seconds": 2.0, "off": []},
+    }
+    OTHER = {"slug": "ep9", "rendered": "2027-01-01T10:00:00", "timings": {"dialogue_in": 6.0}, "captions": 412}
+
+    def rendered(self, tmp, rows, names, stamped=True):
+        """An out/ folder as a render leaves it: the files, then qc.json with these rows, written last."""
+        out = pathlib.Path(tmp)
+        for i, name in enumerate(names):
+            (out / name).write_bytes(b"x" * (100 + i))
+        qc = {**self.OTHER, **rows}
+        if stamped:
+            qc["files"] = {n: self.eplib.qc_stamp(out / n, qc["rendered"]) for n in names}
+        self.eplib.save_json(out / "qc.json", qc)
+        return out, qc
+
+    def again(self, path, data=b"another render"):
+        """The file written again, at a later moment whatever the clock's grain."""
+        was = path.stat().st_mtime_ns
+        path.write_bytes(data)
+        os.utime(path, ns=(was + 5_000_000_000, was + 5_000_000_000))
+
+    def test_the_rows_of_each_file_are_told_apart(self):
+        qc = {**self.OTHER, **self.SOUND, **self.MP3, **self.VIDEO}
+        rows = {name: set(self.eplib.qc_rows(qc, name)) for name in self.eplib.QC_ROWS}
+        self.assertEqual(rows["episode.wav"], set(self.SOUND), "each speaker's gain goes with the mix")
+        self.assertEqual(rows["episode.mp3"], set(self.MP3))
+        self.assertEqual(rows["episode.mp4"], set(self.VIDEO))
+        self.assertFalse(set(self.OTHER) & set().union(*rows.values()), "timings and the text's rows are no file's")
+
+    def test_a_video_only_run_keeps_what_the_sound_measured(self):
+        """The fault: --audio-only, then --video-only, and qc.json had no dialogue, wav, mp3 or gains in it."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out, was = self.rendered(tmp, {**self.SOUND, **self.MP3}, ["episode.wav", "episode.mp3"])
+            rows, stamps, left = self.eplib.qc_kept(was, out, ["episode.wav", "episode.mp3"])
+            self.assertEqual(rows, {**self.SOUND, **self.MP3})
+            self.assertEqual(stamps, was["files"], "with the stamps they were measured under, not new ones")
+            self.assertEqual(stamps["episode.wav"]["measured"], "2027-01-01T10:00:00")
+            self.assertEqual(left, [])
+
+    def test_an_audio_only_run_keeps_what_the_picture_measured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            names = ["episode.wav", "episode.mp3", "episode.mp4"]
+            out, was = self.rendered(tmp, {**self.SOUND, **self.MP3, **self.VIDEO}, names)
+            rows, stamps, left = self.eplib.qc_kept(was, out, ["episode.mp4"])
+            self.assertEqual(rows, self.VIDEO, "and nothing of the sound, which this run measures itself")
+            self.assertEqual(list(stamps), ["episode.mp4"])
+            self.assertEqual(left, [])
+
+    def test_a_file_written_again_since_loses_its_rows(self):
+        """A stale row must not survive as if fresh: another file of the same name is not the one measured."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out, was = self.rendered(tmp, {**self.SOUND, **self.MP3}, ["episode.wav", "episode.mp3"])
+            self.again(out / "episode.mp3")
+            rows, stamps, left = self.eplib.qc_kept(was, out, ["episode.wav", "episode.mp3"])
+            self.assertEqual(rows, self.SOUND, "the mix is still the one measured")
+            self.assertEqual(list(stamps), ["episode.wav"])
+            self.assertEqual(left, [("episode.mp3", "the file has been written again since it was measured")])
+            # the same bytes written again are another writing all the same: the stamp is not a hash
+            (out / "episode.wav").write_bytes((out / "episode.wav").read_bytes())
+            self.again(out / "episode.wav", (out / "episode.wav").read_bytes())
+            self.assertEqual(self.eplib.qc_kept(was, out, ["episode.wav"])[0], {})
+            # and the same moment with another length is another file too
+            out2, was2 = self.rendered(tmp, self.VIDEO, ["episode.mp4"])
+            st = (out2 / "episode.mp4").stat()
+            (out2 / "episode.mp4").write_bytes(b"longer than it was " * 20)
+            os.utime(out2 / "episode.mp4", ns=(st.st_atime_ns, st.st_mtime_ns))
+            self.assertEqual(self.eplib.qc_kept(was2, out2, ["episode.mp4"])[0], {})
+
+    def test_a_file_that_is_gone_loses_its_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, was = self.rendered(tmp, {**self.SOUND, **self.MP3}, ["episode.wav", "episode.mp3"])
+            (out / "episode.mp3").unlink()
+            rows, stamps, left = self.eplib.qc_kept(was, out, ["episode.wav", "episode.mp3"])
+            self.assertEqual((rows, list(stamps)), (self.SOUND, ["episode.wav"]))
+            self.assertEqual(left, [("episode.mp3", "the file is not there")])
+
+    def test_a_file_with_no_rows_is_nothing_to_keep_or_to_lose(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out, was = self.rendered(tmp, self.SOUND, ["episode.wav"])
+            self.assertEqual(self.eplib.qc_kept(was, out, ["episode.mp3", "episode.mp4"]), ({}, {}, []))
+
+    def test_a_record_from_before_the_stamps_goes_by_its_own_age(self):
+        """A qc.json with no `files` is older than this: a file no newer than it is the one it describes,
+        since a render writes qc.json last; a file written after it is not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            names = ["episode.wav", "episode.mp3"]
+            out, was = self.rendered(tmp, {**self.SOUND, **self.MP3}, names, stamped=False)
+            self.assertNotIn("files", was)
+            at = (out / "qc.json").stat().st_mtime_ns
+            for name in names:
+                os.utime(out / name, ns=(at - 60_000_000_000, at - 60_000_000_000))
+            rows, stamps, left = self.eplib.qc_kept(was, out, names)
+            self.assertEqual((rows, left), ({**self.SOUND, **self.MP3}, []))
+            st = (out / "episode.wav").stat()
+            self.assertEqual(
+                stamps["episode.wav"],
+                {"bytes": st.st_size, "mtime_ns": st.st_mtime_ns, "measured": "2027-01-01T10:00:00"},
+                "stamped now as the file it was taken for, under the render that measured it",
+            )
+            os.utime(out / "episode.wav", ns=(at + 60_000_000_000, at + 60_000_000_000))
+            rows, stamps, left = self.eplib.qc_kept(was, out, names)
+            self.assertEqual(rows, self.MP3)
+            self.assertEqual(left, [("episode.wav", "the file has been written again since it was measured")])
+
+    def test_assemble_keeps_and_stamps_by_these(self):
+        """assemble.py cannot be loaded here (numpy, ffmpeg), so its use of the three is read from its text."""
+        text = (pathlib.Path(__file__).resolve().parent.parent / "tools" / "assemble.py").read_text()
+        for name in ("qc_kept(was, out,", "qc_stamp(out / name", 'qc["files"] = '):
+            self.assertIn(name, text)
+
+
 class SeamTest(unittest.TestCase):
     """A made seam laid into a part of a split recording (AGE-169), on SplitTest's made-up recording: what
     the edit, the proof, the words, the chapters and the notes make of one. No media: laying the files and

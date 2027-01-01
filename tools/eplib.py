@@ -91,6 +91,65 @@ def save_json(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
+# The rows of out/qc.json that are measurements of one written file, by the file. A render that writes only
+# some of the files (assemble.py --audio-only, --video-only, --text-only) keeps the rows of the others, and
+# only while the file is still the one that was measured (qc_kept).
+QC_ROWS = {
+    "episode.wav": ("dialogue", "dialogue_bus", "episode_wav"),  # and each speaker_<name>
+    "episode.mp3": ("episode_mp3", "mp3_chapters"),
+    "episode.mp4": ("episode_mp4", "episode_mp4_duration", "episode_mp4_dips", "picture", "framing", "travel"),
+}
+
+
+def qc_rows(qc, name):
+    """The keys of a qc.json that describe the file of this name."""
+    return [k for k in qc if k in QC_ROWS[name] or (name == "episode.wav" and k.startswith("speaker_"))]
+
+
+def qc_stamp(path, measured):
+    """What tells a written file from another of the same name: its size and the moment it was written,
+    beside the time of the render that measured it. Not a hash: the video runs to gigabytes, and a file
+    written again over itself gets a new moment whatever it holds."""
+    st = pathlib.Path(path).stat()
+    return {"bytes": st.st_size, "mtime_ns": st.st_mtime_ns, "measured": measured}
+
+
+def qc_kept(was, out, names):
+    """The rows of the last render's qc.json to carry into this one, for the files this render does not
+    write: (rows, their stamps, [(file, why its rows were left behind)]).
+
+    A file's rows are kept while the file in out/ is the one they were measured on, by the stamp the
+    render that measured it left under `files`. A qc.json from before there were stamps has none, and
+    there a file no newer than the qc.json itself is taken as the one it describes: every render that
+    writes a file writes qc.json after it. Rows with no file, or with another file than the one measured,
+    are left behind and said so: a measurement of a file that is gone must not read as one of what is there.
+    """
+    out = pathlib.Path(out)
+    rows, stamps, left = {}, {}, []
+    for name in names:
+        keys = qc_rows(was, name)
+        if not keys:
+            continue
+        path = out / name
+        if not path.exists():
+            left.append((name, "the file is not there"))
+            continue
+        st = path.stat()
+        stamp = (was.get("files") or {}).get(name)
+        if stamp:
+            same = (stamp.get("bytes"), stamp.get("mtime_ns")) == (st.st_size, st.st_mtime_ns)
+        else:
+            qc = out / "qc.json"
+            same = qc.exists() and st.st_mtime_ns <= qc.stat().st_mtime_ns
+            stamp = {"bytes": st.st_size, "mtime_ns": st.st_mtime_ns, "measured": was.get("rendered")}
+        if not same:
+            left.append((name, "the file has been written again since it was measured"))
+            continue
+        rows.update({k: was[k] for k in keys})
+        stamps[name] = stamp
+    return rows, stamps, left
+
+
 def show_name():
     """The show's name from tools/show.json, where it is typed once."""
     p = ROOT / "tools" / "show.json"

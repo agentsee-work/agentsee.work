@@ -564,6 +564,19 @@ The whole mix is then limited, normalised once more, and *measured*. `qc.json`
 holds measurements of the written files. See `THEME-MUSIC.md` for why not
 the forecast.
 
+A render that writes only some of the files (`--audio-only`, `--video-only`,
+`--text-only`) keeps what the last render measured of the others, so
+`qc.json` always describes everything in `out/`. Under `files` it holds, for
+`episode.wav`, `episode.mp3` and `episode.mp4`, the size and the moment of
+writing of the file that was measured and the time of the render that
+measured it (`measured`). A partial run carries a file's rows over only
+while the file in `out/` still has that size and that moment; rows about a
+file that has since been written again, or is gone, are left out and the
+run says so. (A `qc.json` from before `files` existed is trusted for a file
+no newer than itself.) After `--audio-only` the video's rows are still
+those of the video in `out/`, which still carries the earlier mix: the two
+`measured` times tell which is the older.
+
 A seam (the made close or opening of a part) is measured the same way. Its
 file is measured as it will sit in the mix and given the gain that brings
 it to the cut dialogue's loudness; after the master, its stretch of the
