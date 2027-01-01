@@ -64,6 +64,7 @@ from eplib import (
     measure,
     need,
     normalise,
+    part_of,
     run,
     save_json,
     show_name,
@@ -295,10 +296,11 @@ def what_changed(old, new):
     return "changed: " + ", ".join(diff)
 
 
-def cut_audio(norm_path, edl):
+def cut_audio(norm_path, edl, ends=None):
     """The dialogue in output order, crossfaded across every join, silent
-    under the cards. See eplib.cut_with_crossfades for why 20 ms."""
-    return cut_with_crossfades(load_mono(norm_path), edl["items"], xf=0.02)
+    under the cards. See eplib.cut_with_crossfades for why 20 ms, and for
+    `ends`, which a part of a split recording needs."""
+    return cut_with_crossfades(load_mono(norm_path), edl["items"], xf=0.02, ends=ends)
 
 
 def music_and_mix(d, edl, dialogue, args, qc):
@@ -818,7 +820,10 @@ def main():
     else:
         print("dialogue")
         norm = dialogue_bus(d, m, words["words"], a, qc)
-        dialogue = cut_audio(norm, edl)
+        # a part starts and stops at a chapter's seam, against speech: 30 ms is half the fade that seam
+        # had, and the limiter must not push the end of it off the end of the file
+        part = part_of(d) is not None
+        dialogue = cut_audio(norm, edl, ends=0.03 if part else None)
         # levelled and limited now, on the cut, so the compressor's state
         # runs on across every join
         import soundfile as sf
@@ -827,7 +832,7 @@ def main():
         cut_raw = d / "mix" / f"dialogue-cut-raw{suffix}.wav"
         cut_norm = d / "mix" / f"dialogue-cut{suffix}.wav"
         sf.write(cut_raw, dialogue.astype(np.float32), RATE, subtype="FLOAT")
-        qc["dialogue"] = normalise(cut_raw, cut_norm, a.target, a.tp, limiter=True, compress=True)
+        qc["dialogue"] = normalise(cut_raw, cut_norm, a.target, a.tp, limiter=True, compress=True, in_time=part)
         cut_raw.unlink(missing_ok=True)
         dialogue = load_mono(cut_norm)
         print(

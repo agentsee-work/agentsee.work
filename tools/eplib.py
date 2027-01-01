@@ -206,7 +206,7 @@ def level_to(src, dst, target=-16.0):
     return measure(dst, target, -1.0)
 
 
-def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False):
+def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False, in_time=False):
     """Loudness-normalise a file to a file, then measure the file.
 
     loudnorm's linear mode is the one that leaves dynamics alone, and it
@@ -215,7 +215,13 @@ def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False):
     Raw dialogue needs ten or twenty dB and its peaks would. So with
     `limiter`, the gain is applied first and the peaks caught at a dB below
     the ceiling in a pass of their own, and only the small residual is left
-    for the linear pass, which then has the headroom to stay linear."""
+    for the linear pass, which then has the headroom to stay linear.
+
+    Each pass of the limiter hands the sound back 5 ms late (its attack is
+    its look-ahead) in a file of the same length, so the last 5 or 10 ms
+    fall off the end. An episode ends in quiet and loses nothing by it; a
+    part of a split recording ends against speech and loses the end of its
+    fade. `in_time` has the limiter make up its own delay."""
     m = measure(src, target, tp)
     if m is None:
         die(f"could not measure {src}")
@@ -235,7 +241,9 @@ def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False):
             chain = f"volume={gain:.2f}dB"
             if compress and i == 0:
                 chain += "," + COMPRESSOR
-            chain += f",alimiter=limit={lin:.4f}:level=false:attack=5:release=150"
+            chain += f",alimiter=limit={lin:.4f}:level=false:attack=5:release=150" + (
+                ":latency=true" if in_time else ""
+            )
             run(["ffmpeg", "-nostdin", "-y", "-i", work, "-af", chain, "-ar", RATE, "-c:a", "pcm_s24le", tmps[i]])
             m = measure(tmps[i], target, tp)
             work = tmps[i]
@@ -919,7 +927,7 @@ def snap_quiet(env, t, before, after, hop=ENV_HOP):
     return (i0 + int(np.argmin(env[i0 : i1 + 1]))) * hop / RATE
 
 
-def cut_with_crossfades(x, items, xf=0.02):
+def cut_with_crossfades(x, items, xf=0.02, ends=None):
     """Concatenate kept stretches of a mono track with a short equal-power
     crossfade at every join, so no cut clicks and none is heard as a cut.
 
@@ -929,7 +937,16 @@ def cut_with_crossfades(x, items, xf=0.02):
     expects. A `card` item is silence of its length, with the fades on
     either side of it. An item may name its own fades, `xf_in` and
     `xf_out`: cut.py gives a join across a pause or a chapter seam, where
-    both sides are quiet, a longer one than a join against a word."""
+    both sides are quiet, a longer one than a join against a word.
+
+    The first stretch has nothing before it to cross with and the last
+    nothing after, so half of each of those fades falls outside the result
+    and is lost: the sound starts and stops at half its level. An episode
+    begins and ends in the quiet cut.py looks for, where that is nothing. A
+    part of a split recording begins and ends at a chapter's seam, against
+    speech, where it is a tick. `ends` (seconds) is for that: the first
+    stretch fades in from nothing and the last out to nothing over this
+    long, inside their own length."""
     import math
 
     import numpy as np
@@ -940,12 +957,14 @@ def cut_with_crossfades(x, items, xf=0.02):
     total = sum((it["t1"] - it["t0"]) if it["type"] == "src" else it["dur"] for it in items)
     out = np.zeros(int(round(total * RATE)) + int(0.5 * RATE))
     pos = 0
-    for it in items:
+    for i, it in enumerate(items):
         if it["type"] == "src":
-            n_in = int(float(it.get("xf_in", xf)) * RATE)
-            n_out = int(float(it.get("xf_out", xf)) * RATE)
-            a = int(round(it["t0"] * RATE)) - n_in // 2
-            b = int(round(it["t1"] * RATE)) + n_out // 2
+            lead, trail = bool(ends) and i == 0, bool(ends) and i == len(items) - 1
+            n_in = int(float(ends if lead else it.get("xf_in", xf)) * RATE)
+            n_out = int(float(ends if trail else it.get("xf_out", xf)) * RATE)
+            before, after = (0 if lead else n_in // 2), (0 if trail else n_out // 2)
+            a = int(round(it["t0"] * RATE)) - before
+            b = int(round(it["t1"] * RATE)) + after
             seg = np.zeros(b - a)
             lo, hi = max(0, a), min(len(x), b)
             seg[lo - a : hi - a] = x[lo:hi]
@@ -957,7 +976,7 @@ def cut_with_crossfades(x, items, xf=0.02):
             if n_out:
                 k = min(n_out, len(seg))
                 seg[-k:] *= ramp(n_out)[::-1][-k:]
-            start = pos - n_in // 2
+            start = pos - before
             if start < 0:
                 seg, start = seg[-start:], 0
             out[start : start + len(seg)] += seg
