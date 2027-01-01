@@ -48,6 +48,29 @@ def part_of(d):
     return (load_json(p).get("split") or None) if p.exists() else None
 
 
+def part_mark(split):
+    """How one part of a split recording is marked, wherever it is named: "Part 2 of 3" from an
+    episode.json "split" block, None for an episode that is not a part. These are the only words for it:
+    the cards, the art and the thumbnail draw them, and marked() puts them on the title."""
+    if not split:
+        return None
+    return f"Part {int(split['part'])} of {int(split['parts'])}"
+
+
+def marked(title, split):
+    """An episode's title as it goes out. A part's is its own title with the mark after it, in brackets:
+    "Passkeys and the layer below (Part 1 of 2)". episode.json holds the title without the mark, typed
+    once; everything that names the episode in words (the mp3's tag, release.json and so the feed, the
+    site, YouTube and the posts) takes it from here, so the mark reads the same everywhere and cannot be
+    left off one of them. At the end, because an app that cuts a long title keeps its first words, which
+    are what tell two parts apart, and because the cards split a title at ": " into a title and a
+    subtitle. A title that already ends with the mark is left alone."""
+    mark = part_mark(split)
+    if not mark or (title or "").rstrip().lower().endswith(f"({mark.lower()})"):
+        return title
+    return f"{title} ({mark})"
+
+
 def own_recording(d, stage):
     """Refuse `stage` for a part. A part has no recording or transcript of its own: its source/, transcript/
     and erm/ are links into its parent's folder, so ingest, transcribe, fillers and align would write there,
