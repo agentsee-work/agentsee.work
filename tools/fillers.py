@@ -51,11 +51,11 @@ def main():
     ap.add_argument("--jobs", type=int, default=2, help="tracks transcribed at once on the GPU")
     a = ap.parse_args()
 
+    d = ep_dir(a.slug)
+    own_recording(d, "fillers")  # before the venv: a part is refused whatever this machine has installed
     erm = VENV / "bin" / "erm"
     if not erm.exists():
         die(f"{erm.relative_to(ROOT)} not found; see the docstring for the two commands that make it")
-    d = ep_dir(a.slug)
-    own_recording(d, "fillers")
     m = load_json(d / "manifest.json")
     out_dir = d / "erm"
     out_dir.mkdir(exist_ok=True)
