@@ -238,7 +238,11 @@ def main():
     nt.add_argument("slug")
     ok = sub.add_parser("approve", help="the guests' approvals, the episode number, the numbered render, the record")
     ok.add_argument("slug")
-    ok.add_argument("--release", help="YYYY-MM-DD the episode goes out; default today")
+    ok.add_argument(
+        "--release",
+        help="YYYY-MM-DD the episode goes out; default today. A part of a split recording has no default: "
+        "asked of the recording itself, it says when each part would follow, and approves nothing",
+    )
     ok.add_argument("--by", help="who approved it; default the git user")
     ok.add_argument("--number", help="this number rather than the next free one, when plans changed")
     ok.add_argument(
@@ -339,6 +343,12 @@ def main():
 
     if a.cmd == "seam":
         return subprocess.call([str(c) for c in [TOOLS / "seam.py", a.slug, *a.rest]])
+
+    if a.cmd in ("review", "approve", "stage") and cfg.get("parts"):
+        # The record of what was reviewed: its parts go out in its place. Said here, before a vault is asked.
+        from split import refuse_whole
+
+        refuse_whole(d, cfg, a.cmd, getattr(a, "release", None))
 
     if a.cmd == "review":
         cmd = (

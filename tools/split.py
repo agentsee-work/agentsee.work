@@ -864,10 +864,23 @@ def review_block(d, cfg=None):
     return proof(d, cfg)
 
 
+def left_out_before(block, slug):
+    """What a proof says the round kept and no part has, just before the part `slug`: its spans of the
+    recording and its words ([], []) when nothing is, or when the parts could not be laid end to end."""
+    for x in ((block or {}).get("whole") or {}).get("dropped") or []:
+        if isinstance(x, dict) and x.get("before") == slug:
+            return [list(s) for s in x.get("spans") or []], list(x.get("words") or [])
+    return [], []
+
+
 def gate(d, cfg=None, rev=None):
     """Why a part's split stands in the way of approving or staging it, as lines; none when it does not.
     For the gates (AGE-168), in the manner of stage.unapproved: the part was reviewed as an unchanged slice
-    and is not one now, or its parent has been cut again since the round it was split from."""
+    and is not one now; its parent has been cut again since the round it was split from; or what is left
+    out of every part just before this one is not what its review round showed. The proof is worked out
+    again from the files on disk each time, and held to the one the round's record carries, which is what
+    the guest and the hosts signed. A part nobody reviewed (the hosts' own recording) has no record to be
+    held to, and its deliverables are held by their hashes like any episode's."""
     d = pathlib.Path(d)
     cfg = cfg if cfg is not None else load_json(d / "episode.json")
     if not cfg.get("split"):
@@ -888,7 +901,209 @@ def gate(d, cfg=None, rev=None):
         )
     if now["parent_cut_again"]:
         why.append(f"{now['of']} has been cut again since round {now['round']}, which this part was split from")
+    # Words the round kept that are in no part are shown to the guest at the part they come before, and
+    # approved by themselves (AGE-167). A part ahead that now ends earlier leaves more of them, and the
+    # record this part was approved under does not show it.
+    if (now.get("whole") or {}).get("complete"):
+        (then, _), (spans_now, words) = left_out_before(was, d.name), left_out_before(now, d.name)
+        if then != spans_now:
+            secs = sum(b - a for a, b in spans_now)
+            said = f"{secs:.1f} s ({' '.join(words)!r})" if spans_now else "nothing"
+            why.append(
+                f"what is left out of every part just before {d.name} is not what its review round "
+                f"{rev.get('round')} showed: it is {said} now. `episode.py review` and ask again"
+            )
     return why
+
+
+# ── the parts together: their order, their dates ──────────────────────────────
+
+WEEK = dt.timedelta(days=7)  # what one part follows another by, when the hosts say nothing else
+
+
+def a_date(x):
+    """A release date as a date, or None for anything else."""
+    try:
+        return dt.date.fromisoformat(str(x))
+    except ValueError:
+        return None
+
+
+def day(date):
+    """A release date as a host reads it: Tuesday 5 January 2027. What is not a date comes back as it is."""
+    got = a_date(date)
+    return f"{got:%A} {got.day} {got:%B %Y}" if got else str(date)
+
+
+def family(d, cfg=None):
+    """Every part of the recording the episode at `d` is a part of, or has as its parts, in order: [(k, its
+    folder, its episode.json; None when the folder is not on this machine)]. None for an episode that is
+    neither. The parts are the ones the parent lists, as everywhere: never found by a number."""
+    d = pathlib.Path(d)
+    cfg = cfg if cfg is not None else load_json(d / "episode.json")
+    part = cfg.get("split")
+    if part:
+        parent = d.parent / part["of"] / "episode.json"
+        listed = load_json(parent).get("parts") if parent.exists() else None
+        slugs = listed or [f"{part['of']}-{k}" for k in range(1, int(part["parts"]) + 1)]
+    elif cfg.get("parts"):
+        slugs = cfg["parts"]
+    else:
+        return None
+    out = []
+    for k, s in enumerate(slugs, 1):
+        p = d.parent / s / "episode.json"
+        out.append((k, d.parent / s, cfg if s == d.name else load_json(p) if p.exists() else None))
+    return out
+
+
+def dates(d, cfg=None, release=None):
+    """When each part of a recording goes out, as far as this machine can say: [{"part", "slug", "release",
+    "number", "how"}]. "approved": the part's own `approve` recorded the date. "given": the date asked for
+    now (`release`), which is the part's at `d`, or, asked of the whole recording, its first part that is
+    not approved. "proposed": a week after the part ahead, for a part with no date of its own; it is said
+    and recorded nowhere, and stands only when a host gives it to that part's `approve`. None while there
+    is no date ahead to count from."""
+    d = pathlib.Path(d)
+    cfg = cfg if cfg is not None else load_json(d / "episode.json")
+    rows, last, given = [], None, False
+    for k, folder, other in family(d, cfg) or []:
+        ok = (other or {}).get("approved") or {}
+        row = {
+            "part": k,
+            "slug": folder.name,
+            "release": ok.get("release"),
+            "number": ok.get("number"),
+            "how": "approved" if ok else None,
+        }
+        mine = folder.name == d.name if cfg.get("split") else not given and not ok
+        if release and mine:
+            row.update(release=str(release), how="given")
+            given = True
+        elif not ok and a_date(last):
+            row.update(release=(a_date(last) + WEEK).isoformat(), how="proposed")
+        last = row["release"]
+        rows.append(row)
+    return rows
+
+
+def dates_said(d, cfg=None, release=None, tool="./tools/episode.py"):
+    """The lines that say when each part goes out, with the command that would give a proposed date to its
+    part: what a host reads before `approve` records anything."""
+    d = pathlib.Path(d)
+    rows = dates(d, cfg, release)
+    wide = max((len(r["slug"]) for r in rows), default=0)
+    out = []
+    for r in rows:
+        head = f"part {r['part']}  {r['slug']:<{wide}}  "
+        if r["how"] == "approved":
+            out.append(head + f"{day(r['release'])}, approved as episode {r['number']}")
+        elif r["how"] == "given":
+            was = f" (episode {r['number']} already)" if r["number"] else ""
+            out.append(head + f"{day(r['release'])}, as given{was}")
+        elif r["how"] == "proposed":
+            out.append(
+                head + f"{day(r['release'])}, proposed: the week after part {r['part'] - 1}. Nothing is recorded "
+                f"for it until `{tool} approve {r['slug']} --release {r['release']}`"
+            )
+        else:
+            out.append(head + f"no date yet: `{tool} approve {r['slug']} --release YYYY-MM-DD`")
+    return out
+
+
+def sequence(d, cfg=None, release=None, number=None):
+    """Why the part at `d` may not go out on `release` as episode `number`, by the parts either side of it
+    as this machine has them approved; none when it may. A part is never released before the part ahead of
+    it, so the part ahead is approved first and its date is no later; and numbers follow the order of
+    release, so its number is lower. The same day is not before. `number` is left out while it is not
+    known, and the dates alone are held."""
+    d = pathlib.Path(d)
+    cfg = cfg if cfg is not None else load_json(d / "episode.json")
+    part = cfg.get("split")
+    if not part:
+        return []
+
+    def number_of(x):
+        return int(x) if str(x if x is not None else "").isdigit() else None
+
+    k, why = int(part["part"]), []
+    mine, n = a_date(release) if release else None, number_of(number)
+    if release and mine is None:
+        return [f"{release!r} is not a date: --release YYYY-MM-DD"]
+    for j, folder, other in family(d, cfg):
+        if j == k:
+            continue
+        if other is None:
+            why.append(
+                f"part {j} of {part['of']} ({folder.name}) is not on this machine: the parts are approved and staged "
+                "where all of them are, so that none goes out before the part ahead of it"
+            )
+            continue
+        ok = other.get("approved")
+        if not ok:
+            if j < k:
+                why.append(
+                    f"part {j} ({folder.name}) is not approved yet, and a part is never released before the part "
+                    f"ahead of it: `episode.py approve {folder.name} --release YYYY-MM-DD` first"
+                )
+            continue
+        theirs, tn = a_date(ok.get("release")), number_of(ok.get("number"))
+        if mine and theirs and ((j < k and theirs > mine) or (j > k and theirs < mine)):
+            why.append(
+                f"part {j} ({folder.name}) goes out on {theirs}, {'after' if j < k else 'before'} {mine}, which is "
+                f"asked for part {k}: a part is never released before the part ahead of it. Give this part "
+                f"{theirs} or {'later' if j < k else 'earlier'}, or approve {folder.name} again with another date"
+            )
+        if n is not None and tn is not None and ((j < k and tn >= n) or (j > k and tn <= n)):
+            why.append(
+                f"part {j} ({folder.name}) is episode {tn} and part {k} would be episode {n}: numbers follow the "
+                "order of release. `--number` gives this part another, or approve the other again with one"
+            )
+    return why
+
+
+def whole_refusal(d, cfg=None, what="approve", release=None, tool="./tools/episode.py"):
+    """Why an episode that has parts is not approved, staged or sent for review itself, as lines, the
+    first of them the refusal; none for an episode that has no parts. The recording stays as the record
+    of what was reviewed: what is read of it (its round, its guest's approval, its notes) is read as
+    before, and only a new act on it is refused. Asked to approve it, the lines after the first say when
+    each part would go out, counting weeks from `release`, and the command for each (`refuse_whole`
+    prints those first, so the refusal is the last thing read)."""
+    d = pathlib.Path(d)
+    cfg = cfg if cfg is not None else load_json(d / "episode.json")
+    parts = cfg.get("parts")
+    if not parts:
+        return []
+    names = f"{len(parts)} parts ({', '.join(parts)})"
+    if what == "stage":
+        return [
+            f"{d.name} is in {names} and is never staged itself: `{tool} stage {parts[0]}` and so on stage the "
+            "parts, and the first of them carries the recording to the archive, once"
+        ]
+    if what == "review":
+        rev = d / "out" / "review.json"
+        had = f"round {load_json(rev).get('round')} of it" if rev.exists() else "it"
+        return [
+            f"{d.name} is in {names} and is not sent for review again: {had} is what the parts were split from, "
+            f"and a new round would take their approval with it. `{tool} review {parts[0]}` sends a part; to "
+            "change the whole recording, remove the parts' folders, cut and review it, and split it again"
+        ]
+    return [
+        f"{d.name} is in {names} and is never approved itself: it is the record of what was reviewed, and each "
+        "part takes its own number and its own date. Approve the parts in order, one `approve` to a part: the "
+        "lines above say when each would go out",
+        *[f"  {line}" for line in dates_said(d, cfg, release, tool)],
+    ]
+
+
+def refuse_whole(d, cfg=None, what="approve", release=None):
+    """Stop, for an episode that has parts, with `whole_refusal`'s words; return for any other. Every way
+    in asks this first (episode.py, stage.py, office.py), before a vault or the archive is asked anything."""
+    lines = whole_refusal(d, cfg, what, release)
+    if lines:
+        if lines[1:]:
+            print("\n".join(lines[1:]), flush=True)
+        die(lines[0])
 
 
 def unwritten(d, cfg=None):

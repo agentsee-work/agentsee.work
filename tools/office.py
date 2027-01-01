@@ -45,6 +45,27 @@ was done), the approval goes into episode.json with every deliverable's
 hash and each guest's approval and its hash, and the release date is set
 for the plan. `stage` checks the same records once more before anything
 reaches the media host.
+
+One recording in parts (AGE-164, AGE-168). An episode that has parts is never
+approved itself: asked to, `approve` refuses, names the parts, and says when
+each would go out, a week apart from the `--release` given, with the command
+for each. Each part is approved as the episode it is, one `approve` to a part,
+and before anything is written it says where the part stands: the proof's
+verdict, and every part's date (approved, given now, or proposed for a part
+with none, which is said and recorded nowhere). A part is cleared by more
+than another episode is: its slice proof, worked out again and held to the
+one its review round carried (split.gate); the guest's signature, which is
+over the review record on this machine and, where it stands on their approval
+of the whole recording, cites that approval by key and hash (stage.cited);
+and its place among the parts, since a part is never released before the
+part ahead of it and numbers follow the order of release (split.sequence,
+`out_of_order`). The number is minted as any episode's is, so another episode
+approved between two parts takes the number between them. A part needs
+`--release` the first time; approved again without one, it keeps its date.
+The record (`approved`) carries `"split": {"of", "part", "parts", "round",
+"verdict", "checked"}`, and each guest's entry `"cites"`, the approval of the
+whole recording theirs stands on ({"slug", "round", "approval", "sha256"}),
+when it stands on one.
 """
 
 import argparse
@@ -55,15 +76,16 @@ import subprocess
 import sys
 
 from eplib import EPISODES, ROOT, die, ep_dir, hms, load_json, moments_in, out_to_src, said_around, save_json
-from stage import boto, connect, get_json, guests_of, hosts_of, review_record, round_edit, unapproved
+from stage import boto, cited, connect, get_json, guests_of, hosts_of, review_record, round_edit, unapproved
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 BOARD = ROOT / "build" / "seymour" / "claims.json"  # the claims as the workstation last saw them (eyeanim.CLAIMS)
 BOARD_KEY = "seymour/claims.json"  # where the engine mirrors them (engine/seymour.py)
 
 
-def minted(s3, bucket):
-    """Every number on a staged episode in the archive, with its slug."""
+def minted(s3, bucket, when=None):
+    """Every number on a staged episode in the archive, with its slug; and into `when`, when one is given,
+    the date each goes out."""
     nums = {}
     pages = s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix="episodes/", Delimiter="/")
     for page in pages:
@@ -73,17 +95,49 @@ def minted(s3, bucket):
             n = ((r or {}).get("episode") or {}).get("number")
             if n not in (None, ""):
                 nums[int(n)] = slug
+                if when is not None:
+                    when[int(n)] = (r.get("episode") or {}).get("release")
     return nums
 
 
-def local_numbers():
-    """Every number on an episode approved on this workstation, staged yet or not."""
+def local_numbers(when=None):
+    """Every number on an episode approved on this workstation, staged yet or not; and into `when`, when
+    one is given, the date each goes out."""
     nums = {}
     for p in sorted(EPISODES.glob("*/episode.json")):
         c = load_json(p)
         if c.get("approved") and c.get("number") not in (None, ""):
             nums[int(c["number"])] = c.get("slug") or p.parent.name
+            if when is not None:
+                when[int(c["number"])] = c["approved"].get("release") or c.get("release")
     return nums
+
+
+def out_of_order(cfg, n, release, taken, when, but=()):
+    """Why a part that would be episode `n` on `release` breaks the rule that numbers follow the order of
+    release, by the other episodes that have a number and a date (`taken`, `when`); none when it does not.
+    The parts of its own recording (`but`) are split.sequence's to answer for. Held for a part of a split
+    only: its number is minted when its own `approve` is run, which may be weeks after the part ahead, with
+    another episode numbered in between."""
+    try:
+        mine = dt.date.fromisoformat(str(release))
+    except ValueError:
+        return []
+    why = []
+    for m in sorted(taken):
+        if m == n or taken[m] == cfg["slug"] or taken[m] in but:
+            continue
+        try:
+            theirs = dt.date.fromisoformat(str(when.get(m)))
+        except ValueError:
+            continue
+        if (m < n and theirs > mine) or (m > n and theirs < mine):
+            why.append(
+                f"episode {m} ({taken[m]}) goes out on {theirs}, {'after' if m < n else 'before'} {mine}, and this "
+                f"part would be episode {n}: numbers follow the order of release. Give the part another date, or "
+                "say which number it takes with --number"
+            )
+    return why
 
 
 def choose_number(cfg, taken, wanted=None):
@@ -297,10 +351,86 @@ def notes_cmd(a, d, cfg, guests):
     return 0
 
 
-def approve_cmd(a, d, cfg, guests, s3, buckets):
+def part_opening(a, d, cfg):
+    """What `approve` says of a part before it asks the archive anything or writes anything: the proof's
+    verdict, and when every part of the recording goes out, the proposed dates among them. Returns the
+    part's release date: the one given, or the one it was approved with before. It stops here when there
+    is neither, or when the date is out of order with the parts either side."""
+    from split import dates, dates_said, proof, sequence, verdict_line
+
+    part = cfg["split"]
+    release = a.release or (cfg.get("approved") or {}).get("release")
+    print(f"  part {part['part']} of {part['parts']} of {part['of']}: {verdict_line(proof(d, cfg))}")
+    for line in dates_said(d, cfg, release):
+        print(f"  {line}")
+    if not release:
+        mine = next(r for r in dates(d, cfg) if r["slug"] == d.name)
+        die(
+            "a part takes its release date from the hosts: --release YYYY-MM-DD"
+            + (f" ({mine['release']} is the week after the part ahead)" if mine["how"] == "proposed" else "")
+        )
+    why = sequence(d, cfg, release)
+    if why:
+        for w in why:
+            print(f"  gate: {w}")
+        die(f"the order of the parts does not clear {d.name}: nothing written")
+    return release
+
+
+def approved_record(d, cfg, guests, hosts, rel, by, n, waived=None):
+    """The approval as it goes into episode.json: who, when, the date and the number, the round, each
+    guest's approval by key and hash, every deliverable's hash. For a part of a split recording also the
+    proof as it stands now, and on each guest's entry the approval of the whole recording theirs stands on."""
+    approved = {
+        "by": by,
+        "at": dt.datetime.now().isoformat(timespec="seconds"),
+        "release": cfg["release"],
+        "number": str(n),
+        "review": (review_record(d) or {}).get("round"),
+        "guests": [
+            {
+                "id": g["id"],
+                "name": g["name"],
+                "approval": g["approval_key"],
+                "sha256": g["approval_sha256"],
+                "at": (g["approval"] or {}).get("at"),
+                "round": ((g["approval"] or {}).get("review") or {}).get("round"),
+            }
+            for g in guests
+        ],
+        "files": {k: v["sha256"] for k, v in rel["files"].items()},
+    }
+    if cfg.get("split"):
+        from split import proof
+
+        now = proof(d, cfg)
+        approved["split"] = {key: now[key] for key in ("of", "part", "parts", "round", "verdict", "checked")}
+        for g, entry in zip(guests, approved["guests"]):
+            doc = (g["approval"] or {}).get("split") or {}
+            if doc.get("shown") == "unchanged" and (doc.get("parent") or {}).get("approval"):
+                entry["cites"] = {key: doc["parent"].get(key) for key in ("slug", "round", "approval", "sha256")}
+    if cfg.get("seymour"):
+        approved["seymour"] = cfg["seymour"]
+    if hosts:
+        approved["hosts"] = [
+            {"host": h.get("host"), "at": h.get("at"), "who": h.get("who")}
+            | ({"forced": h["forced"]} if h.get("forced") else {})
+            for h in hosts.get("approvals") or []
+        ]
+    if waived:
+        approved["waived"] = waived
+    return approved
+
+
+def approve_cmd(a, d, cfg, guests, s3, buckets, release=None):
     out = d / "out"
+    part = cfg.get("split")
     hosts = hosts_of(cfg, s3, buckets["archive"]) if cfg.get("guests") else None
     why = unapproved(guests, d, cfg, hosts)
+    if part:  # the proof again, and what each guest's signature is over and stands on
+        from split import gate
+
+        why += gate(d, cfg) + cited(guests, d, cfg, s3, buckets["archive"])
     known = {g["name"] for g in guests} | {g["guest"].get("name") for g in guests}
     for g in (cfg.get("notes") or {}).get("guests") or []:
         if g.get("name") not in known:
@@ -328,7 +458,8 @@ def approve_cmd(a, d, cfg, guests, s3, buckets):
             + (", and went ahead without the other" if h.get("forced") else "")
         )
 
-    taken = {**local_numbers(), **minted(s3, buckets["archive"])}
+    when = {}
+    taken = {**local_numbers(when), **minted(s3, buckets["archive"], when)}
     n = choose_number(cfg, taken, a.number)
     had = cfg.get("number")
     cfg["number"] = str(n)
@@ -342,6 +473,18 @@ def approve_cmd(a, d, cfg, guests, s3, buckets):
             else ", minted" + (f" (taken: {', '.join(str(k) for k in sorted(taken))})" if taken else "")
         )
     )
+    if part:
+        # Its place among the parts, now that the number is known; and among every other episode, unless a
+        # host named the number, which is their word on it.
+        from split import family, sequence
+
+        held = sequence(d, cfg, release, n)
+        if not a.number:
+            held += out_of_order(cfg, n, release, taken, when, but={f.name for _, f, _ in family(d, cfg)})
+        if held:
+            for w in held:
+                print(f"  gate: {w}")
+            die(f"the order of the parts does not clear {a.slug}: nothing written")
     added = fill_guests(cfg, guests)
     if added:
         print(f"  notes.guests: added {', '.join(added)}")
@@ -366,7 +509,7 @@ def approve_cmd(a, d, cfg, guests, s3, buckets):
     dropped = drop_vetoed(d, guests)
     if dropped:
         print(f"  clips vetoed and dropped: {', '.join(dropped)}")
-    cfg["release"] = a.release or dt.date.today().isoformat()
+    cfg["release"] = release or a.release or dt.date.today().isoformat()
     save_json(d / "episode.json", cfg)
 
     rel = load_json(out / "release.json")
@@ -397,35 +540,7 @@ def approve_cmd(a, d, cfg, guests, s3, buckets):
         or subprocess.run(["git", "config", "user.name"], capture_output=True, text=True).stdout.strip()
         or os.environ.get("USER", "?")
     )
-    approved = {
-        "by": by,
-        "at": dt.datetime.now().isoformat(timespec="seconds"),
-        "release": cfg["release"],
-        "number": str(n),
-        "review": (review_record(d) or {}).get("round"),
-        "guests": [
-            {
-                "id": g["id"],
-                "name": g["name"],
-                "approval": g["approval_key"],
-                "sha256": g["approval_sha256"],
-                "at": (g["approval"] or {}).get("at"),
-                "round": ((g["approval"] or {}).get("review") or {}).get("round"),
-            }
-            for g in guests
-        ],
-        "files": {k: v["sha256"] for k, v in rel["files"].items()},
-    }
-    if cfg.get("seymour"):
-        approved["seymour"] = cfg["seymour"]
-    if hosts:
-        approved["hosts"] = [
-            {"host": h.get("host"), "at": h.get("at"), "who": h.get("who")}
-            | ({"forced": h["forced"]} if h.get("forced") else {})
-            for h in hosts.get("approvals") or []
-        ]
-    if waived:
-        approved["waived"] = waived
+    approved = approved_record(d, cfg, guests, hosts, rel, by, n, waived)
     cfg["approved"] = approved
     save_json(d / "episode.json", cfg)
     who = "; ".join(f"{g['name']} ({g['id']})" for g in guests)
@@ -447,7 +562,10 @@ def main():
     sub.add_parser("claims", help="who holds which of Seymour's poses and chains, from the archive, for the site")
     ok = sub.add_parser("approve", help="the guests' approvals, the episode number, the numbered render, the record")
     ok.add_argument("slug")
-    ok.add_argument("--release", help="YYYY-MM-DD the episode goes out; default today")
+    ok.add_argument(
+        "--release",
+        help="YYYY-MM-DD the episode goes out; default today. A part of a split recording has no default",
+    )
     ok.add_argument("--by", help="who approved it; default the git user")
     ok.add_argument("--number", help="this number rather than the next free one, when plans changed")
     ok.add_argument(
@@ -483,14 +601,22 @@ def main():
         return 0
     d = ep_dir(a.slug)
     cfg = load_json(d / "episode.json")
-    if a.cmd == "approve" and not (d / "out" / "release.json").exists():
-        die("no out/release.json: run the pipeline first")
+    release = None
+    if a.cmd == "approve":
+        if cfg.get("parts"):  # the record of what was reviewed: its parts are approved, it never is
+            from split import refuse_whole
+
+            refuse_whole(d, cfg, "approve", a.release)
+        if not (d / "out" / "release.json").exists():
+            die("no out/release.json: run the pipeline first")
+        if cfg.get("split"):  # before the archive is asked anything
+            release = part_opening(a, d, cfg)
     s3, buckets = connect(boto3, a.slug, media=False)
     guests = guests_of(cfg, s3, buckets["archive"])
     fetch_board(s3, buckets["archive"])
     if a.cmd == "notes":
         return notes_cmd(a, d, cfg, guests)
-    return approve_cmd(a, d, cfg, guests, s3, buckets)
+    return approve_cmd(a, d, cfg, guests, s3, buckets, release)
 
 
 if __name__ == "__main__":
