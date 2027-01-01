@@ -18,6 +18,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import smtplib
 import socket
 import sqlite3
@@ -9588,7 +9589,7 @@ class SplitTest(unittest.TestCase):
             )
             lines = []
             self.assertFalse(split.check(d, say=lines.append))
-            self.assertTrue(lines[1].startswith("long-2: a fresh edit. 0.5 s that round 1 kept"))
+            self.assertTrue(lines[1].startswith("long-2: 0.5 s that round 1 kept"))
             # the gates: reviewed as a slice, and not one now
             self.assertEqual(split.gate(two, rev=None), [], "never reviewed from here: the other gate says so")
             why = split.gate(two, rev={"round": 1, "split": was})
@@ -9829,6 +9830,31 @@ class SplitTest(unittest.TestCase):
                 split.make(d, [at], say=lambda line: None)
             with self.assertRaisesRegex(SystemExit, "is not a slug the engine takes"):
                 split.make(self.recording(root, slug="Long Episode"), [at], say=lambda line: None)
+            again = self.recording(root, slug="again")
+            self.make(again, "first tell us about keys", at)
+            shutil.rmtree(root / "again-1")
+            shutil.rmtree(root / "again-2")
+            with self.assertRaisesRegex(SystemExit, "again-3 is a part of again from an earlier split"):
+                split.make(again, [at], say=lambda line: None)
+
+    def test_a_parts_slug_is_one_the_engine_takes_and_is_never_read_as_a_number(self):
+        """ep11-2 is a slug like any other to the engine: the pattern an arrival is held to is the one
+        split holds a part's name to, the Episodes screen's addresses take the hyphen, and a short link
+        is made from the episode's number, which a part is given at approval, never from its slug."""
+        import arrive
+
+        self.assertEqual(self.split.SLUG.pattern, arrive.SLUG.pattern)
+        self.assertTrue(arrive.SLUG.fullmatch("ep11-2"))
+        source = (pathlib.Path(__file__).resolve().parent / "web.py").read_text()
+        routes = re.findall(r're\.fullmatch\(\s*r"([^"]*/episodes/[^"]*)"', source)
+        self.assertGreaterEqual(len(routes), 3)
+        for route in routes:
+            for path in ("/episodes/ep11-2", "/episodes/ep11-2/confirm", "/episodes/ep11-2/publish"):
+                if re.fullmatch(route, path):
+                    break
+            else:
+                self.fail(f"no address of a part's matches the Episodes route {route}")
+        self.assertEqual(plan.link_id("13", "x", "episode", {}), f"e13{plan.ACCOUNTS['x']['code']}e")
 
     def test_a_quote_is_found_the_way_the_cutter_finds_a_chapter(self):
         """One matcher for a chapter's first words and a part's: on one speaker's own words, so the other

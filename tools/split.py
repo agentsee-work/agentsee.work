@@ -559,7 +559,7 @@ def verdict_line(p):
     if p["verdict"] == "unreviewed":
         run = "an unbroken run of its edit" if p.get("run") else "not a run of its edit as it stands"
         return f"{p['reason']} ({run})"
-    return f"a fresh edit. {p['reason']}"
+    return p["reason"] if "a fresh edit" in p["reason"] else f"a fresh edit: {p['reason']}"
 
 
 # ── making the parts ──────────────────────────────────────────────────────────
@@ -751,6 +751,11 @@ def refuse(parent, cfg, n):
                 f"{t.relative_to(ROOT) if t.is_relative_to(ROOT) else t} exists: {slug} is split already, or the "
                 "name is taken. Remove the folders of a split to make it again"
             )
+    # A split made again with fewer parts would leave the last of the old ones standing, still calling
+    # itself part three of three.
+    for old in cfg.get("parts") or []:
+        if (parent.parent / old).exists():
+            die(f"{old} is a part of {slug} from an earlier split. Remove the folders of a split to make it again")
     return targets
 
 
