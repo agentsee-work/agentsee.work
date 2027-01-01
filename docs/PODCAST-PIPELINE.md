@@ -193,6 +193,55 @@ of a part after the first or the end of a part before the last.
 `episode.py review <part>` writes the whole answer into the part's review
 record as `"split"`, which is what the office and `approve` read.
 
+What a listener sees of a part is an ordinary episode that says which part
+it is (AGE-171). The title is typed once in the part's `episode.json`,
+without the part, and goes out as "The title (Part 1 of 2)": one form,
+composed in one place (`eplib.marked`), which `release.py` puts into
+`release.json` as `episode.title`, so the feed, the site, YouTube, the
+mp3's tag, every post and the engine's own screens and notes read the same
+words. It goes after the title because an app cuts a long title at about
+sixty characters and the words that tell two parts apart should be the ones
+that survive; `release.py` says when the marked title runs past that, and
+warns when the typed title names a part itself. The pictures do not depend
+on the title's length: the title card carries "Part 1 of 2" on a line of
+its own between the title and the hosts, the thumbnail beside the site's
+address and the art under the title, in the signal colour, with a long
+title set smaller to make room (`show.py`, `part=`; `cards.py` warns when
+any card's ink reaches the frame's edge). Chapter cards, the end card and a
+clip's plate name no episode and are unchanged.
+
+The notes of every part after the first open with one line on what came
+before, `notes.before` in its `episode.json`, written by whoever writes the
+summary; `release.py` warns while it is missing. Every part's notes also
+say what the other parts are, and that paragraph exists twice, because some
+of the places it goes cannot be written again. `release.py` writes it for
+the YouTube description, `notes.md`, `description.txt` and
+`description.html`: it links the parts ahead of this one (they are out
+first), says of the later ones only that they are coming, with no day that
+might move, and points at the part's own page. `site.py` writes it again on
+every run for the feed and the page from the episodes staged at that
+moment: a part that is out is linked, one staged with its day still to come
+is named with its day, one not yet staged "is coming". So a first part's
+page and feed item gain the next part's day at the first run after that
+part is staged, and its link at the run on the morning it goes out, which
+is a run that happens anyway. What never changes after it is made is the
+mp3's tag and the video description YouTube was sent, and neither says
+anything that stops being true. The parts of one recording are found by the
+split they name (`release.json`'s `"split": {"of", "part", "parts", "mark",
+"title", "before", "said"}`), never by their numbers: another episode may
+go out between two parts.
+
+In the feed a part is an item like any other, with its own guid, so a
+directory neither merges the parts nor drops one. The podcast namespace has
+no tag that groups the parts of one recording: a season would, and would
+file them apart from every other episode of a show that has no seasons. A
+part's item carries `<podcast:episode display="11: Part 1 of 2">`, which an
+app that reads the namespace shows beside the number and every other app
+ignores. Each part's chapters start from zero and its clips link to the
+part they are from, which the split already gives them. On the guest's
+issue, the engine's comments for a review round, a note and an approval
+name the part by the same title (`engine/linear.py`).
+
 What makes a cut inaudible is not where the transcript says the word ends.
 Whisper's word timing is good to about 50 ms and it stretches a word's end
 across the pause after it. So every cut is placed on a 2 ms energy envelope
