@@ -9093,8 +9093,14 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(
             (to, subject), ("chien-shiung@example.com", "Your AgentSee episode is going out in three parts")
         )
+        # a part was edited since: neither the mail nor the page says that what they approved has not changed
+        self.assertNotIn("What you approved has not changed", text)
+        self.assertIn("says what is as you approved it and shows what is not", text)
+        self.assertIn("the joins between the parts, anything edited or left out since", text)
 
         st, h, body = req("GET", "/review", host=SEE, cookies=me)
+        self.assertNotIn("What you approved has not changed", body)
+        self.assertIn("This page says what is as you approved it and shows what is not", body)
         for want in (
             "<h1>Your episode is going out in three parts</h1>",
             "<h2>What has not changed</h2>",
@@ -9528,10 +9534,16 @@ class PartsTest(unittest.TestCase):
         body = req("GET", f"/guests/{gid}/review?s=ep67")[2]
         self.assertIn("7 seconds left out between part 1 and part 2</h3>", body)
         self.assertIn("<blockquote>so anyway where were we</blockquote>", body)
+        sent = len(FakeSMTP.sent)
         guests.send_split(c, g, "ep67", "james@agentsee.work")
+        to, subject, text = self.mails(sent)[0]
+        self.assertEqual((to, subject), (g["address"], "Your AgentSee episode is going out in three parts"))
+        self.assertNotIn("What you approved has not changed", text, "words were left out")
+        self.assertIn("anything edited or left out since", text)
         st, h, body = req("GET", "/review", host=SEE, cookies=me)
+        self.assertNotIn("What you approved has not changed", body)
         for want in (
-            "and 7 seconds left out where they divide, which are shown there for you to approve",
+            "and 7 seconds left out where they divide, shown there for you to approve",
             '<div class="seam" id="dropped-ep67-2">',
             "<blockquote>so anyway where were we</blockquote>",
             "These words were in the episode you approved, and are in no part",

@@ -374,20 +374,22 @@ def split_letter(c, g, s, again=False):
     """The subject and text of the one mail that says an episode is going out in parts: sent when a host
     sends the split, never by the worker."""
     words = parts.in_parts(s)
-    seen = parts.look(c, g, s)
-    if any(p["carried"] for p in seen["parts"]):
-        lead = (
-            f"Your episode runs long enough to be more than one, so James and Abrar would like to put it out {words}. "
+    same = parts.unchanged(parts.look(c, g, s))
+    joins = "the join between the parts" if s["n"] == 2 else "the joins between the parts"
+    lead = f"Your episode runs long enough to be more than one, so James and Abrar would like to put it out {words}. "
+    if same == "all":
+        lead += (
             "What you approved has not changed. The page below shows what is new: where each part begins and ends, "
-            "each part's title and summary, the join between the parts, and the new clips. Each is approved on its "
-            "own, and you sign once at the end."
+            f"each part's title and summary, {joins}, and the new clips."
+        )
+    elif same == "some":
+        lead += (
+            "The page below says what is as you approved it and shows what is not: where each part begins and "
+            f"ends, each part's title and summary, {joins}, anything edited or left out since, and the new clips."
         )
     else:
-        lead = (
-            f"Your episode runs long enough to be more than one, so James and Abrar would like to put it out {words}. "
-            "Each part is on the page below to watch, with its title and summary, the join between the parts, and "
-            "its clips. Each is approved on its own, and you sign once at the end."
-        )
+        lead += f"Each part is on the page below to watch, with its title and summary, {joins}, and its clips."
+    lead += " Each is approved on its own, and you sign once at the end."
     if again:
         subject = f"Your AgentSee episode {words}: it is here again"
         lead = f"Your episode {words} has changed since you last saw it, and is here again. " + lead.split(". ", 1)[1]

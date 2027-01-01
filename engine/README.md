@@ -630,6 +630,94 @@ into each episode's folder, byte for byte so a signature's hash still
 holds, leaves the old files where they are, and changes nothing on a
 second run; `--dry-run` says what it would copy.
 
+### A recording in parts
+
+A recording too long for one episode goes out in N parts (`parts.py`,
+AGE-167; the process is AGE-164). The pipeline's `episode.py split` makes
+the parts and `episode.py review <part>` puts each part's round in the
+archive like any other, with the slice proof under `"split"` in its
+review record (`tools/split.py`): the recording it is a part of (`of`,
+`part`, `parts`), the round of that recording it was split from, and
+whether its edit is still an unbroken slice of what the guest reviewed.
+A guest's reviews with the same `of` are one split; nothing knows the
+number two. A record with no `"split"` in it is read as it always was,
+so with no part in the archive every page, mail and route is unchanged.
+
+A split is held until a host sends it. A part's round is not announced
+to its guest, is not among the reviews the office lists
+(`review.listed`), and counts for neither the progress strip nor the
+reminders. The worker's pass writes to the hosts once per set of rounds
+("... in N parts is up for your review, held"; the event `split:held`,
+the job `split_held`), and the whole split is one page on the engine at
+`/guests/<id>/review?s=<of>`: every part with its player, each join
+playing from half a minute before to half a minute after, the clips,
+what the guest will be asked, and who has approved. "Send the split to
+<guest>", with a tick to say it is meant, is a row in the ledger's
+`split_turn` (who, when, from where, the rounds it was of, and the
+earlier approval each part cites, read from the archive and matched by
+hash there and then) and the event `split:sent`; it opens the guest's
+page and sends the one mail, "Your AgentSee episode is going out in N
+parts". A new round of any part is held again until it is sent. What
+cannot be told is held: parts that are not all in for that guest, or
+that disagree about how many they are or which round they came from,
+cannot be sent. Two guests on one recording are each sent it, and each
+signs their own.
+
+The guest's page is `/review?s=<of>` (and `/review` itself when the
+split is their only review; beside another episode the split is one
+entry in the list). It says what has not changed only from the proof,
+and only where the chain holds for this guest: they approved the round
+the parts were split from, the record they signed is the one in the
+archive, and the part's verdict is `slice`. Such a part is shown as
+unchanged, with that round and the date it was approved, its clips
+from that round keep the choice made then, and the guest ticks what is
+new, one by one: where the part begins and ends, its title, its
+summary, each join (a generated voice is labelled as one), and each
+new clip to use or not. Any other part (`fresh`, or `unreviewed` for a
+recording split before its guest reviewed it) is shown in full. Words
+of the reviewed round that are in no part (the proof's `whole.dropped`)
+are shown at the part they come before and approved by themselves.
+A part on its own is still at `/review?e=<part>`, where a note that
+asks for a cut goes the existing way; a part cannot be approved there.
+
+One signature covers every part that waits: the same image, name and
+moment in one `approval` row to a part, each hashing its own part's
+review record, so `episode.py approve`, `stage` and the arrival read a
+part's approval as they read any other. Beside it, in the row's `split`
+and under `"split"` in `guests/<id>/episodes/<part>/approval.json`, is
+what was approved: the earlier approval it cites and its hash, the
+proof's verdict, each new thing with its answer, the clips kept and
+refused, the consent sentence read, and who sent the split. The signed
+copy (`approval.html`, one document for the whole split) goes into each
+part's folder and to the guest by mail with a copy to hello@. A guest
+who will not have a join, a stretch left out or the split itself says
+so on the same page without signing (`guest:split:refused`, a
+`refused` row in `split_turn`, the hosts' mail, the job
+`split_refused`); the page can be asked of them again once a new round
+is sent, and refusing the split itself leaves the whole recording as
+they approved it.
+
+Once its guest has been sent the parts, the recording they came from is
+no longer listed or reminded about as an episode of its own; its
+approval stays on record and is what the parts cite. The hosts approve
+all parts at once on the split's page, which writes the same
+`host_approval` row and `hosts.json` for each part as approving it
+alone would, and "Go ahead without" works there as on any review. An
+episode of the hosts' own in parts has no guest record at all, so the
+engine holds nothing of it and waits for nobody.
+
+A guest whose signed release does not carry consent in advance to going
+out in parts reads a sentence above the signature and ticks it. Whether
+a release version carries it is the version's `in_parts`
+(`engine.py release add --in-parts`, `engine.py release parts <n>
+[--without]`). The sentence is the hosts' to write: `engine.py split
+consent <file>` (or `--text`) sets it, version by version, with who and
+when (`split_consent`, the event `split:consent`), and `engine.py split
+consent` shows it. Until it is set, a split cannot be sent to a guest
+who needs it and the hosts' page says so. `engine.py split` lists the
+recordings in parts by guest, each with its state (`unsettled`, `held`,
+`open`, `objected`, `refused`, `signed`).
+
 ### A Seymour of their own
 
 A guest keeps one of the eye's poses or one of his chains for good

@@ -31,6 +31,12 @@ unchanged, with the round and the date of that approval, its clips from that
 round keep the choice made then, and the guest is asked for what is new:
 where it begins and ends, its title, its summary, each seam, each new clip.
 Where any link is missing the part is shown for a full review instead.
+Words of that round that are in no part, because the parts divide either
+side of them (the proof's `whole.dropped`), are never covered by "nothing has
+been taken out": each such stretch is shown, with its words, at the part it
+comes before, and is approved by itself. A recording split before its guest
+reviewed it (`unreviewed`) has nothing earlier to cite: every part is shown
+in full and the one signature is the guest's first approval of any of it.
 
 The whole recording retires. Once its guest has been sent the parts, the
 recording they came from is no longer listed as an episode of its own or
@@ -74,6 +80,12 @@ ISSUE = "AGE-170"  # where the consent sentence is written
 
 class PartsError(review.ReviewError):
     pass
+
+
+def stretch(seconds):
+    """How long a stretch left out of the parts was, in words a tick can stand beside."""
+    n = round(float(seconds or 0))
+    return "less than a second" if n < 1 else "1 second" if n == 1 else f"{n} seconds"
 
 
 def number(n):
@@ -522,7 +534,7 @@ def look(c, g, s, st=None):
         gone = drops.get(slug) if type(k) is int else None
         if gone:  # a thing to see and to approve by itself, whether or not the part is otherwise unchanged
             words = " ".join(str(w) for w in gone.get("words") or [])
-            short = f"{float(gone.get('seconds') or 0):.0f} seconds left out between part {k - 1} and part {k}"
+            short = f"{stretch(gone.get('seconds'))} left out between part {k - 1} and part {k}"
             asks.append(
                 {
                     "key": f"dropped:{slug}",
@@ -1222,6 +1234,9 @@ def part_section(c, g, p, urls, asking, host=None):
     own = f"/guests/{gid}/review?" if host else "/review?"
     own += urllib.parse.urlencode({"e": p["slug"]})
     inner = ""
+    inner += f'<p class="deck">{esc(p["summary"])}</p>' if p["summary"] else ""
+    if p["afterword"]:
+        inner += f'<p class="deck">{esc(p["afterword"])}</p>'
     for x in p["asks"] if p["pending"] else []:
         if x["kind"] != "dropped":
             continue
@@ -1235,11 +1250,9 @@ def part_section(c, g, p, urls, asking, host=None):
             + (_tick(x, "I approve leaving this out") if asked else "")
             + "</div>"
         )
-    inner += f'<p class="deck">{esc(p["summary"])}</p>' if p["summary"] else ""
-    if p["afterword"]:
-        inner += f'<p class="deck">{esc(p["afterword"])}</p>'
     facts = [length(p["seconds"]), f"review round {row['round']}, from {when(review.record(row).get('at'), '%-d %B')}"]
-    inner += f'<p class="muted">{esc(". ".join(f for f in facts if f).capitalize())}.</p>'
+    said = ". ".join(f[0].upper() + f[1:] for f in facts if f)  # not capitalize(): it lowers the month's name
+    inner += f'<p class="muted">{esc(said)}.</p>'
     inner += _player(g, row, urls, host)
     if host:
         inner += f"<p>{link(own, 'This part on its own: its notes, and its approvals')}</p>"
@@ -1322,6 +1335,18 @@ def part_section(c, g, p, urls, asking, host=None):
     return section(f"Part {k} of {n}", p["title"], inner, anchor=f"part-{k}")
 
 
+def unchanged(seen):
+    """How much of a split the proof says is as its guest approved it: "all" when every part is an unchanged
+    slice of the round they approved, the whole of that round is in the parts and nothing was left out where
+    they divide; "some" when some part is; "none". "What you approved has not changed" is said, on the page
+    and in the mail, only of "all"."""
+    parts = seen["parts"]
+    if not any(p["carried"] for p in parts):
+        return "none"
+    whole = all((p["proof"].get("whole") or {}).get("complete") is True for p in parts)
+    return "all" if all(p["carried"] for p in parts) and whole and not seen["dropped"] else "some"
+
+
 def unchanged_section(g, s, seen, asking):
     """What has not changed, said only from the proof and the approval it stands on; nothing when no part
     stands on an earlier approval."""
@@ -1341,14 +1366,16 @@ def unchanged_section(g, s, seen, asking):
     elif len(held) == len(parts) and whole:
         lead = (
             f"The {number(len(parts))} parts are the episode you approved in round {n}, on {date}, in the same order, "
-            f"with nothing added but the joins marked new below, and {dropped:.0f} seconds left out where they "
-            "divide, which are shown there for you to approve."
+            f"with nothing added but the joins marked new below, and {stretch(dropped)} left out where they "
+            "divide, shown there for you to approve."
         )
     else:
         lead = (
             f"You approved this episode in round {n}, on {date}. Where a part is exactly a stretch of what you "
             "approved, it says so here; a part that has been edited since is here to watch in full."
         )
+        if dropped:
+            lead += f" Where the parts divide, {stretch(dropped)} of it was left out: shown there for you to approve."
     lines = ""
     for p in parts:
         heard = p["proof"].get("heard") if isinstance(p["proof"].get("heard"), dict) else None
@@ -1467,19 +1494,25 @@ def guest_page(c, g, s, st, msg=None, status=200, client=None):
         )
     elif st["state"] == "objected":
         deck = "You said something here is not right. James and Abrar have been told, and this page asks you again once it is changed."
-    elif any(p["carried"] for p in seen["parts"]):
-        deck = (
-            f"It runs long enough to be {number(n)} episodes, so that is how James and Abrar would like to put it out. "
-            "What you approved has not changed. This page shows what is new: where each part begins and ends, its "
-            "title and summary, the join between the parts, and the new clips. Tick each as you go, and sign once at "
-            "the end. Nobody outside AgentSee sees any of it before you."
-        )
     else:
+        same = unchanged(seen)
+        joins = "the join between the parts" if n == 2 else "the joins between the parts"
         deck = (
             f"It runs long enough to be {number(n)} episodes, so that is how James and Abrar would like to put it out. "
-            "Each part is here to watch, with its title and summary, the join between the parts, and its clips. Tick "
-            "each as you go, and sign once at the end. Nobody outside AgentSee sees any of it before you."
         )
+        if same == "all":
+            deck += (
+                "What you approved has not changed. This page shows what is new: where each part begins and ends, "
+                f"its title and summary, {joins}, and the new clips. "
+            )
+        elif same == "some":
+            deck += (
+                "This page says what is as you approved it and shows what is not: where each part begins and ends, "
+                f"its title and summary, {joins}, anything edited or left out since, and the new clips. "
+            )
+        else:
+            deck += f"Each part is here to watch, with its title and summary, {joins}, and its clips. "
+        deck += "Tick each as you go, and sign once at the end. Nobody outside AgentSee sees any of it before you."
     body = f'<article class="lead">{kicker}<h1>{esc(head)}</h1><p class="deck">{esc(deck)}</p></article>{note}'
     if st["state"] == "objected":
         d = detail(st["last"])
@@ -1678,7 +1711,8 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
             f"Opens {esc(first(g))}&#8217;s page for these rounds and sends the one mail, to {esc(g['address'])}. "
             "Recorded with your name and the time."
             + (
-                f" <b>{esc(' and '.join(unseen))} {'has' if len(unseen) == 1 else 'have'} not approved it yet.</b>"
+                f' <span class="gap"><b>{esc(" and ".join(unseen))} {"has" if len(unseen) == 1 else "have"} '
+                "not approved it yet.</b></span>"
                 if unseen
                 else ""
             )
