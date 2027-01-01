@@ -36,8 +36,12 @@ transcript:
             "tags": ["email", "self-hosting"]}
 
 Without a summary the notes still build, from the chapter list, and the
-warning says so. The episode's guid is minted here the first time and kept
-in episode.json: a directory treats a changed guid as a new episode.
+warning says so. A part of a split recording that has a seam (seam.py) lists
+it under "seams", as the slice proof does, its words are in the transcripts
+under its speaker's name, and when its voice is generated the notes say so
+in one sentence under the summary (`notes.seam_note` words it otherwise).
+The episode's guid is minted here the first time and kept in episode.json:
+a directory treats a changed guid as a new episode.
 
 Times. Every time in release.json is in the output's time (the mp3 and the
 mp4 agree), so a chapter's `start` is where YouTube, Apple and the site all
@@ -352,6 +356,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     # What someone on the episode wanted said and did not say on the day (notes.afterword): a paragraph
     # of its own under the summary, everywhere the summary goes.
     afterword = ep.get("afterword")
+    # A generated voice at a seam is said to be one (seam.note), in a paragraph of its own after those.
+    told = ep.get("seam_note")
     chap_lines = [f"{c['hms']} {c['title']}" for c in chapters]
     q_lines = [f"{n}. {text}" for n, text in q_pairs]
     footer = [ln.format(site=show["site"], feed_url=show["feed_url"]) for ln in show.get("footer", [])]
@@ -371,6 +377,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         md += [guest_line, ""]
     if afterword:
         md += [afterword, ""]
+    if told:
+        md += [told, ""]
     md += ["## Chapters", ""] + chap_lines + [""]
     if links:
         md += ["## Mentioned", ""] + [f"- [{l['title']}]({l['url']})" for l in links] + [""]
@@ -385,6 +393,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         txt.append(guest_line)
     if afterword:
         txt += ["", afterword]
+    if told:
+        txt += ["", told]
     txt += ["", "Chapters:"] + chap_lines
     if links:
         txt += ["", "Mentioned:"] + [f"{l['title']}: {l['url']}" for l in links]
@@ -399,6 +409,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         h.append(f"<p>{html.escape(guest_line)}</p>")
     if afterword:
         h.append(f"<p>{html.escape(afterword)}</p>")
+    if told:
+        h.append(f"<p>{html.escape(told)}</p>")
     h.append("<p>Chapters:</p><ul>" + "".join(f"<li>{html.escape(ln)}</li>" for ln in chap_lines) + "</ul>")
     if links:
         h.append(
@@ -435,6 +447,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         yt.append(guest_line)
     if afterword:
         yt += ["", afterword]
+    if told:
+        yt += ["", told]
     yt += ["", "Chapters:"] + chap_lines
     if links:
         yt += ["", "Mentioned:"] + [f"{l['title']}: {l['url']}" for l in links]
@@ -526,13 +540,29 @@ def main():
 
     if any(v.startswith("TO BE WRITTEN") for v in show.get("description", {}).values()):
         warn("the show description in tools/show.json is a placeholder (AGE-59)")
+    # By name when it runs, as split is below: the suite loads this file alone, for its notes and transcripts.
+    from seam import load as seam_records
+    from seam import note as seam_note
+    from seam import with_words
+
+    seams = []
     if cfg.get("split"):
         # a part of a split recording must not go out under the title of the whole of it
-        from split import unwritten
+        from split import proof, unwritten
 
         for key, line in unwritten(d, cfg):
             if key == "title":
                 warn(line)
+        # its seams, as the slice proof lists them: what is said, by whom, in what voice, and where in the render
+        seams = [x for x in proof(d, cfg)["additions"] if x.get("type") == "seam"]
+        for x in seams:
+            if x.get("starts") is None:
+                warn(
+                    f"the seam at the {x['at']} is in the edit and not in the render (out/qc.json): "
+                    f"`episode.py run {a.slug} --from assemble` before anyone hears it"
+                )
+            if not x.get("allowed"):
+                warn(f"the seam {x.get('name')} is not where two parts join: the proof calls this part a fresh edit")
 
     guid, minted = episode_guid(d, cfg)
     if minted:
@@ -556,6 +586,7 @@ def main():
         "media_url": show["media_url"].format(slug=a.slug),
         "summary": notes.get("summary"),
         **({"afterword": notes["afterword"]} if notes.get("afterword") else {}),
+        **({"seam_note": notes.get("seam_note") or seam_note(seams)} if seam_note(seams) else {}),
         "questions": notes.get("questions", []),
         "tags": notes.get("tags", []),
         "approved": {k: v for k, v in (cfg.get("approved") or {}).items() if k != "files"} or None,
@@ -585,7 +616,8 @@ def main():
     )
 
     print("transcript")
-    mapped = tidy_words(map_words(edl, words["words"], shift=din))
+    mapped = map_words(edl, words["words"], shift=din)
+    mapped = tidy_words(with_words(mapped, edl, seam_records(d), shift=din))  # a seam's words, under its speaker
     n_cues = transcript_files(out, mapped, names, show["name"])
     print(f"  {n_cues} cues, {len(mapped)} words, {len(names)} speakers")
 
@@ -684,6 +716,7 @@ def main():
         "episode": ep,
         "people": people_,
         "chapters": chapters,
+        **({"seams": seams} if seams else {}),
         "soundbites": [
             {"startTime": c["at"], "duration": round(c["duration"], 1), "title": c["title"]}
             for c in clip_entries

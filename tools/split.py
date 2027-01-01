@@ -44,12 +44,13 @@ edl.json while that is still the round's). For each part, the source spans it ke
 unbroken run of that round's, and the parts' runs laid end to end must be the whole round, save what lies
 between two parts. Anything that is not the recording and not a chapter card is an addition: allowed
 before the first words of a part that is not the first, or after the last of one that is not the last (a
-seam, AGE-169), and listed. `proof()` reads the files on disk every time it is asked, so `approve` and
-`stage` can ask again; `episode.py review` writes its answer into the part's review record
-(out/review.json, "split"), which is the record the hosts and the guest sign against. A part that is no
-longer a run of the round is not refused: it is a fresh edit, with the reason, and goes through a full
-review round of its own. A parent that never went for review has no approval to carry, and every part is
-reviewed in full.
+seam, which seam.py lays in: AGE-169), and listed with what is said there, by whom, whether the voice is
+generated, and where it begins in the part's render once there is one. `proof()` reads the files on disk
+every time it is asked, so `approve` and `stage` can ask again; `episode.py review` writes its answer into
+the part's review record (out/review.json, "split"), which is the record the hosts and the guest sign
+against. A part that is no longer a run of the round is not refused: it is a fresh edit, with the reason,
+and goes through a full review round of its own. A parent that never went for review has no approval to
+carry, and every part is reviewed in full.
 """
 
 import argparse
@@ -253,28 +254,56 @@ def why_fresh(n, diff):
     return "; ".join(bits)
 
 
-def additions(items, k, n):
+SAID = ("words", "speaker", "generated", "voice")  # what a seam's item says of itself (seam.py), listed as it is
+
+
+def additions(items, k, n, rendered=None):
     """What a part holds that is neither the recording nor a chapter card, as it is listed in the proof:
     [{"at": "start" | "end" | "inside", "type", "name", "seconds", "allowed"}]. This is where a seam enters
     (AGE-169): an item of any other type, before the first words of a part that is not the first, or after
     the last words of one that is not the last. Anywhere else it is not at a seam, and the part is a fresh
-    edit."""
+    edit. `at` is where the item stands in the edit, whatever the item says of itself.
+
+    A seam laid by seam.py says more, and each of these is listed when the item has it: "words" (what is
+    said, one string), "speaker", "generated" (the voice is a generated one) and "voice" (what generated
+    it). "starts" is the second of the part's finished render at which the seam begins, title card and
+    all, for a page that plays from a little before it: it is there only when `rendered` (the "seams" of
+    the part's out/qc.json, assemble's own record) holds this very seam, same files and same length. A
+    seam laid or changed since the render has no "starts" until the part is rendered again."""
     src = [i for i, it in enumerate(items) if it.get("type") == "src"]
     out = []
     for i, it in enumerate(items):
         if it.get("type") in ("src", "card"):
             continue
         where = "inside" if not src or src[0] < i < src[-1] else "start" if i < src[0] else "end"
-        out.append(
-            {
-                "at": where,
-                "type": it.get("type"),
-                "name": it.get("name"),
-                "seconds": round(length(it), 3),
-                "allowed": (where == "start" and k > 1) or (where == "end" and k < n),
-            }
+        row = {
+            "at": where,
+            "type": it.get("type"),
+            "name": it.get("name"),
+            "seconds": round(length(it), 3),
+            "allowed": (where == "start" and k > 1) or (where == "end" and k < n),
+        }
+        got = next(
+            (
+                r
+                for r in rendered or []
+                if (r.get("at"), r.get("name"), r.get("sha256")) == (where, it.get("name"), it.get("sha256"))
+                and abs(float(r.get("seconds") or 0.0) - length(it)) < 0.01
+            ),
+            None,
         )
+        if got and got.get("starts") is not None:
+            row["starts"] = got["starts"]
+        row.update({key: it[key] for key in SAID if it.get(key) is not None})
+        out.append(row)
     return out
+
+
+def rendered_seams(d):
+    """The seams a part's last render holds, as assemble.py recorded them (out/qc.json, "seams"); none
+    when it has not been rendered."""
+    qc = pathlib.Path(d) / "out" / "qc.json"
+    return (load_json(qc).get("seams") or []) if qc.exists() else []
 
 
 # ── the proof ─────────────────────────────────────────────────────────────────
@@ -382,7 +411,8 @@ def proof(d, cfg=None, now=None):
       heard       {"from", "to"}: the same place in seconds of the round's render, as the guest watched it
       differs     what is missing, added or moved, when it is not a run
       additions   what is neither the recording nor a chapter card, each with where it is and whether a
-                  seam may be there
+                  seam may be there; a seam also with its words, its speaker, whether its voice is
+                  generated and by what, and where it starts in the part's render (additions())
       whole       the parts end to end: complete or not and why, each part's run, what was dropped between
       checked     when this was worked out
     """
@@ -412,7 +442,7 @@ def proof(d, cfg=None, now=None):
         return rec
     items = load_json(d / "edl.json")["items"]
     mine = spans(items)
-    rec["additions"] = additions(items, int(part["part"]), int(part["parts"]))
+    rec["additions"] = additions(items, int(part["part"]), int(part["parts"]), rendered_seams(d))
     if not parent.exists():
         rec["reason"] = f"{part['of']} is not on this machine, so nothing can be shown about {d.name}"
         return rec
@@ -539,6 +569,10 @@ def describe(d, cfg=None):
             )
         )
         lines.append("proof: " + verdict_line(p))
+        if any(x.get("type") == "seam" for x in p["additions"]):
+            from seam import describe as seam_line
+
+            lines += [seam_line(x) for x in p["additions"] if x.get("type") == "seam"]
         if p["whole"] and not p["whole"]["complete"] and p["verdict"] != "fresh":
             lines.append(f"the parts together: {p['whole']['reason']}")
         lines += [f"to write: {line}" for _, line in unwritten(d, cfg)]
@@ -934,7 +968,10 @@ def check(d, say=print):
         last = proof(p)
         say(f"{p.name}: {verdict_line(last)}")
         for x in last["additions"]:
-            say(f"  addition at the {x['at']}: {x['type']} {x.get('name') or ''} {x['seconds']:.1f} s".rstrip())
+            said = f", {x['speaker']}" if x.get("speaker") else ""
+            said += " in a generated voice" if x.get("generated") else ""
+            said += f", from {mmss(x['starts'])} of the render" if x.get("starts") is not None else ""
+            say(f"  addition at the {x['at']}: {x['type']} {x.get('name') or ''} {x['seconds']:.1f} s".rstrip() + said)
         ok = ok and last["verdict"] != "fresh"
     if last and last["whole"]:
         w = last["whole"]
