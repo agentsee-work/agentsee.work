@@ -36,6 +36,19 @@ each episode was rendered with (release.json). A claim made or swapped after
 an episode is staged therefore needs `episode.py claims` and a run of this
 to show.
 
+One recording may go out as several episodes (AGE-164): each part is an
+episode like any other here, listed in release order with whatever came out
+between the parts between them, and its title already carries "(Part 1 of
+2)" (release.json). What this script adds is what each part says of the
+others, on its page and in its feed item, and it works that out afresh on
+every run from the episodes staged at that moment: a part that is out is
+linked, one that is staged with a day still to come is named with its day,
+and one that is not staged yet "is coming". The parts of one recording are
+found by the split they name (release.json "split": "of"), never by their
+numbers, which need not be next to each other. So a first part's page and
+feed item gain the next part's day, and then its link, at the next run
+after each exists; a run on the morning the next part goes out is enough.
+
 Every date is the episode's release date (`episode.py approve --release`),
 at 06:00 London time in the feed. Output is deterministic: a re-run with
 nothing changed writes nothing new.
@@ -389,9 +402,13 @@ def notes_html(r, d):
 def page_notes(r, d):
     """What the directories' description carries that the page does not already
     show: the afterword, the links, and which of the site's questions the episode touched.
-    The deck is the summary and the chapters have their own section."""
+    The deck is the summary and the chapters have their own section. A part of a split
+    recording after the first opens with its line on what came before."""
     cfg = load(d / "episode.json").get("notes") or {}
     out = []
+    before = (r.get("split") or {}).get("before")
+    if before:
+        out.append(f"      <h3>What came before</h3>\n      <p>{esc(before)}</p>")
     after = r["episode"].get("afterword")
     if after:
         out.append(f"      <h3>After the recording</h3>\n      <p>{esc(after)}</p>")
@@ -409,6 +426,111 @@ def page_notes(r, d):
     return "\n".join(out)
 
 
+# ─── one recording in parts ──────────────────────────────────────────────────
+def parts_said(split, others, page=None):
+    """What one part of a split recording says of the other parts, as (text, html): the text a line to
+    each part, for the notes a person reads and for YouTube; the html one paragraph in the tags Apple's
+    description allows.
+
+    `split` is the part's own {"part", "parts"}. `others` is what is known of the rest, by part number:
+    {"title", "url"} with "out" true for a part that can be linked, "release" for one with a day and no
+    page yet, and nothing at all for one that is not staged. A part nobody knows of yet "is coming"; it
+    gains its day, and then its link, as they exist.
+
+    `page` is this part's own page, given when the words cannot be written again later (a YouTube
+    description, notes.md: tools/release.py). Those name the parts that are out, say of the rest only
+    that they are coming, with no day that might move, and point at the page, which this script does
+    write again. These are the only words for it; release.py loads this file to use them."""
+    k, n = int(split["part"]), int(split["parts"])
+    lead = f"This is part {k} of {n} of one conversation."
+    text, htm, coming = [lead], [esc(lead)], []
+    for j in range(1, n + 1):
+        o = others.get(j) or {}
+        title = o.get("title") or f"Part {j}"
+        if j == k:
+            continue
+        if o.get("out") and o.get("url"):
+            text.append(f"Part {j}: “{title}” {o['url']}")
+            htm.append(f'Part {j}: <a href="{esc(o["url"])}">{esc(title)}</a>.')
+        elif o.get("release") and not page:
+            said = f"Part {j}, “{title}”, comes out on {day_date(o['release'])}."
+            text.append(said)
+            htm.append(esc(said))
+        else:
+            coming.append(j)
+    if coming:
+        names = [str(j) for j in coming]
+        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        said = f"Part {listed} is coming." if len(names) == 1 else f"Parts {listed} are coming."
+        if page:
+            text.append(f"{said} This episode's page links each part once it is out: {page}")
+            htm.append(f'{esc(said)} <a href="{esc(page)}">This episode\'s page</a> links each part once it is out.')
+        else:
+            text.append(said)
+            htm.append(esc(said))
+    return "\n".join(text), "<p>" + " ".join(htm) + "</p>"
+
+
+def parts_of(r, due, later):
+    """The other parts of the recording `r` is a part of, by part number, as parts_said takes them; None
+    for an episode that is not a part. A part that is out is one in `due`; one in `later` is staged
+    with its day still to come. They are matched on the split they name and on nothing else: numbers
+    follow the order of release, and another episode may sit between two parts."""
+    split = r.get("split") or {}
+    if not split.get("of"):
+        return None
+    out = {}
+    for is_out, eps in ((True, due), (False, later)):
+        for r2, _, _ in eps:
+            s2 = r2.get("split") or {}
+            if s2.get("of") != split["of"] or r2["episode"]["slug"] == r["episode"]["slug"]:
+                continue
+            ep = r2["episode"]
+            out[int(s2["part"])] = {
+                "title": s2.get("title") or ep["title"],
+                "url": ep["url"],
+                "slug": ep["slug"],
+                "release": ep["release"],
+                "out": is_out,
+            }
+    return out
+
+
+def part_notes(r, d, others):
+    """The feed's description for a part: the notes as release.py wrote them, with what they say of the
+    other parts (release.json "split": "said", written when nothing could be known of a later part) put
+    as it stands today."""
+    notes = notes_html(r, d)
+    if others is None:
+        return notes
+    live = parts_said(r["split"], others)[1]
+    frozen = ((r["split"].get("said") or {}).get("html") or "").strip()
+    if frozen and frozen in notes:
+        return notes.replace(frozen, live, 1)
+    at = notes.find("<p>Chapters:</p>")  # notes from before they said anything of the parts: above the chapters
+    return notes[:at] + live + "\n" + notes[at:] if at >= 0 else notes + "\n" + live
+
+
+def part_status(r, others):
+    """The line under a part's deck: every part of the recording in order, this one named and the ones
+    that are out linked, in the status line's type (assets/styles.css, as on the front page)."""
+    split = r["split"]
+    k, n = int(split["part"]), int(split["parts"])
+    cells = []
+    for j in range(1, n + 1):
+        o = others.get(j) or {}
+        if j == k:
+            cells.append(f"<b>{esc(split.get('mark') or f'Part {k} of {n}')}</b>")
+        elif o.get("out"):
+            cells.append(f'<a href="/podcast/{esc(o["slug"])}/">Part {j}: {esc(o["title"])}</a>')
+        elif o.get("release"):
+            cells.append(f"Part {j} on {esc(day_date(o['release']))}")
+        else:
+            cells.append(f"Part {j} is coming")
+    sep = '\n      <span class="sep">/</span> '
+    return f'\n    <p class="status">\n      {sep.join(cells)}\n    </p>'
+
+
 # ─── the feed ────────────────────────────────────────────────────────────────
 def person_tags(people, indent):
     out = []
@@ -423,12 +545,13 @@ def person_tags(people, indent):
     return "\n".join(out)
 
 
-def feed(eps, show, hosts):
+def feed(eps, show, hosts, later=()):
     items = []
     for r, s, d in eps:
         ep = r["episode"]
         mp3 = r["files"]["episode.mp3"]
         number = int(ep["number"])
+        notes = part_notes(r, d, parts_of(r, eps, later))
         lines = [
             "    <item>",
             f"      <title>{esc(ep['title'])}</title>",
@@ -436,8 +559,8 @@ def feed(eps, show, hosts):
             f"      <link>{esc(ep['url'])}</link>",
             f'      <guid isPermaLink="false">{esc(ep["guid"])}</guid>',
             f"      <pubDate>{rfc2822(ep['release'])}</pubDate>",
-            f"      <description>{cdata(notes_html(r, d))}</description>",
-            f"      <content:encoded>{cdata(notes_html(r, d))}</content:encoded>",
+            f"      <description>{cdata(notes)}</description>",
+            f"      <content:encoded>{cdata(notes)}</content:encoded>",
             f'      <enclosure url="{esc(media(s, "episode.mp3"))}" length="{mp3["bytes"]}" type="audio/mpeg"/>',
             f"      <itunes:duration>{int(round(ep['duration']))}</itunes:duration>",
         ]
@@ -447,6 +570,12 @@ def feed(eps, show, hosts):
             lines.append(f"      <itunes:episode>{number}</itunes:episode>")
         if ep.get("season"):
             lines.append(f"      <itunes:season>{int(ep['season'])}</itunes:season>")
+        if (r.get("split") or {}).get("mark"):
+            # The podcast namespace has no tag that groups the parts of one recording (a season would, and
+            # would file them apart from every other episode). This one only gives an app that reads it
+            # the part to show beside the number; the title says it for every other app.
+            shown = f"{number}: {r['split']['mark']}"[:32]  # the namespace asks for 32 characters at most
+            lines.append(f'      <podcast:episode display="{esc(shown)}">{number}</podcast:episode>')
         lines += [
             f"      <itunes:episodeType>{esc(ep.get('type') or 'full')}</itunes:episodeType>",
             f"      <itunes:explicit>{'true' if ep.get('explicit') else 'false'}</itunes:explicit>",
@@ -640,7 +769,8 @@ def transcript_turns(segments):
     return "\n".join(out), len(turns)
 
 
-def episode_page(r, s, d, parts, show, faces=None):
+def episode_page(r, s, d, parts, show, faces=None, others=None):
+    """`others` is the other parts of the recording, when this episode is one part of several (parts_of)."""
     ep = r["episode"]
     n = int(ep["number"])
     title = ep["title"]
@@ -741,7 +871,7 @@ def episode_page(r, s, d, parts, show, faces=None):
 
   <article class="lead" id="opening">
     <h1>{esc(title)}</h1>
-    <p class="deck">{esc(ep["summary"])}</p>
+    <p class="deck">{esc(ep["summary"])}</p>{part_status(r, others) if others is not None else ""}
   </article>
 
   <figure class="plate">
@@ -947,7 +1077,8 @@ def main():
     claims = seymour_claims(eps)
     for r, s, d in eps:
         slug = r["episode"]["slug"]
-        if write(PUBLIC / "podcast" / slug / "index.html", episode_page(r, s, d, parts, show, face_of(r, d, claims))):
+        page = episode_page(r, s, d, parts, show, face_of(r, d, claims), parts_of(r, due, later))
+        if write(PUBLIC / "podcast" / slug / "index.html", page):
             changed.append(f"podcast/{slug}/index.html")
         art = PUBLIC / "podcast" / slug / "art.jpg"
         src = d / "out" / "episode-art.jpg"
@@ -966,7 +1097,7 @@ def main():
             (PUBLIC / "podcast" / slug).rmdir()
     if write(PUBLIC / "podcast" / "index.html", show_page(due, later, parts, show, hosts)):
         changed.append("podcast/index.html")
-    if write(PUBLIC / "podcast" / "feed.xml", feed(eps, show, hosts)):
+    if write(PUBLIC / "podcast" / "feed.xml", feed(eps, show, hosts, later)):
         changed.append("podcast/feed.xml")
     if sitemap(eps, show):
         changed.append("sitemap.xml")
