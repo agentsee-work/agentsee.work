@@ -934,12 +934,17 @@ def main():
         "\n".join(f"{hms(c['t'], False)[3:] if c['t'] < 3600 else hms(c['t'], False)} {c['title']}" for c in chapters)
         + "\n"
     )
-    chapters_path = ffmetadata(chapters, timings["total"], d / "mix" / "chapters.ffmeta", title)
+    # One part of a split recording carries its mark in the files' own title, as it does wherever else
+    # the title is written (eplib.marked); the thumbnail below draws the mark beside the words instead.
+    from eplib import marked, part_mark
+
+    named = marked(title, cfg.get("split"))
+    chapters_path = ffmetadata(chapters, timings["total"], d / "mix" / "chapters.ffmeta", named)
 
     if a.text_only:
         qc = load_json(out / "qc.json")
     if not (a.video_only or a.text_only):
-        mp3(d, wav, {"title": title}, cfg, chapters_path, qc)
+        mp3(d, wav, {"title": named}, cfg, chapters_path, qc)
         print(f"  mp3 {qc['episode_mp3']['lufs']:.1f} LUFS, {qc['mp3_chapters']} chapters")
 
     # text deliverables, in output time
@@ -969,7 +974,13 @@ def main():
     from show import build, face
 
     guest = face(cfg)  # the guest's Seymour, on a guest's episode (AGE-159)
-    html, w, h = build("thumbnail", theme, cfg.get("thumb") or title, guest["pose"] if guest else None)
+    html, w, h = build(
+        "thumbnail",
+        theme,
+        cfg.get("thumb") or title,
+        guest["pose"] if guest else None,
+        part=part_mark(cfg.get("split")),
+    )
     render(html, out / "thumbnail.png", w, h)
 
     # video

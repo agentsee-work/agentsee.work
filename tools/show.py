@@ -157,6 +157,22 @@ def _titled(title, placeholder):
     return f'<p class="title">{_esc(head)}</p>\n<p class="subtitle">{_esc(sub.strip())}</p>'
 
 
+def _room(title, per_line, line, room):
+    """How much smaller a title is set to leave room for a part's line under it: 1.0 when it fits as it is.
+
+    A card with "Part 1 of 2" on it is a line taller, and a title that filled the card before would push
+    the mark off the top and the strip off the foot. So the title's lines are counted, roughly and on the
+    generous side, from how many characters a line of it holds (`per_line`: the title's, its subtitle's)
+    and how tall a line is (`line`: the same two, the subtitle's gap with it), and the type is scaled to
+    the `room` there is. All three are in the layout's units. Smaller type wraps less, so the guess errs
+    towards a title that is a little small, not one that is cut."""
+    head, sep, sub = (title or "").partition(": ")
+    need = -(-len(head) // per_line[0]) * line[0]
+    if sep and sub.strip():
+        need += -(-len(sub.strip()) // per_line[1]) * line[1] + line[2]
+    return min(1.0, room / need) if need else 1.0
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Layouts. Each returns (css, html).
 
@@ -185,10 +201,15 @@ body {{ display: grid; place-items: center; }}
     return css, body
 
 
-def lay_titlecard(u, expr, title="", hosts=HOSTS, email=EMAIL, number="", **kw):
+def lay_titlecard(u, expr, title="", hosts=HOSTS, email=EMAIL, number="", part="", **kw):
     """Episode number above the title, the hosts under it, and the two ways
     to reach the show in the strip. The names are on the card because a title
-    card is the one frame a clip of the show is guaranteed to carry."""
+    card is the one frame a clip of the show is guaranteed to carry.
+
+    `part` is the mark of one part of a split recording ("Part 1 of 2",
+    eplib.part_mark): a line of its own between the title and the hosts, in
+    the signal colour, so it cannot run into the number above the title or
+    the names below it however the title wraps."""
     css = f"""
 body {{ display: flex; flex-direction: column; justify-content: center;
         padding: {round(120 * u)}px {round(140 * u)}px; }}
@@ -206,12 +227,28 @@ body {{ display: flex; flex-direction: column; justify-content: center;
 .strip {{ font-size: {round(25 * u)}px; line-height: 1; }}
 .strip + .strip {{ margin-top: {round(22 * u)}px; }}
 """
+    part_html = ""
+    if part:
+        # With a part's line the card is a line taller, so the gaps round the head and the rule give some back,
+        # and a title longer than two lines (or two and a subtitle's one) is set smaller.
+        k = _room(title, (23, 39), (119, 71, 16), 335)
+        css += f"""
+.part {{ font-size: {round(50 * u)}px; font-weight: 400; line-height: 1.1; letter-spacing: -.01em;
+         color: {{signal}}; margin-top: {round(20 * u)}px; }}
+.head {{ margin-bottom: {round(32 * u)}px; }}
+.rule {{ margin: {round(30 * u)}px 0 {round(26 * u)}px; }}
+"""
+        if k < 1:
+            css += (
+                f".title {{ font-size: {round(108 * u * k)}px; }}\n.subtitle {{ font-size: {round(62 * u * k)}px; }}\n"
+            )
+        part_html = f'<p class="part">{_esc(part)}</p>\n'
     number_html = f'<p class="strip number"><b>Episode {_esc(str(number))}</b></p>' if number != "" else ""
     hosts_html = f'<p class="hosts">{_esc(hosts)}</p>' if hosts else ""
     body = f"""<div class="head">{_mark(expr)}<p class="wordmark">AgentSee</p></div>
 {number_html}
 {_titled(title, "Episode title goes here")}
-{hosts_html}
+{part_html}{hosts_html}
 <div class="rule hair"></div>
 <p class="strip">Two people building in public</p>
 <p class="strip"><b>{SITE}</b> &nbsp;·&nbsp; <b>{email}</b></p>"""
@@ -279,8 +316,12 @@ body {{ display: grid; place-items: center; }}
     return css, body
 
 
-def lay_thumbnail(u, expr, title="", **kw):
-    """A feed draws this about 360px wide. Few words, large, high contrast."""
+def lay_thumbnail(u, expr, title="", part="", **kw):
+    """A feed draws this about 360px wide. Few words, large, high contrast.
+
+    `part` ("Part 1 of 2") sits at the right of the foot, over the site's
+    address, in the signal colour and large enough to read at that width. The
+    foot is a row of its own under the title, so the two never meet."""
     css = f"""
 body {{ display: flex; flex-direction: column; justify-content: space-between;
         padding: {round(72 * u)}px {round(82 * u)}px; }}
@@ -292,12 +333,20 @@ body {{ display: flex; flex-direction: column; justify-content: space-between;
 .spacer {{ flex: 1; }}
 .strip {{ font-size: {round(24 * u)}px; }}
 """
+    site_html = f'<p class="strip"><b>{SITE}</b></p>'
+    if part:
+        css += f"""
+.tail {{ display: flex; flex-direction: column; align-items: flex-end; gap: {round(18 * u)}px; }}
+.part {{ font-size: {round(66 * u)}px; font-weight: 600; line-height: 1; letter-spacing: -.02em;
+         color: {{signal}}; white-space: nowrap; }}
+"""
+        site_html = f'<div class="tail"><p class="part">{_esc(part)}</p>{site_html}</div>'
     body = f"""<p class="title">{_esc(title) or "Three words max"}</p>
 <div class="foot">
   {_mark(expr)}
   <p class="wordmark">AgentSee</p>
   <div class="spacer"></div>
-  <p class="strip"><b>{SITE}</b></p>
+  {site_html}
 </div>"""
     return css, body
 
@@ -334,11 +383,15 @@ body {{ display: flex; flex-direction: column; align-items: center; }}
     return css, body
 
 
-def lay_episodeart(u, expr, title="", number="", **kw):
+def lay_episodeart(u, expr, title="", number="", part="", **kw):
     """Per-episode artwork, for the directories that show one beside the
     cover in an episode list. The cover's mark and wordmark, smaller, then
     the episode number and the title; the title is the point of it, so it
-    takes the room."""
+    takes the room.
+
+    `part` ("Part 1 of 2") is the last line, under the title and any
+    subtitle, heavier than the title and in the signal colour: an app draws
+    this art small, and the number's strip is the first thing to go."""
     css = f"""
 body {{ display: grid; place-items: center; }}
 .stack {{ display: flex; flex-direction: column; align-items: center; text-align: center;
@@ -352,13 +405,25 @@ body {{ display: grid; place-items: center; }}
 .subtitle {{ font-size: {round(60 * u)}px; font-weight: 300; line-height: 1.15;
              letter-spacing: -.01em; max-width: 94%; margin-top: {round(-10 * u)}px; }}
 """
+    part_html = ""
+    if part:
+        k = _room(title, (19, 33), (110, 69, 18), 390)  # three lines of title, or two and a subtitle's one
+        css += f"""
+.part {{ font-size: {round(84 * u)}px; font-weight: 600; line-height: 1; letter-spacing: -.02em;
+         color: {{signal}}; margin-top: {round(10 * u)}px; }}
+"""
+        if k < 1:
+            css += (
+                f".title {{ font-size: {round(100 * u * k)}px; }}\n.subtitle {{ font-size: {round(60 * u * k)}px; }}\n"
+            )
+        part_html = f'\n  <p class="part">{_esc(part)}</p>'
     number_html = f'<p class="strip number"><b>Episode {_esc(str(number))}</b></p>' if number != "" else ""
     body = f"""<div class="stack">
   {_mark(expr)}
   <p class="wordmark">AgentSee</p>
   <div class="rule"></div>
   {number_html}
-  {_titled(title, "Episode title goes here")}
+  {_titled(title, "Episode title goes here")}{part_html}
 </div>"""
     return css, body
 
@@ -383,13 +448,14 @@ TITLED = {"titlecard", "thumbnail", "chapter", "episodeart"}
 
 def build(name, theme, title="", expr=None, **fields):
     """The page for one asset. `expr` is an expression name or an axes dict;
-    `fields` are the per-episode words (hosts, email, number) a layout may
-    take, and are ignored by the ones that do not."""
+    `fields` are the per-episode words (hosts, email, number, and the mark
+    of a part of a split recording) a layout may take, and are ignored by
+    the ones that do not."""
     w, h, basis, default_expr, _ = ASSETS[name]
     kw = {"title": title} if name in TITLED else {}
     kw.update({k: v for k, v in fields.items() if v is not None})
     css, body = LAYOUTS[name](basis / 500, expr or default_expr, **kw)
-    for k in ("paper_2", "hair"):
+    for k in ("paper_2", "hair", "signal"):
         css = css.replace("{" + k + "}", THEMES[theme][k])
     return page(name, theme, w, h, basis, expr or default_expr, css, body), w, h
 
@@ -488,6 +554,7 @@ def main():
     ap.add_argument("--proof", action="store_true", help="cover art at podcast-app sizes")
     ap.add_argument("--title", default="", help="text for titlecard / thumbnail / chapter")
     ap.add_argument("--number", default="", help="episode or chapter number")
+    ap.add_argument("--part", default=None, help='the mark of a part of a split recording, "Part 1 of 2"')
     ap.add_argument("--hosts", default=None, help=f'credits line (default "{HOSTS}")')
     ap.add_argument("--email", default=None, help=f"contact address (default {EMAIL})")
     ap.add_argument("--expression", choices=sorted(EXPRESSIONS))
@@ -503,7 +570,7 @@ def main():
 
     theme = "newsprint" if a.newsprint else "noir"
     suffix = "" if theme == "noir" else "-newsprint"
-    fields = {"hosts": a.hosts, "email": a.email, "number": a.number or None}
+    fields = {"hosts": a.hosts, "email": a.email, "number": a.number or None, "part": a.part}
     if a.out and (a.all or not a.asset):
         sys.exit("--out takes exactly one asset")
     OUTDIR.mkdir(parents=True, exist_ok=True)

@@ -25,6 +25,11 @@ the title card or a chapter card ends the eye leaves it for the corner of
 the picture and plays there over the talk (travellers(), which assemble.py
 asks for). An episode with no claim renders exactly as before.
 
+One part of a split recording (episode.json "split", AGE-164) says so on its
+title card: "Part 1 of 2" on a line of its own under the title, beside the
+guest's Seymour like any card of theirs. The chapter cards and the end card
+name no episode and are the same for a part.
+
 Output lands in build/episodes/<slug>/cards/:
   title.mp4, title.png      the opening card, held to --title-dur seconds
   end.mp4, end.png          the closing card, held to --end-dur seconds
@@ -45,7 +50,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 from banner import THEMES
-from eplib import ROOT, ep_dir, load_json, need, run, save_json
+from eplib import ROOT, ep_dir, load_json, need, part_mark, run, save_json
 from eye import mark_css
 from eyeanim import CHAINS, HOLD, TRANS, ease, frame_key, lerp, merge, render_alpha, step_axes, timeline
 from show import ASSETS, _mark, build, credits, face, face_key
@@ -255,6 +260,19 @@ def static(layout, theme, out, expr=None, **fields):
     out.parent.mkdir(parents=True, exist_ok=True)
     render(html, out, w, h)
     return out
+
+
+def off_the_card(png, theme, edge=16):
+    """Whether a card's words run off its top or its foot: anything but the card's paper in the `edge`
+    rows at either end of the picture. A layout centres what it is given, so a title too long for the
+    card pushes the mark off the top and the strip off the foot, and nothing else says so."""
+    import numpy as np
+    from PIL import Image
+
+    paper = np.array([int(THEMES[theme]["paper"][i : i + 2], 16) for i in (1, 3, 5)], dtype=np.int16)
+    a = np.asarray(Image.open(png).convert("RGB"), dtype=np.int16)
+    ends = np.concatenate([a[:edge], a[-edge:]])
+    return bool((np.abs(ends - paper).max(axis=2) > 120).any())
 
 
 def same_face(d, guest):
@@ -473,6 +491,8 @@ def main():
         "number": a.number if a.number is not None else cfg.get("number"),
         "hosts": a.hosts if a.hosts is not None else cfg.get("hosts") or credits(on),
     }
+    if cfg.get("split"):  # one part of a split recording says which, under its title
+        fields["part"] = part_mark(cfg["split"])
     fields = {k: v for k, v in fields.items() if v is not None}
     theme = "newsprint" if a.newsprint else "noir"
     out_dir = d / "cards"
@@ -511,6 +531,12 @@ def main():
             f"{mp4.relative_to(ROOT)}  {n} frames  {n / a.fps:.2f}s  {uniq} distinct renders  chain {chain}"
             + (f", around the {guest['kind']} {guest['name']}" if guest else "")
         )
+        if off_the_card(out_dir / f"{slug}.png", theme):
+            print(
+                f"  warning: the {slug} card's words run off the card ({(out_dir / f'{slug}.png').relative_to(ROOT)}): "
+                "the title is too long for it; shorten the title, or give it a subtitle after a colon",
+                file=sys.stderr,
+            )
     return 0
 
 
