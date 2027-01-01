@@ -5769,10 +5769,11 @@ class EngineTest(unittest.TestCase):
         mirrored = json.loads(objs[f"guests/{gid}/notes.json"]["body"])
         self.assertEqual(len(mirrored["rounds"]), 1)
         r1 = mirrored["rounds"][0]
-        self.assertEqual((r1["n"], r1["slug"], r1["sent"][:4]), (1, "ada-engines", "2026"))
+        year = ledger.now()[:4]  # the notes are sent now, whatever the year is
+        self.assertEqual((r1["n"], r1["slug"], r1["sent"][:4]), (1, "ada-engines", year))
         self.assertEqual(
             [(n["t"], n["text"], n["sent"][:4]) for n in r1["notes"]],
-            [(754.0, "Cut the bit about the loom", "2026"), (None, "The ending is lovely.\n\nKeep it.", "2026")],
+            [(754.0, "Cut the bit about the loom", year), (None, "The ending is lovely.\n\nKeep it.", year)],
         )
         self.assertEqual(
             (r1["notes"][0]["remove"], r1["notes"][0]["confirmed"]),
