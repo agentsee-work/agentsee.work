@@ -8954,6 +8954,340 @@ class SeymourTest(unittest.TestCase):
         self.assertIn("the chain doubletake is free again", said[0][1])
 
 
+class PartsTest(unittest.TestCase):
+    """What a listener sees of one part of a split recording (AGE-171), on made-up records: no episode data,
+    no render."""
+
+    @classmethod
+    def setUpClass(cls):
+        # By file, as FaceTest does: tools/ is not on the engine's path, engine/ has a release.py of its own,
+        # and tools/site.py by name is the standard library's.
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+
+        def load(name, file=None):
+            spec = importlib.util.spec_from_file_location(name, tools / (file or f"{name}.py"))
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            cls.addClassCleanup(sys.modules.pop, name, None)
+            spec.loader.exec_module(module)
+            return module
+
+        for name in ("banner", "eye", "eyeanim", "eplib", "show"):
+            setattr(cls, name, load(name))
+        cls.release = load("tools_release", "release.py")
+        cls.site = load("tools_site", "site.py")
+
+    SHOW = {
+        "name": "The Show",
+        "site": "https://example.test",
+        "feed_url": "https://example.test/podcast/feed.xml",
+        "episode_url": "https://example.test/podcast/{slug}/",
+        "description": {"paragraph": "A show."},
+        "language": "en-GB",
+        "owner": {"name": "The Hosts", "email": "hosts@example.test"},
+        "categories": ["Technology"],
+        "guid": "show-guid",
+        "hashtags": ["TheShow"],
+        "footer": [],
+        "youtube": {"title": "{title} | {show}, episode {number}"},
+    }
+
+    def staged(self, root, slug, number, release, part=None, parts=2, title=None, before=None):
+        """One staged episode as the site reads it: its release record, its staging record and its folder.
+        With `part` it is that part of the recording "long", its record made as tools/release.py makes it."""
+        d = root / slug
+        (d / "out").mkdir(parents=True)
+        cfg = {"slug": slug, "title": title or slug, "notes": {"summary": "What it is about."}}
+        if part:
+            cfg["split"] = {"of": "long", "part": part, "parts": parts}
+            if before:
+                cfg["notes"]["before"] = before
+            (root / "long").mkdir(exist_ok=True)
+            (root / "long" / "episode.json").write_text(
+                json.dumps({"slug": "long", "parts": [f"long-{j}" for j in range(1, parts + 1)]})
+            )
+        (d / "episode.json").write_text(json.dumps(cfg))
+        ep = {
+            "slug": slug,
+            "number": str(number),
+            "title": self.eplib.marked(cfg["title"], cfg.get("split")),
+            "url": self.SHOW["episode_url"].format(slug=slug),
+            "guid": f"guid-{slug}",
+            "release": release,
+            "duration": 600.0,
+            "summary": "What it is about.",
+        }
+        r = {"episode": ep, "files": {"episode.mp3": {"bytes": 1}}, "notes": {"html": "description.html"}, "people": []}
+        said = ""
+        if part:
+            r["split"] = self.release.part_words(d, cfg, ep, self.SHOW, cfg["notes"])
+            said = r["split"]["said"]["html"] + "\n"
+        (d / "out" / "description.html").write_text(
+            f"<p>What it is about.</p>\n{said}<p>Chapters:</p><ul><li>00:00 Start</li></ul>\n"
+        )
+        names = ("episode.mp3", "episode-art.jpg", "transcript.vtt", "transcript.json", "chapters.json")
+        return r, {"media": {n: {"url": f"https://media.test/{slug}/{n}"} for n in names}}, d
+
+    def test_a_part_is_marked_in_one_form_and_once(self):
+        eplib = self.eplib
+        self.assertIsNone(eplib.part_mark(None))
+        self.assertIsNone(eplib.part_mark({}))
+        self.assertEqual(eplib.part_mark({"part": 1, "parts": 2}), "Part 1 of 2")
+        self.assertEqual(eplib.part_mark({"part": "10", "parts": "12"}), "Part 10 of 12", "any number of parts")
+        self.assertEqual(eplib.marked("Keys, old and new", {"part": 2, "parts": 3}), "Keys, old and new (Part 2 of 3)")
+        self.assertEqual(eplib.marked("Keys", None), "Keys", "an episode that is not a part goes out as it was typed")
+        once = eplib.marked("Keys", {"part": 2, "parts": 3})
+        self.assertEqual(eplib.marked(once, {"part": 2, "parts": 3}), once, "marked twice is marked once")
+
+    def test_the_cards_draw_the_part_and_are_untouched_without_one(self):
+        show = self.show
+        title = "Keys, old and new: what a key costs to break"
+        for kind in ("titlecard", "thumbnail", "episodeart"):
+            plain, w, h = show.build(kind, "noir", title, None, number=11)
+            self.assertEqual(show.build(kind, "noir", title, None, number=11, part=None)[0], plain)
+            self.assertEqual(show.build(kind, "noir", title, None, number=11, part="")[0], plain)
+            self.assertNotIn("part", re.findall(r'class="([^"]*)"', plain), f"{kind}: nothing of a part is drawn")
+            self.assertNotIn("{signal}", plain)
+            drawn = show.build(kind, "noir", title, None, number=11, part="Part 1 of 2")[0]
+            self.assertIn('<p class="part">Part 1 of 2</p>', drawn, kind)
+            self.assertNotIn("{signal}", drawn, "the mark's colour is the theme's")
+            self.assertIn(show.THEMES["noir"]["signal"], drawn)
+            # a guest's pose or none: the part is drawn the same on the hosts' own recording and on a guest's
+            self.assertIn(
+                '<p class="part">Part 1 of 2</p>', show.build(kind, "noir", title, "wry", part="Part 1 of 2")[0]
+            )
+        hosts_own = show.build("titlecard", "noir", title, None, number=11, part="Part 1 of 2")[0]
+        self.assertIn(f'<p class="part">Part 1 of 2</p>\n<p class="hosts">{show._esc(show.HOSTS)}</p>', hosts_own)
+        for kind in ("chapter", "endcard", "clip"):  # these name no episode, so they say nothing of its part
+            self.assertEqual(
+                show.build(kind, "noir", "Keys", None, number=2, part="Part 1 of 2")[0],
+                show.build(kind, "noir", "Keys", None, number=2)[0],
+                kind,
+            )
+
+    def test_a_long_title_gives_way_to_the_part_under_it(self):
+        room = self.show._room
+        self.assertEqual(room("Keys", (23, 39), (119, 71, 16), 335), 1.0)
+        self.assertEqual(room("", (23, 39), (119, 71, 16), 335), 1.0)
+        long = "The last five percent of the work is where all of the value is: and why nobody wants to pay for it"
+        k = room(long, (23, 39), (119, 71, 16), 335)
+        self.assertLess(k, 1.0)
+        self.assertGreater(k, 0.4)
+        plain = self.show.build("titlecard", "noir", "Keys", None, number=1, part="Part 1 of 2")[0]
+        small = self.show.build("titlecard", "noir", long, None, number=1, part="Part 10 of 12")[0]
+        size = r"\.title\s*\{[^}]*?font-size:\s*([0-9.]+)px"  # the last rule for it is the one that holds
+        self.assertLess(float(re.findall(size, small)[-1]), float(re.findall(size, plain)[-1]))
+        self.assertEqual(len(re.findall(size, plain)), 1, "a title that fits is set as on any other card")
+
+    def test_the_notes_that_cannot_be_written_again_link_only_what_is_out(self):
+        release = self.release
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            one = self.staged(root, "long-1", 11, "2027-01-05", 1, 3, "Keys")
+            two = self.staged(root, "long-2", 13, "2027-01-19", 2, 3, "Agents & keys", "In part one: keys.")
+            three = self.staged(root, "long-3", 14, "2027-01-26", 3, 3, "Basics", "In parts one and two: keys.")
+        page = "This episode's page links each part once it is out: https://example.test/podcast/long-"
+        self.assertEqual(
+            one[0]["split"],
+            {
+                "of": "long",
+                "part": 1,
+                "parts": 3,
+                "mark": "Part 1 of 3",
+                "title": "Keys",
+                "before": None,
+                "said": {
+                    "text": f"This is part 1 of 3 of one conversation.\nParts 2 and 3 are coming. {page}1/",
+                    "html": "<p>This is part 1 of 3 of one conversation. Parts 2 and 3 are coming. "
+                    '<a href="https://example.test/podcast/long-1/">This episode\'s page</a> links each part once it '
+                    "is out.</p>",
+                },
+            },
+        )
+        self.assertEqual(one[0]["episode"]["title"], "Keys (Part 1 of 3)")
+        self.assertEqual(
+            two[0]["split"]["said"]["text"],
+            "This is part 2 of 3 of one conversation.\n"
+            f"Part 1: “Keys” https://example.test/podcast/long-1/\nPart 3 is coming. {page}2/",
+        )
+        self.assertEqual(
+            three[0]["split"]["said"],
+            {
+                "text": "This is part 3 of 3 of one conversation.\nPart 1: “Keys” https://example.test/podcast/long-1/\n"
+                "Part 2: “Agents & keys” https://example.test/podcast/long-2/",
+                "html": "<p>This is part 3 of 3 of one conversation. "
+                'Part 1: <a href="https://example.test/podcast/long-1/">Keys</a>. '
+                'Part 2: <a href="https://example.test/podcast/long-2/">Agents &amp; keys</a>.</p>',
+            },
+            "the parts ahead by the titles they were typed with; no day for a later one, which may move",
+        )
+        ep = {**two[0]["episode"], "date": "2026-12-29", "duration_hms": "10:00"}
+        chapters = [{"hms": f"0{i}:00", "title": f"C{i}", "start": i * 60} for i in range(3)]
+        warned = []
+        notes = release.build_notes(ep, self.SHOW, chapters, [], [], [], warned.append, part=two[0]["split"])
+        plain = release.build_notes(ep, self.SHOW, chapters, [], [], [], warned.append)
+        self.assertEqual(warned, [])
+        said = two[0]["split"]["said"]
+        self.assertTrue(notes["markdown"].startswith("# Agents & keys (Part 2 of 3)\n"))
+        self.assertIn("\n\nIn part one: keys.\n\nWhat it is about.\n\nThis is part 2 of 3", notes["markdown"])
+        self.assertTrue(
+            notes["text"].startswith(f"In part one: keys.\n\nWhat it is about.\n\n{said['text']}\n\nChapters:")
+        )
+        self.assertTrue(
+            notes["html"].startswith(
+                f"<p>In part one: keys.</p>\n<p>What it is about.</p>\n{said['html']}\n<p>Chapters:"
+            )
+        )
+        self.assertTrue(
+            notes["youtube"]["description"].startswith("In part one: keys.\n\nWhat it is about.\n\nThis is")
+        )
+        self.assertEqual(notes["youtube"]["title"], "Agents & keys (Part 2 of 3) | The Show, episode 13")
+        for form in ("markdown", "text", "html"):
+            self.assertNotIn("part one", plain[form])
+            self.assertNotIn("one conversation", plain[form], "an episode that is not a part says nothing of parts")
+
+    def test_the_site_finds_the_parts_by_their_split_and_says_where_each_stands(self):
+        site = self.site
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            one = self.staged(root, "long-1", 11, "2027-01-05", 1, 2, "Keys")
+            between = self.staged(root, "other", 12, "2027-01-12")
+            two = self.staged(root, "long-2", 13, "2027-01-19", 2, 2, "Agents", "In part one: keys.")
+            lead = "This is part 1 of 2 of one conversation."
+
+            # the first part out, and nothing known of the second
+            self.assertIsNone(site.parts_of(between[0], [one, between], []))
+            self.assertEqual(site.parts_of(one[0], [one, between], []), {})
+            self.assertEqual(site.parts_said(one[0]["split"], {})[0], f"{lead}\nPart 2 is coming.")
+            self.assertEqual(
+                site.part_status(one[0], {}),
+                '\n    <p class="status">\n      <b>Part 1 of 2</b>\n      <span class="sep">/</span> '
+                "Part 2 is coming\n    </p>",
+            )
+            feed = site.feed([one, between], self.SHOW, [], [])
+            self.assertEqual(feed.count(f"<p>{lead} Part 2 is coming.</p>\n<p>Chapters:"), 2, "both descriptions")
+            self.assertNotIn("This episode", feed, "the feed is written again, so it needs no pointer to the page")
+            self.assertIn("<title>Keys (Part 1 of 2)</title>", feed)
+            self.assertIn('<podcast:episode display="11: Part 1 of 2">11</podcast:episode>', feed)
+            self.assertEqual(feed.count("<podcast:episode "), 1, "an episode that is not a part carries no such tag")
+
+            # the second staged with its day still to come
+            others = site.parts_of(one[0], [one, between], [two])
+            self.assertEqual(
+                others,
+                {
+                    2: {
+                        "title": "Agents",
+                        "url": "https://example.test/podcast/long-2/",
+                        "slug": "long-2",
+                        "release": "2027-01-19",
+                        "out": False,
+                    }
+                },
+                "found by the split it names: its number is not the next one",
+            )
+            dated = "Part 2, “Agents”, comes out on Tuesday 19 January 2027."
+            self.assertEqual(site.parts_said(one[0]["split"], others), (f"{lead}\n{dated}", f"<p>{lead} {dated}</p>"))
+            self.assertIn("Part 2 on Tuesday 19 January 2027\n", site.part_status(one[0], others))
+            feed = site.feed([one, between], self.SHOW, [], [two])
+            self.assertIn(f"<p>{lead} {dated}</p>", feed)
+            self.assertNotIn("long-2", feed, "nothing of a part that is not out but its title and its day")
+            frozen = site.parts_said(one[0]["split"], others, page="https://example.test/podcast/long-1/")[0]
+            self.assertNotIn("19 January", frozen, "words that cannot be changed name no day")
+            self.assertIn("Part 2 is coming. This episode's page links each part once it is out", frozen)
+
+            # both out
+            due = [one, between, two]
+            linked = 'Part 2: <a href="https://example.test/podcast/long-2/">Agents</a>.'
+            feed = site.feed(due, self.SHOW, [], [])
+            self.assertIn(f"<p>{lead} {linked}</p>", feed)
+            self.assertIn(
+                "<p>This is part 2 of 2 of one conversation. "
+                'Part 1: <a href="https://example.test/podcast/long-1/">Keys</a>.</p>',
+                feed,
+            )
+            self.assertIn('<podcast:episode display="13: Part 2 of 2">13</podcast:episode>', feed)
+            titles = re.findall(r"<item>\s*<title>([^<]*)</title>", feed)
+            self.assertEqual(titles, ["Agents (Part 2 of 2)", "other", "Keys (Part 1 of 2)"], "in release order")
+            self.assertEqual(len(set(re.findall(r'<guid isPermaLink="false">([^<]*)</guid>', feed))), 3)
+            self.assertEqual(
+                site.part_status(two[0], site.parts_of(two[0], due, [])),
+                '\n    <p class="status">\n      <a href="/podcast/long-1/">Part 1: Keys</a>\n      '
+                '<span class="sep">/</span> <b>Part 2 of 2</b>\n    </p>',
+            )
+            self.assertIn("<h3>What came before</h3>\n      <p>In part one: keys.</p>", site.page_notes(two[0], two[2]))
+            self.assertNotIn("What came before", site.page_notes(one[0], one[2]))
+            self.assertNotIn("What came before", site.page_notes(between[0], between[2]))
+
+            # notes staged before they said anything of the parts: the paragraph goes above the chapters
+            (one[2] / "out" / "description.html").write_text("<p>Sum.</p>\n<p>Chapters:</p><ul></ul>\n")
+            self.assertEqual(
+                site.part_notes(one[0], one[2], {}),
+                f"<p>Sum.</p>\n<p>{lead} Part 2 is coming.</p>\n<p>Chapters:</p><ul></ul>",
+            )
+            self.assertEqual(site.part_notes(between[0], between[2], None), site.notes_html(between[0], between[2]))
+
+    def test_every_post_names_the_part_and_links_to_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r, _, _ = self.staged(pathlib.Path(tmp), "long-2", 13, "2027-01-19", 2, 2, "Agents", "In part one: keys.")
+        url = r["episode"]["url"]
+        r["show"] = self.SHOW
+        r["files"]["episode-art.jpg"] = {"bytes": 1}
+        r["youtube"] = {"title": "Agents (Part 2 of 2) | The Show, episode 13", "description": f"Sum.\n\n{url}\n"}
+        r["clips"] = [
+            {
+                "index": 1,
+                "file": "clips/01-never-tired.mp4",
+                "title": "Agents never get tired",
+                "post": {
+                    "text": f"Agents never get tired.\n\nFrom The Show episode 13, “{r['episode']['title']}”.\n\n{url}",
+                    "link": url,
+                    "link_at": f"{url}?t=61",
+                },
+            }
+        ]
+        for account, a in plan.ACCOUNTS.items():
+            lid = plan.link_id(13, account, "episode", r)
+            title, text, _ = plan.compose(r, "episode", account, lid)
+            self.assertIn("(Part 2 of 2)", title, account)
+            self.assertIn(plan.short(lid), text, account)
+            if a["platform"] != "youtube":
+                self.assertTrue(text.startswith("Agents (Part 2 of 2)"), account)
+            if "clip" in a["assets"]:
+                lid = plan.link_id(13, account, "clip:01-never-tired", r)
+                _, text, _ = plan.compose(r, "clip:01-never-tired", account, lid)
+                self.assertIn(plan.short(lid), text, account)
+                if a.get("limit", 5000) >= 300:
+                    self.assertIn("“Agents (Part 2 of 2)”", text, f"{account}: the clip says which part it is from")
+        self.assertEqual(plan.link_url(r, "episode"), url, "the short link goes to the part's own page")
+        self.assertEqual(plan.link_url(r, "clip:01-never-tired"), f"{url}?t=61", "and a clip's to its moment in it")
+
+    def test_the_guests_issue_is_told_which_part(self):
+        import review
+
+        rows = {
+            "long-2": [{"release": json.dumps({"episode": {"title": "Agents (Part 2 of 2)"}, "split": {"mark": "x"}})}],
+            "ep9": [{"release": json.dumps({"episode": {"title": "Whole, as staged"}})}],
+            "unstaged": [{"release": None}],
+        }
+        said = []
+        args = {"by": "James", "round": 1, "when": "1 January", "notes": [{"text": "Good."}], "issue": "AGE-1"}
+        with (
+            unittest.mock.patch.object(review, "of_episode", lambda c, slug: rows.get(slug, [])),
+            unittest.mock.patch.object(linear, "comment", lambda env, i, text: said.append(text) or {"url": "u"}),
+        ):
+            part = {"slug": "long-2", "title": "Agents"}
+            self.assertEqual(linear._part_named(part, object()), {"slug": "long-2", "title": "Agents (Part 2 of 2)"})
+            self.assertEqual(part["title"], "Agents", "the job's own arguments are left as they were")
+            for whole in ({"slug": "ep9", "title": "Whole"}, {"slug": "unstaged", "title": "T"}, {"title": "T"}):
+                self.assertIs(linear._part_named(whole, object()), whole)
+            self.assertIs(linear._part_named(part, None), part)
+            linear.JOBS["noted"]({}, {**args, **part}, object())
+            linear.JOBS["noted"]({}, {**args, "slug": "ep9", "title": "Whole"}, object())
+        self.assertIn('review round 1 of "Agents (Part 2 of 2)" (long-2)', said[0])
+        self.assertIn('review round 1 of "Whole" (ep9)', said[1])
+
+
 class FaceTest(unittest.TestCase):
     """The pipeline's end of a guest's Seymour (AGE-159), on made-up records: no episode data, no render."""
 
@@ -9536,9 +9870,13 @@ class SplitTest(unittest.TestCase):
                     "pad": 0.0,
                 },
             )
-            self.assertEqual([key for key, _ in split.unwritten(two)], ["title", "thumb", "notes.summary", "clips"])
+            self.assertEqual(
+                [key for key, _ in split.unwritten(two)], ["title", "thumb", "notes.summary", "notes.before", "clips"]
+            )
+            self.assertNotIn("notes.before", [key for key, _ in split.unwritten(one)], "nothing came before part 1")
             cfg["title"], cfg["thumb"] = "Agents never tire", "Agents"
             cfg["notes"]["summary"] = "The second half."
+            cfg["notes"]["before"] = "In part one: keys, old and new."
             (two / "episode.json").write_text(json.dumps(cfg))
             clips = json.loads((two / "clips.json").read_text()) + [{"t0": 81.0, "t1": 82.5, "title": "The basics"}]
             (two / "clips.json").write_text(json.dumps(clips))

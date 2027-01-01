@@ -876,6 +876,8 @@ def unwritten(d, cfg=None):
         out.append(("thumb", f"the thumbnail words are still {part['of']}'s ({cfg.get('thumb')!r})"))
     if not (cfg.get("notes") or {}).get("summary"):
         out.append(("notes.summary", "notes.summary is not written (nor links, tags and questions)"))
+    if int(part.get("part") or 1) > 1 and not (cfg.get("notes") or {}).get("before"):
+        out.append(("notes.before", "notes.before is not written: the one line on what came before this part"))
     clips = load_json(d / "clips.json") if (d / "clips.json").exists() else []
     if not any(not c.get("carried") for c in clips):
         out.append(("clips", f"no clip of its own yet: clips.json has {len(clips)} carried from {part['of']}"))
