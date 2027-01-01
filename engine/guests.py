@@ -374,21 +374,21 @@ def split_letter(c, g, s, again=False):
     """The subject and text of the one mail that says an episode is going out in parts: sent when a host
     sends the split, never by the worker."""
     words = parts.in_parts(s)
-    same = parts.unchanged(parts.look(c, g, s))
-    joins = "the join between the parts" if s["n"] == 2 else "the joins between the parts"
+    seen = parts.look(c, g, s)
+    same, joins = parts.unchanged(seen), parts.joins_said(seen)
     lead = f"Your episode runs long enough to be more than one, so James and Abrar would like to put it out {words}. "
     if same == "all":
         lead += (
             "What you approved has not changed. The page below shows what is new: where each part begins and ends, "
-            f"each part's title and summary, {joins}, and the new clips."
+            f"each part's title and summary{joins}, and the new clips."
         )
     elif same == "some":
         lead += (
             "The page below says what is as you approved it and shows what is not: where each part begins and "
-            f"ends, each part's title and summary, {joins}, anything edited or left out since, and the new clips."
+            f"ends, each part's title and summary{joins}, anything edited or left out since, and the new clips."
         )
     else:
-        lead += f"Each part is on the page below to watch, with its title and summary, {joins}, and its clips."
+        lead += f"Each part is on the page below to watch, with its title and summary{joins}, and its clips."
     lead += " Each is approved on its own, and you sign once at the end."
     if again:
         subject = f"Your AgentSee episode {words}: it is here again"

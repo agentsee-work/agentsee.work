@@ -1347,6 +1347,19 @@ def unchanged(seen):
     return "all" if all(p["carried"] for p in parts) and whole and not seen["dropped"] else "some"
 
 
+def joins_said(seen):
+    """ ", the join between the parts" for a sentence that lists what is new, when a join was made; nothing
+    when the parts simply follow one another."""
+    made = sum(len(p["seams"]) for p in seen["parts"])
+    return (
+        ""
+        if not made
+        else ", the join between the parts"
+        if len(seen["parts"]) == 2
+        else ", the joins between the parts"
+    )
+
+
 def unchanged_section(g, s, seen, asking):
     """What has not changed, said only from the proof and the approval it stands on; nothing when no part
     stands on an earlier approval."""
@@ -1496,22 +1509,22 @@ def guest_page(c, g, s, st, msg=None, status=200, client=None):
         deck = "You said something here is not right. James and Abrar have been told, and this page asks you again once it is changed."
     else:
         same = unchanged(seen)
-        joins = "the join between the parts" if n == 2 else "the joins between the parts"
+        joins = joins_said(seen)
         deck = (
             f"It runs long enough to be {number(n)} episodes, so that is how James and Abrar would like to put it out. "
         )
         if same == "all":
             deck += (
                 "What you approved has not changed. This page shows what is new: where each part begins and ends, "
-                f"its title and summary, {joins}, and the new clips. "
+                f"its title and summary{joins}, and the new clips. "
             )
         elif same == "some":
             deck += (
                 "This page says what is as you approved it and shows what is not: where each part begins and ends, "
-                f"its title and summary, {joins}, anything edited or left out since, and the new clips. "
+                f"its title and summary{joins}, anything edited or left out since, and the new clips. "
             )
         else:
-            deck += f"Each part is here to watch, with its title and summary, {joins}, and its clips. "
+            deck += f"Each part is here to watch, with its title and summary{joins}, and its clips. "
         deck += "Tick each as you go, and sign once at the end. Nobody outside AgentSee sees any of it before you."
     body = f'<article class="lead">{kicker}<h1>{esc(head)}</h1><p class="deck">{esc(deck)}</p></article>{note}'
     if st["state"] == "objected":
