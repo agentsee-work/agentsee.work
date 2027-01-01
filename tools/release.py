@@ -39,7 +39,8 @@ Without a summary the notes still build, from the chapter list, and the
 warning says so. A part of a split recording that has a seam (seam.py) lists
 it under "seams", as the slice proof does, its words are in the transcripts
 under its speaker's name, and when its voice is generated the notes say so
-in one sentence under the summary (`notes.seam_note` words it otherwise).
+in one sentence under the summary (`notes.seam_note` words it otherwise,
+and set to false leaves it out: the guest is told on the page they sign).
 The episode's guid is minted here the first time and kept in episode.json:
 a directory treats a changed guid as a new episode.
 
@@ -628,7 +629,7 @@ def main():
         warn("the show description in tools/show.json is a placeholder (AGE-59)")
     # By name when it runs, as split is below: the suite loads this file alone, for its notes and transcripts.
     from seam import load as seam_records
-    from seam import note as seam_note
+    from seam import told as seam_told
     from seam import with_words
 
     seams = []
@@ -682,7 +683,7 @@ def main():
         "media_url": show["media_url"].format(slug=a.slug),
         "summary": notes.get("summary"),
         **({"afterword": notes["afterword"]} if notes.get("afterword") else {}),
-        **({"seam_note": notes.get("seam_note") or seam_note(seams)} if seam_note(seams) else {}),
+        **({"seam_note": seam_told(notes, seams)} if seam_told(notes, seams) else {}),
         "questions": notes.get("questions", []),
         "tags": notes.get("tags", []),
         "approved": {k: v for k, v in (cfg.get("approved") or {}).items() if k != "files"} or None,

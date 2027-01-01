@@ -14867,6 +14867,13 @@ class SeamTest(unittest.TestCase):
         self.assertIn(f"What happened.\n\n{said}\n", told["youtube"]["description"])
         for form in ("markdown", "text", "html"):
             self.assertNotIn("generated", plain[form])
+        # the hosts' own words, or none at all: false leaves listeners untold, and the seam still says it
+        told = self.seam.told
+        self.assertEqual(told({}, [b]), said)
+        self.assertEqual(told({"seam_note": "A robot speaks at the end."}, [b]), "A robot speaks at the end.")
+        self.assertIsNone(told({"seam_note": False}, [b]))
+        self.assertIsNone(told({"seam_note": "Worded, with no generated voice."}, [{**b, "generated": False}]))
+        self.assertTrue(b["generated"])
 
 
 class TidyTest(unittest.TestCase):

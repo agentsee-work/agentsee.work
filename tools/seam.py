@@ -352,6 +352,16 @@ def note(seams):
     return f"{who}'s voice at the {where} of this episode is computer-generated."
 
 
+def told(notes, seams):
+    """What an episode's notes say to listeners of a generated voice at its seams: `notes.seam_note` in
+    episode.json when the hosts worded it, nothing when they set it to false (a voice nobody could take
+    for a person's; the guest is still told, on the page they sign), and otherwise the sentence of note()."""
+    worded = (notes or {}).get("seam_note")
+    if worded is False:
+        return None
+    return (worded or note(seams)) if note(seams) else None
+
+
 def describe(a):
     """One line for a seam as the proof lists it (an entry of its additions)."""
     said = a.get("words") or ""

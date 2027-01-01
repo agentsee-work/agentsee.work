@@ -278,7 +278,10 @@ render at which it begins, taken from the render's own record
 (`out/qc.json`, `seams`) and there only while that render holds this very
 seam. `release.json` carries the same list as `seams`, and when a voice is
 generated the notes say so in one sentence under the summary, in every form
-they take (`notes.seam_note` in `episode.json` words it otherwise).
+they take (`notes.seam_note` in `episode.json` words it otherwise, and
+`false` there leaves the sentence out for a voice nobody could take for a
+person's; the guest still reads that the voice is generated on the page
+they sign, which comes from the seam and not from the notes).
 
 What a listener sees of a part is an ordinary episode that says which part
 it is (AGE-171). The title is typed once in the part's `episode.json`,
