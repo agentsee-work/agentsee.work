@@ -39,6 +39,25 @@ Without a summary the notes still build, from the chapter list, and the
 warning says so. The episode's guid is minted here the first time and kept
 in episode.json: a directory treats a changed guid as a new episode.
 
+One part of a split recording (episode.json "split", AGE-164) is an episode
+with a title, a summary, clips and a guid of its own. Its title is typed
+without the part, and goes out with it: release.json's `episode.title` is
+"The title (Part 1 of 2)" (eplib.marked), which is what the feed, the site,
+YouTube and every post then read, and release.json's `split` keeps the
+title as typed, the mark, and the part's place in the recording. Every part
+after the first opens its notes with one line on what came before, written
+by whoever writes the summary:
+
+  "notes": {"before": "In part one: why security was broken long before
+                       agents, and what a key costs to break.", ...}
+
+and each part's notes name the others. What is written here cannot be
+written again once it is on YouTube, so it links the parts that go out
+before this one, says of the later ones only that they are coming, and
+points at the episode's page; tools/site.py writes the same paragraph
+afresh for the feed and the page each time it runs, with each later part's
+day and then its link as they exist.
+
 Times. Every time in release.json is in the output's time (the mp3 and the
 mp4 agree), so a chapter's `start` is where YouTube, Apple and the site all
 jump to, and a clip's `at` is where its first word lands in the episode.
@@ -64,6 +83,8 @@ from eplib import (
     hms,
     load_json,
     map_words,
+    marked,
+    part_mark,
     save_json,
     sub_edl,
     tidy_words,
@@ -335,9 +356,61 @@ def questions_quoted(d, cfg, notes, show, warn):
     return pairs
 
 
-def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
+def site_words():
+    """tools/site.py, for the words it has about the parts of a split recording (parts_said). Loaded by
+    file, as the engine loads it: by name it is the standard library's own `site`."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("agentsee_site", ROOT / "tools" / "site.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def part_words(d, cfg, ep, show, notes):
+    """What a part's notes say of the recording it is a part of: release.json's "split".
+
+    The other parts are found from the split itself, the parent's list of its parts (split.py), never
+    from a number. Only the parts ahead of this one are linked: a part never goes out before the one
+    ahead of it, so their pages exist by the time anyone reads this, and their addresses come from
+    their slugs. A later part may have no date yet, or one that moves, and these words go where they
+    cannot be changed afterwards, so they say it is coming and point at this part's page."""
+    split = cfg["split"]
+    k, n = int(split["part"]), int(split["parts"])
+    parent = d.parent / split["of"] / "episode.json"
+    slugs = (load_json(parent).get("parts") if parent.exists() else None) or [
+        f"{split['of']}-{j}" for j in range(1, n + 1)
+    ]
+    others = {}
+    for j, slug in enumerate(slugs[: k - 1], 1):
+        own = d.parent / slug / "episode.json"
+        others[j] = {
+            "title": load_json(own).get("title") if own.exists() else None,
+            "url": show["episode_url"].format(slug=slug),
+            "out": True,
+        }
+    text, htm = site_words().parts_said(split, others, page=ep["url"])
+    return {
+        "of": split["of"],
+        "part": k,
+        "parts": n,
+        "mark": part_mark(split),
+        "title": cfg["title"],
+        "before": (notes.get("before") or "").strip() or None,
+        "said": {"text": text, "html": htm},
+    }
+
+
+def build_notes(ep, show, chapters, links, q_pairs, people_, warn, part=None):
     """The notes in the AGE-61 shape: who, what, the chapters with times,
-    what was mentioned, where to find the guest, the standing footer."""
+    what was mentioned, where to find the guest, the standing footer.
+
+    `part` is release.json's "split" for one part of a split recording
+    (part_words): its line on what came before opens the notes, ahead of the
+    summary, and what it says of the other parts is a paragraph of its own
+    above the chapters."""
+    before = (part or {}).get("before")
+    others = (part or {}).get("said") or {}
     hosts = [p for p in people_ if p["role"] == "host"]
     guests = [p for p in people_ if p["role"] == "guest"]
     summary = ep.get("summary")
@@ -364,6 +437,7 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         f"{show['name']}{', episode ' + str(ep['number']) if ep.get('number') is not None else ''} · "
         f"{ep['date']} · {ep['duration_hms']}",
         "",
+        *([before, ""] if before else []),
         summary,
         "",
     ]
@@ -371,6 +445,8 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         md += [guest_line, ""]
     if afterword:
         md += [afterword, ""]
+    if others:
+        md += [others["text"].replace("\n", "  \n"), ""]
     md += ["## Chapters", ""] + chap_lines + [""]
     if links:
         md += ["## Mentioned", ""] + [f"- [{l['title']}]({l['url']})" for l in links] + [""]
@@ -380,11 +456,13 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     markdown = "\n".join(md) + "\n"
 
     # plain text: the feed's fallback and most of the socials
-    txt = [summary]
+    txt = [*([before, ""] if before else []), summary]
     if guest_line:
         txt.append(guest_line)
     if afterword:
         txt += ["", afterword]
+    if others:
+        txt += ["", others["text"]]
     txt += ["", "Chapters:"] + chap_lines
     if links:
         txt += ["", "Mentioned:"] + [f"{l['title']}: {l['url']}" for l in links]
@@ -394,11 +472,13 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     text = "\n".join(txt) + "\n"
 
     # html, in the tag set Apple's description allows: p, ol, ul, li, a
-    h = [f"<p>{html.escape(summary)}</p>"]
+    h = [*([f"<p>{html.escape(before)}</p>"] if before else []), f"<p>{html.escape(summary)}</p>"]
     if guest_line:
         h.append(f"<p>{html.escape(guest_line)}</p>")
     if afterword:
         h.append(f"<p>{html.escape(afterword)}</p>")
+    if others:
+        h.append(others["html"])
     h.append("<p>Chapters:</p><ul>" + "".join(f"<li>{html.escape(ln)}</li>" for ln in chap_lines) + "</ul>")
     if links:
         h.append(
@@ -430,11 +510,13 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
         if ep.get("number") is not None
         else f"{ep['title']} | {show['name']}"
     )
-    yt = [summary]
+    yt = [*([before, ""] if before else []), summary]
     if guest_line:
         yt.append(guest_line)
     if afterword:
         yt += ["", afterword]
+    if others:
+        yt += ["", others["text"]]
     yt += ["", "Chapters:"] + chap_lines
     if links:
         yt += ["", "Mentioned:"] + [f"{l['title']}: {l['url']}" for l in links]
@@ -472,13 +554,16 @@ def build_notes(ep, show, chapters, links, q_pairs, people_, warn):
     }
 
 
-def episode_art(out, ep, theme, prev, force, guest=None):
+def episode_art(out, ep, theme, prev, force, guest=None, part=None):
     """The episode's artwork, drawn again when its title, its number, the theme or its eye changed. `guest` is
-    the episode's face (show.face): the guest's Seymour on a guest's episode. An episode without one keeps the
-    signature it always had, so nothing is redrawn for it."""
+    the episode's face (show.face): the guest's Seymour on a guest's episode. `part` is the mark of one part of
+    a split recording ("Part 1 of 2"), drawn under the title, which `ep` then carries without it. An episode
+    with neither keeps the signature it always had, so nothing is redrawn for it."""
     sig = {"title": ep["title"], "number": ep["number"], "theme": theme}
     if guest:
         sig["seymour"] = f"{guest['kind']}:{guest['name']}"
+    if part:
+        sig["part"] = part
     png, jpg = out / "episode-art.png", out / "episode-art.jpg"
     if not force and png.exists() and jpg.exists() and (prev or {}).get("art") == sig:
         return sig, False
@@ -491,6 +576,7 @@ def episode_art(out, ep, theme, prev, force, guest=None):
         ep["title"],
         guest["pose"] if guest else None,
         number=ep["number"] if ep.get("number") is not None else "",
+        part=part,
     )
     render(html_, png, w, h)
     from PIL import Image
@@ -533,6 +619,16 @@ def main():
         for key, line in unwritten(d, cfg):
             if key == "title":
                 warn(line)
+        if re.search(r"\bpart\s+\d", cfg["title"], re.I):
+            warn(
+                f"the title in episode.json names a part itself ({cfg['title']!r}): every output adds "
+                f"“({part_mark(cfg['split'])})” to it, so take it out of the title"
+            )
+        if int(cfg["split"]["part"]) > 1 and not (notes.get("before") or "").strip():
+            warn(
+                f"notes.before missing from episode.json: {part_mark(cfg['split']).lower()} opens with no line on "
+                "what came before"
+            )
 
     guid, minted = episode_guid(d, cfg)
     if minted:
@@ -544,7 +640,7 @@ def main():
         "number": cfg.get("number"),
         "season": cfg.get("season"),
         "type": cfg.get("type", "full"),
-        "title": cfg["title"],
+        "title": marked(cfg["title"], cfg.get("split")),  # a part's title goes out with its mark, everywhere
         "slug": a.slug,
         "guid": guid,
         "date": cfg["date"],
@@ -599,7 +695,16 @@ def main():
 
     print("notes")
     links = notes.get("links", [])
-    notes_out = build_notes(ep, show, chapters, links, questions_quoted(d, cfg, notes, show, warn), people_, warn)
+    part = part_words(d, cfg, ep, show, notes) if cfg.get("split") else None
+    notes_out = build_notes(
+        ep, show, chapters, links, questions_quoted(d, cfg, notes, show, warn), people_, warn, part=part
+    )
+    if part:
+        over = len(ep["title"]) - 60
+        print(
+            f"  {part['mark'].lower()} of {part['of']}: the title goes out as “{ep['title']}”"
+            + (f", {over} characters past the 60 or so an app shows before it cuts a title" if over > 0 else "")
+        )
     (out / "notes.md").write_text(notes_out["markdown"])
     (out / "description.txt").write_text(notes_out["text"])
     (out / "description.html").write_text(notes_out["html"])
@@ -611,7 +716,9 @@ def main():
 
     art = prev.get("art")
     if not a.no_art:
-        art, made = episode_art(out, ep, a.theme, prev, a.art, guest_face)
+        art, made = episode_art(
+            out, {**ep, "title": cfg["title"]}, a.theme, prev, a.art, guest_face, part_mark(cfg.get("split"))
+        )
         print(f"  episode-art.png {'rendered' if made else 'current'}")
 
     print("files")
@@ -712,6 +819,10 @@ def main():
         "plan": plan,
         "warnings": warnings,
     }
+    if part:
+        # which part of which recording this is, the title as typed, and what the notes say of the other
+        # parts: the site finds an episode's neighbours by "of", and puts "said" as it stands on the day
+        rel["split"] = part
     save_json(out / "release.json", rel)
     print(f"{(out / 'release.json').relative_to(ROOT)}  {len(warnings)} warning{'s' if len(warnings) != 1 else ''}")
     return 0
