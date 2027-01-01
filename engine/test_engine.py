@@ -8502,7 +8502,7 @@ class ReviewsTest(unittest.TestCase):
         self.assertIsNone(self.remind.stage(c, guests.guest(c, gid)), "nothing is theirs to do, so no reminder")
 
 
-class PartsTest(unittest.TestCase):
+class SplitPageTest(unittest.TestCase):
     """A recording going out in parts (AGE-167), on a ledger of its own with ReviewsTest's archive, mail and
     workstation tools: the parts are held when they arrive and the hosts see all of them first; a host sends
     them and the guest gets one mail, one entry and one page; they tick each new thing and sign once, and
