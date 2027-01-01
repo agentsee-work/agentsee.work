@@ -19,9 +19,23 @@ The hosts see the whole split on the engine first, every player working, and
 the guest hears nothing until one of them presses "Send the split": that is a
 row in split_turn, with who and when and the rounds it was of, and it is what
 opens the guest's page and sends the one mail. A new round of any part is
-held again until it is sent. Whatever cannot be told is held: a record with
-"split" in it is a part whatever else it says, and a split whose parts are
-not all in, or do not agree, cannot be sent.
+held again until it is sent, and so is a part whose record was written again
+under the same round's number: a sending is of the records it was made of.
+Whatever cannot be told is held: a record with "split" in it is a part
+whatever else it says, a review once seen as a part stays one when a later
+record of it has lost the proof (the ledger remembers, review.part_of), and
+a split whose parts are not all in, or do not agree, cannot be sent.
+
+Taken back. A host can take a sent split back while its guest has not signed
+all of it ("withdrawn" in split_turn, with who and when): the guest's page
+closes, the whole recording stands in their office as it was, and the
+reminders about the parts stop. A new round of the whole recording arriving
+after its parts were sent does the same by itself (who: "engine"), since the
+parts are then of an edit that is no longer the one in hand; that round is an
+ordinary round, announced as any other, and the hosts are told the split
+closed. A part left in the ledger by an earlier split (three parts made into
+two leaves the third) is set aside by a host ("aside"), for the record it
+then has; a new record of it counts again.
 
 What has not changed is said only from the proof, and only where the chain
 holds for this guest: they approved the round the parts were split from, the
@@ -33,10 +47,16 @@ where it begins and ends, its title, its summary, each seam, each new clip.
 Where any link is missing the part is shown for a full review instead.
 Words of that round that are in no part, because the parts divide either
 side of them (the proof's `whole.dropped`), are never covered by "nothing has
-been taken out": each such stretch is shown, with its words, at the part it
-comes before, and is approved by itself. A recording split before its guest
-reviewed it (`unreviewed`) has nothing earlier to cite: every part is shown
-in full and the one signature is the guest's first approval of any of it.
+been taken out": each such stretch is shown, with its words, and is approved
+by itself, whenever a part being signed has it in its own record; the words
+are the ones in the records being signed, and parts that wait whose records
+do not agree about it are not a split that can be sent. A recording split
+before its guest reviewed it (`unreviewed`) has nothing earlier to cite:
+every part is shown in full and the one signature is the guest's first
+approval of any of it. What a part's approval says of the whole recording's
+is fixed when the split is sent: a part is "unchanged" only under a sending
+that cites that approval by key and hash, and the whole recording cannot be
+approved from a page left open once its parts have been sent.
 
 The whole recording retires. Once its guest has been sent the parts, the
 recording they came from is no longer listed as an episode of its own or
@@ -50,7 +70,9 @@ part's approval as they read any other), with `split` beside it: the parent's
 approval it cites and its hash, the proof's result, each new thing with the
 answer, the clips kept and refused. `guests/<id>/episodes/<part>/approval.json`
 carries it under "split"; approval.html is the one signed copy of the whole
-split, in each part's folder and in the guest's mail.
+split, in each part's folder and in the guest's mail. A copy that did not
+reach the archive is said (the hosts' page, the issue) and written again from
+the ledger by `engine.py split mirror <guest> <recording>`.
 
 The consent sentence (AGE-170). A guest whose signed release does not carry
 consent in advance to going out in parts (release.in_parts) reads it above
@@ -62,6 +84,7 @@ a split cannot be sent to a guest who needs them.
 import base64
 import hashlib
 import json
+import re
 import urllib.parse
 
 import archive
@@ -76,6 +99,8 @@ BEFORE, AFTER = 30, 30  # seconds of a part played either side of a seam
 SHOWN = ("open", "objected", "signed")  # the states in which the guest has been sent the rounds in hand
 FORM = "split-sign"  # the signing form's id: the ticks sit beside what they are of, all over the page
 ISSUE = "AGE-170"  # where the consent sentence is written
+TALK = ("sent", "refused", "withdrawn")  # the turns between the hosts and the guest; "aside" is a part's own
+ENGINE = "engine"  # who closed a split when a new round of the whole recording arrived
 
 
 class PartsError(review.ReviewError):
@@ -102,6 +127,12 @@ def first(g):
     return g["name"].split()[0]
 
 
+def coded(text):
+    """A reason as a page shows it: escaped, and a command it names between backticks (as the mails and the
+    issue comments carry it) set as a command."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(text))
+
+
 # ─── the splits a guest's reviews make ───────────────────────────────────────
 def block(row):
     """The proof a part's review record carries under "split", or None for a review that is not a part's.
@@ -109,8 +140,55 @@ def block(row):
     to no split that could be sent."""
     b = review.record(row).get("split")
     if b is None:
-        return None
+        was = review.part_of(row)  # a part once, by the ledger, though this record no longer says so
+        return None if was is None else {"of": was, "lost": True}
     return b if isinstance(b, dict) else {}
+
+
+def dropped_of(row):
+    """What one part's own record says the recording kept between two parts and no part has (the proof's
+    whole.dropped): {the slug of the part it comes before: the stretch}, the empty ones left out."""
+    out = {}
+    for d in ((block(row) or {}).get("whole") or {}).get("dropped") or []:
+        if isinstance(d, dict) and d.get("before") and (float(d.get("seconds") or 0) > 0 or d.get("words")):
+            out.setdefault(str(d["before"]), d)
+    return out
+
+
+def _drop(d):
+    """A dropped stretch as two records are compared on it: how long, and the words."""
+    return [round(float(d.get("seconds") or 0), 2), [str(w) for w in d.get("words") or []]]
+
+
+def _disagree(waits):
+    """Why the parts that still wait for their guest are not one split, when their records do not say the
+    same of what was left out where they divide; None when they do. What was left out is approved from the
+    records being signed, so two that differ would have the guest tick one record's words under the other's
+    hash: a part reviewed again after a trim at a dividing point leaves the other's record behind, and that
+    one is reviewed again too."""
+    said = {r["slug"]: {k: _drop(d) for k, d in dropped_of(r).items()} for r in waits}
+    if len({json.dumps(d, sort_keys=True) for d in said.values()}) < 2:
+        return None
+    first = next(iter(said))
+    odd = next(slug for slug, d in said.items() if d != said[first])
+    at = next(k for k in sorted({*said[first], *said[odd]}) if said[first].get(k) != said[odd].get(k))
+
+    def says(slug):
+        d = said[slug].get(at)
+        return f"{slug} says {stretch(d[0]) + ' was' if d else 'nothing is'} left out before {at}"
+
+    return (
+        "the review records of the parts do not agree about what was left out where they divide "
+        f"({says(first)}; {says(odd)}): `episode.py review` for the part whose record is the older writes it "
+        "again, and they then say the same"
+    )
+
+
+def asides(c, gid):
+    """The parts a host has set aside, as (slug, the hash of the record it then had): a part left in the
+    ledger by an earlier split, which is then no part of any split until a new record of it arrives."""
+    rows = c.execute("SELECT detail FROM split_turn WHERE guest=? AND kind='aside'", (gid,)).fetchall()
+    return {(d.get("slug"), d.get("sha256")) for d in (json.loads(r["detail"]) for r in rows)}
 
 
 def splits(c, gid, rows=None):
@@ -118,44 +196,77 @@ def splits(c, gid, rows=None):
     `of` (the whole recording's slug), `n` (how many parts), `round` (the recording's review round they were
     split from; None when it never went for review), `rows` (the parts' reviews, in order), `parent` (the
     recording's own review, when there is one) and `why`: the reason it is not yet one split that can be
-    shown, None when every part is in and they agree."""
+    shown, None when every part is in and they agree. `kind` names that reason in a word ("shape", "lost",
+    "same", "count", "round", "missing", "dropped"), `lost` the parts whose record no longer says they are
+    one, and `aside` the reviews a host set aside, which are no part of it."""
     rows = review.of_guest(c, gid) if rows is None else rows
     by = {r["slug"]: r for r in rows}
-    found = {}
+    found, put_by = {}, {}
+    gone = asides(c, gid) if any(block(r) is not None for r in rows) else set()
     for r in rows:
         b = block(r)
         if b is None:
             continue
         of = str(b.get("of") or "")
-        found.setdefault(of if review.SLUG.fullmatch(of) and of != r["slug"] else "", []).append((r, b))
+        of = of if review.SLUG.fullmatch(of) and of != r["slug"] else ""
+        if (r["slug"], sha(r["record"])) in gone:
+            put_by.setdefault(of, []).append(r)
+            continue
+        found.setdefault(of, []).append((r, b))
     out = []
     for of, members in found.items():
-        why, ks = None, {}
+        said, ks = [], {}  # each reason it is not one split, with its word; the first is the one given
+        lost = [r["slug"] for r, b in members if b.get("lost")]
         for r, b in members:
             k, n = b.get("part"), b.get("parts")
-            if not of or type(k) is not int or type(n) is not int or n < 2 or not 1 <= k <= n:
-                why = why or (
-                    f"the review record of {r['slug']} says it is one part of a recording, but not which part or of "
-                    f"what: `episode.py review {r['slug']}` writes it again"
+            if b.get("lost"):
+                said.append(
+                    (
+                        f"the review record of {r['slug']}, round {r['round']}, no longer says it is one part of "
+                        f"{of or 'a recording'}, as an earlier record of it did: it is held as a part, and "
+                        f"`episode.py review {r['slug']}` writes its record again",
+                        "lost",
+                    )
+                )
+            elif not of or type(k) is not int or type(n) is not int or n < 2 or not 1 <= k <= n:
+                said.append(
+                    (
+                        f"the review record of {r['slug']} says it is one part of a recording, but not which part "
+                        f"or of what: `episode.py review {r['slug']}` writes it again",
+                        "shape",
+                    )
                 )
             elif k in ks:
-                why = why or f"{ks[k]['slug']} and {r['slug']} both say they are part {k} of {of}"
+                said.append((f"{ks[k]['slug']} and {r['slug']} both say they are part {k} of {of}", "same"))
             else:
                 ks[k] = r
-        ns = {b.get("parts") for _, b in members}
-        rounds = {b.get("round") for _, b in members}
+        # how many parts and from which round: as the parts that still carry a proof say, so one record that
+        # lost its proof does not also make the split read as of no number and no round
+        proved = [b for _, b in members if not b.get("lost")] or [b for _, b in members]
+        ns = {b.get("parts") for b in proved}
+        rounds = {b.get("round") for b in proved}
         n = next(iter(ns)) if len(ns) == 1 and type(next(iter(ns))) is int else None
-        if not why and n is None:
-            why = f"the parts of {of} do not agree on how many there are: one is left from an earlier split"
-        if not why and len(rounds) > 1:
-            why = f"the parts of {of} were not all split from the same review round of it"
-        if not why:
+        if n is None:
+            said.append(
+                (f"the parts of {of} do not agree on how many there are: one is left from an earlier split", "count")
+            )
+        elif len(rounds) > 1:
+            said.append((f"the parts of {of} were not all split from the same review round of it", "round"))
+        else:
             missing = [k for k in range(1, n + 1) if k not in ks]
+            odd = None if missing else _disagree([r for r, _ in members if not review.approval(c, gid, r)])
             if missing:
-                why = (
-                    f"part {' and '.join(str(k) for k in missing)} of {n} {'is' if len(missing) == 1 else 'are'} "
-                    f"not in the archive for this guest yet (`episode.py review {of}-{missing[0]}`)"
+                said.append(
+                    (
+                        f"part {' and '.join(str(k) for k in missing)} of {n} "
+                        f"{'is' if len(missing) == 1 else 'are'} not in the archive for this guest yet "
+                        f"(`episode.py review {of}-{missing[0]}`)",
+                        "missing",
+                    )
                 )
+            elif odd:
+                said.append((odd, "dropped"))
+        why, kind = said[0] if said else (None, None)
         order = sorted(members, key=lambda m: (m[1].get("part") if type(m[1].get("part")) is int else 0, m[0]["slug"]))
         parent = by.get(of) if of else None
         out.append(
@@ -166,6 +277,9 @@ def splits(c, gid, rows=None):
                 "rows": [r for r, _ in order],
                 "parent": parent if parent is not None and block(parent) is None else None,
                 "why": why,
+                "kind": kind,
+                "lost": lost,
+                "aside": put_by.get(of, []),
             }
         )
     return sorted(out, key=lambda s: review._order({"slug": s["of"]}))
@@ -200,9 +314,16 @@ def in_parts(s):
 # ─── the hold, and what was said ─────────────────────────────────────────────
 def turns(c, gid, of):
     """What has been said about one split between the hosts and one guest, oldest first: each time a host
-    sent it ("sent") and each time the guest said something was not right ("refused"), with the rounds in
-    hand then."""
+    sent it ("sent"), each time the guest said something was not right ("refused") and each time it was
+    taken back ("withdrawn": by a host, or by the engine when a new round of the whole recording arrived),
+    with the rounds in hand then. A part a host set aside is in the same table ("aside"), and is no turn
+    of the talk (`TALK`)."""
     return c.execute("SELECT * FROM split_turn WHERE guest=? AND parent=? ORDER BY id", (gid, of)).fetchall()
+
+
+def records_of(s):
+    """The hash of each part's record in hand: what a sending is of."""
+    return {r["slug"]: sha(r["record"]) for r in s["rows"]}
 
 
 def detail(turn):
@@ -228,39 +349,53 @@ def standing(c, gid, s):
     `sent` is the sending that opened these rounds (None while held), `first` the first sending of all,
     `last` the last word on these rounds, `pending` the parts whose round in hand the guest has not
     approved, and `seen` whether the guest is shown the split at all: once it has been sent, unless the
-    last word was their refusal of it and there is a whole recording to stand in its place."""
-    now, every = rounds_key(s), turns(c, gid, s["of"])
-    mine = [t for t in every if t["rounds"] == now]
+    last word was their refusal of it and there is a whole recording to stand in its place, or it was
+    taken back. `withdrawn` is that taking back, while it is the last word on the split: the rounds are
+    then held as if never sent, and sending them again opens the page again.
+
+    A sending is of the records it was made of (`records` in its detail): a part whose record was written
+    again under the same round's number is not what was sent, and is held."""
+    now, every = rounds_key(s), [t for t in turns(c, gid, s["of"]) if t["kind"] in TALK]
+    recs = records_of(s)
+    mine = [
+        t for t in every if t["rounds"] == now and (t["kind"] != "sent" or detail(t).get("records") in (None, recs))
+    ]
     last = mine[-1] if mine else None
     pending = [r for r in s["rows"] if not review.approval(c, gid, r)]
     if s["why"]:
         state = "unsettled"
     elif not pending:
         state = "signed"
-    elif not last:
+    elif not last or last["kind"] == "withdrawn":
         state = "held"
     elif last["kind"] == "sent":
         state = "open"
     else:
         state = "refused" if _whole(last) else "objected"
     ever = next((t for t in every if t["kind"] == "sent"), None)
-    stands = not ever or (_whole(every[-1]) and s["parent"] is not None)
+    gone = every[-1] if every and every[-1]["kind"] == "withdrawn" else None
+    stands = not ever or gone is not None or (_whole(every[-1]) and s["parent"] is not None)
+    sent = None
+    for t in reversed(mine):  # the sending these rounds are open under: none from before a taking back
+        if t["kind"] != "refused":
+            sent = t if t["kind"] == "sent" else None
+            break
     return {
         "state": state,
-        "sent": next((t for t in reversed(mine) if t["kind"] == "sent"), None),
+        "sent": sent,
         "first": ever,
         "last": last,
         "pending": pending,
         "seen": not stands,
+        "withdrawn": gone,
     }
 
 
 def listed(c, gid, rows):
     """The reviews a guest is shown one to an episode (review.listed): not a part of any split, whatever its
-    state, and not a recording whose parts the guest has been sent."""
-    hidden = set()
+    state, nor one a host set aside, and not a recording whose parts the guest has been sent."""
+    hidden = {r["slug"] for r in rows if block(r) is not None}
     for s in splits(c, gid, rows):
-        hidden.update(r["slug"] for r in s["rows"])
         if s["parent"] is not None and standing(c, gid, s)["seen"]:
             hidden.add(s["of"])
     return [r for r in rows if r["slug"] not in hidden]
@@ -355,6 +490,64 @@ def mailed(c, turn, ok, why=None):
     """Whether the guest's mail went, on the sending it was for."""
     kept = {**detail(turn), "mailed": bool(ok), "why": why}
     c.execute("UPDATE split_turn SET detail=? WHERE id=?", (json.dumps(kept), turn["id"]))
+
+
+def note(c, turn, **more):
+    """A fact added to a turn after it was made: when the guest first opened the page it sent them to, that
+    the hosts were told of it."""
+    row = c.execute("SELECT * FROM split_turn WHERE id=?", (turn["id"],)).fetchone()
+    c.execute("UPDATE split_turn SET detail=? WHERE id=?", (json.dumps({**detail(row), **more}), turn["id"]))
+
+
+def opened(c, st):
+    """The guest has the page open for the rounds a host sent: kept on that sending, the first time, so a
+    host who takes the split back knows whether the guest saw it."""
+    if st["sent"] is not None and not detail(st["sent"]).get("opened"):
+        note(c, st["sent"], opened=ledger.now())
+
+
+def engaged(c, gid, s):
+    """What the guest has done with a split they were sent, as the reason they are written to when it is
+    taken back: None when they have not opened its page, said anything of it, or signed a part of it."""
+    every = turns(c, gid, s["of"])
+    if any(review.approval(c, gid, slug=r["slug"]) for r in s["rows"]):
+        return "signed a part of it"
+    if any(t["kind"] == "refused" for t in every):
+        return "said something in it was not right"
+    if any(t["kind"] == "sent" and detail(t).get("opened") for t in every):
+        return "opened its page"
+    return None
+
+
+def again(c, gid, s, turn):
+    """What a sending is to the guest who gets its mail: "first" when no mail about this split has reached
+    them (none was sent, or every one failed), "same" when the last that did was of these same rounds, and
+    "changed" when it was of others."""
+    before = [
+        t for t in turns(c, gid, s["of"]) if t["kind"] == "sent" and t["id"] < turn["id"] and detail(t).get("mailed")
+    ]
+    if not before:
+        return "first"
+    return "same" if before[-1]["rounds"] == turn["rounds"] else "changed"
+
+
+def whole_moved(c, gid, of, rnd):
+    """A new round of a whole recording reached the ledger (review.fetch) after its parts were sent to this
+    guest: the split closes by itself. The parts are of an edit that is no longer the one in hand, and the
+    round is an ordinary round, listed and announced as any other; swallowing it would leave the guest's
+    page asking for a signature on parts of something the hosts have moved on from. Recorded as a taking
+    back by the engine, which guests.closed tells the hosts of. Nothing when the split is not with the
+    guest (never sent, taken back, or refused for the whole)."""
+    every = [t for t in turns(c, gid, of) if t["kind"] in TALK]
+    if not any(t["kind"] == "sent" for t in every) or every[-1]["kind"] == "withdrawn" or _whole(every[-1]):
+        return None
+    kept = {"why": "round", "round": rnd, "told": False}
+    c.execute(
+        "INSERT INTO split_turn (guest, parent, kind, rounds, detail, who, at) VALUES (?,?,?,?,?,?,?)",
+        (gid, of, "withdrawn", every[-1]["rounds"], json.dumps(kept), ENGINE, ledger.now()),
+    )
+    ledger.event(c, "split:closed", ENGINE, detail={"of": of, "round": rnd}, guest=gid)
+    return kept
 
 
 # ─── the consent sentence ────────────────────────────────────────────────────
@@ -468,7 +661,8 @@ def cite(c, g, s, a, client=None):
         raise PartsError(f"The archive could not be read for {g['name']}'s approval of {of}: {e}") from None
     raise PartsError(
         f"{g['name']}'s approval of round {a['round']} of {of} is in the ledger, but the archive holds no copy of "
-        f"it for the parts to cite ({keys[0]}). Nothing was sent."
+        f"it for the parts to cite ({keys[0]}). Nothing was sent. `engine.py split mirror {gid} {of}` writes the "
+        "copy again from the ledger; then send."
     )
 
 
@@ -491,20 +685,38 @@ def look(c, g, s, st=None):
     approved already; the things to tick (`asks`: where it divides or the whole edit, the title, the
     summary, each seam); and its clips, each with the choice made before (`before`) or none, which means it
     is asked. `a` is the approval they stand on and `cites` what their approvals will say of it, as it was
-    when the split was sent, or as it would be now."""
+    when the split was sent, or as it would be now.
+
+    A part is unchanged only under a sending that cites the approval it stands on: sent while the guest had
+    not approved the whole recording, every part stays a full review, whatever is approved afterwards, so
+    the page, the ticks and the record cannot come apart from what was sent."""
     gid = g["id"]
     st = st or standing(c, gid, s)
     a, why = earlier(c, gid, s)
+    sent = detail(st["sent"])
+    if a is not None and st["sent"] is not None and (sent.get("cites") or {}).get("approval") is None:
+        a, why = None, f"the parts were sent before they had approved {s['of']} whole"
     n = s["n"] or len(s["rows"])
     then = review.clips_of(s["parent"]) if a is not None else []
     vetoed = set(json.loads(a["vetoed"])) if a is not None else set()
     # What the recording kept between two parts and no part has (the proof's whole.dropped, which every
-    # part's record carries): by the part it would have come before.
+    # part's record carries): read from the records being signed, which agree (splits), and asked at the
+    # part it comes before when that part waits, else at the waiting part nearest before it, so a stretch
+    # left out beside a part already signed is still shown and ticked under a record that names it.
+    waits = [r["slug"] for r in st["pending"]]
     drops = {}
-    for row in s["rows"]:
-        for d in ((block(row) or {}).get("whole") or {}).get("dropped") or []:
-            if isinstance(d, dict) and d.get("before") and (float(d.get("seconds") or 0) > 0 or d.get("words")):
-                drops.setdefault(str(d["before"]), d)
+    for row in st["pending"] or s["rows"]:
+        for before, d in dropped_of(row).items():
+            drops.setdefault(before, d)
+    order = {r["slug"]: (block(r) or {}).get("part") for r in s["rows"]}
+    at = {}  # the part each stretch is asked at
+    for before in drops:
+        kb = order.get(before)
+        if before in waits or not waits:
+            at.setdefault(before, []).append(before)
+            continue
+        earlier_ = [x for x in waits if type(order.get(x)) is int and type(kb) is int and order[x] < kb]
+        at.setdefault(earlier_[-1] if earlier_ else waits[0], []).append(before)
     parts = []
     for row in s["rows"]:
         b = block(row) or {}
@@ -531,13 +743,14 @@ def look(c, g, s, st=None):
                     "what": f"Part {k} of {n}, the whole of it, as round {row['round']}",
                 }
             )
-        gone = drops.get(slug) if type(k) is int else None
-        if gone:  # a thing to see and to approve by itself, whether or not the part is otherwise unchanged
+        for before in at.get(slug, []):  # each a thing to see and to approve by itself
+            gone, kb = drops[before], order.get(before)
             words = " ".join(str(w) for w in gone.get("words") or [])
-            short = f"{stretch(gone.get('seconds'))} left out between part {k - 1} and part {k}"
+            where = f"between part {kb - 1} and part {kb}" if type(kb) is int and kb > 1 else f"before {before}"
+            short = f"{stretch(gone.get('seconds'))} left out {where}"
             asks.append(
                 {
-                    "key": f"dropped:{slug}",
+                    "key": f"dropped:{before}",
                     "kind": "dropped",
                     "what": short + (f": \u201c{words}\u201d" if words else ", with no words in them"),
                     "short": short,
@@ -599,7 +812,6 @@ def look(c, g, s, st=None):
                 "clips": mine,
             }
         )
-    sent = detail(st["sent"])
     cites = sent.get("cites") or {
         "slug": s["of"],
         "round": s["round"],
@@ -645,11 +857,16 @@ def cannot_send(c, g, s, st):
     return why
 
 
-def send(c, g, of, who, ip=None, ua=None, client=None):
+def send(c, g, of, who, ip=None, ua=None, client=None, again=False):
     """A host sends the split to the guest: the one act that opens the guest's page for the rounds in hand.
-    Recorded with who and when, the rounds, what the parts' approvals will cite of the whole recording's, and
-    the version of the consent sentence the page will show. The mail is guests.send_split's, which calls
-    this. Returns (the split, where it stands now, whether it had been sent before)."""
+    Recorded with who and when, the rounds and the hash of each part's record, what the parts' approvals
+    will cite of the whole recording's, and the version of the consent sentence the page will show. The
+    mail is guests.send_split's, which calls this. Returns (the split, where it stands now, whether it had
+    been sent before).
+
+    Rounds that are open already, with their mail gone, are sent a second time only when the host says so
+    (`again`): a form pressed twice, or pressed on a page made before the other host sent it, writes to
+    nobody."""
     s = the_split(c, g["id"], of)
     if not s:
         raise PartsError("No such split for this guest")
@@ -657,15 +874,242 @@ def send(c, g, of, who, ip=None, ua=None, client=None):
     why = cannot_send(c, g, s, st)
     if why:
         raise PartsError(" ".join(why))
+    if st["state"] == "open" and detail(st["sent"]).get("mailed") and not again:
+        raise PartsError(
+            f"These rounds were sent to {g['name']} already, by {st['sent']['who']} on {when(st['sent']['at'])}, "
+            "and the mail went. To write to them again, tick the box that says so on the page as it is now."
+        )
     a, _ = earlier(c, g["id"], s)
     v = sentence(c) if needs_consent(c, g) else None
-    kept = {"parts": s["n"], "cites": cite(c, g, s, a, client), "consent": v["n"] if v else None}
+    kept = {
+        "parts": s["n"],
+        "cites": cite(c, g, s, a, client),
+        "consent": v["n"] if v else None,
+        "records": records_of(s),
+    }
     c.execute(
         "INSERT INTO split_turn (guest, parent, kind, rounds, detail, who, ip, ua, at) VALUES (?,?,?,?,?,?,?,?,?)",
         (g["id"], s["of"], "sent", rounds_key(s), json.dumps(kept), who, ip, (ua or "")[:300], ledger.now()),
     )
     ledger.event(c, "split:sent", who, detail={"of": s["of"], "rounds": rounds_of(s), "ip": ip}, guest=g["id"])
     return s, standing(c, g["id"], s), st["first"] is not None
+
+
+def cannot_withdraw(c, g, s, st):
+    """Why a host cannot take this split back from this guest now; None when they can."""
+    if not st["first"]:
+        return f"{s['of']} {in_parts(s)} has not been sent to {g['name']}; there is nothing to take back."
+    if st["withdrawn"] is not None:
+        return f"{s['of']} {in_parts(s)} was taken back already, on {when(st['withdrawn']['at'])}."
+    if not st["seen"]:
+        return f"{g['name']} refused the split, and {s['of']} stands whole; there is nothing to take back."
+    if not st["pending"]:
+        return (
+            f"{g['name']} has approved every part as it stands. An approval is not taken back from here: talk to "
+            "them, and put up a new round if something has to change."
+        )
+    return None
+
+
+def withdraw(c, g, of, who, ip=None, ua=None):
+    """A host takes back a split that was sent and is not all signed: recorded with who and when, as the
+    last word on it. The guest's page closes, the whole recording stands in their office as it was (approved,
+    if they had approved it), and nothing reminds them of the parts. Sending it again opens it again. What
+    the guest has signed stays on record. Returns what the hosts and the issue are told; `engaged` is why
+    the guest is written to (guests.withdraw_split), None when they are not."""
+    s = the_split(c, g["id"], of)
+    if not s:
+        raise PartsError("No such split for this guest")
+    st = standing(c, g["id"], s)
+    why = cannot_withdraw(c, g, s, st)
+    if why:
+        raise PartsError(why)
+    did = engaged(c, g["id"], s)
+    kept = {"why": "host", "engaged": did, "told": True}
+    c.execute(
+        "INSERT INTO split_turn (guest, parent, kind, rounds, detail, who, ip, ua, at) VALUES (?,?,?,?,?,?,?,?,?)",
+        (g["id"], s["of"], "withdrawn", rounds_key(s), json.dumps(kept), who, ip, (ua or "")[:300], ledger.now()),
+    )
+    ledger.event(c, "split:withdrawn", who, detail={"of": s["of"], "rounds": rounds_of(s), "ip": ip}, guest=g["id"])
+    parent = s["parent"]
+    return {
+        "of": s["of"],
+        "parts": s["n"],
+        "rounds": rounds_said(s),
+        "engaged": did,
+        "whole": None if parent is None else "approved" if review.approval(c, g["id"], parent) else "waiting",
+        "turn": turns(c, g["id"], s["of"])[-1],
+    }
+
+
+def closures(c, gid):
+    """The splits of a guest's that the engine closed (`whole_moved`) and the hosts have not been told of."""
+    rows = c.execute(
+        "SELECT * FROM split_turn WHERE guest=? AND kind='withdrawn' AND who=? ORDER BY id", (gid, ENGINE)
+    ).fetchall()
+    return [t for t in rows if not detail(t).get("told")]
+
+
+def lost_key(s):
+    return s["of"] + " lost " + " ".join(f"{r['slug']}:{r['round']}" for r in s["rows"])
+
+
+def lost_news(c, g, s):
+    """Whether a part that lost its proof is news for the hosts now: a review once seen as a part whose
+    record in hand no longer says so, first seen lately, and not said of these rounds before."""
+    if not s["lost"] or min(review._age(r["seen_at"]) for r in s["rows"]) > review.RECENT.total_seconds():
+        return False
+    said = c.execute(
+        "SELECT 1 FROM event WHERE guest=? AND what='split:unsettled' AND detail LIKE ?",
+        (g["id"], f'%"key": {json.dumps(lost_key(s))}%'),
+    ).fetchone()
+    return not said
+
+
+def can_set_aside(c, gid, s):
+    """The parts of a split a host may set aside: any of them, while the parts do not make one split for a
+    reason that a part left from an earlier split can be (they disagree on how many there are or on the
+    round, two claim one place, or one has lost its proof). Not while a part is merely still to come."""
+    return list(s["rows"]) if s["why"] and s["kind"] not in ("missing", "dropped") else []
+
+
+def set_aside(c, g, slug, who, ip=None, ua=None):
+    """A host sets one part aside: a review left in the ledger by an earlier split, which the archive still
+    names and which keeps the other parts from being one split. Recorded with who and when, for the record
+    the part then has; it stays a part, held from its guest, and belongs to no split until a new record of
+    it arrives. Returns what the host is told."""
+    gid = g["id"]
+    row = review.current(c, gid, str(slug or ""))
+    if row is None or block(row) is None:
+        raise PartsError(f"{slug or 'That'} is not a part among {g['name']}'s reviews")
+    s = split_of(c, gid, row)
+    if s is None:
+        raise PartsError(f"{row['slug']} is set aside already")
+    if not any(r["slug"] == row["slug"] for r in can_set_aside(c, gid, s)):
+        raise PartsError(
+            f"{row['slug']} is one of the parts of {s['of'] or 'a split'} as it stands; a part is set aside only "
+            "when it is left from an earlier split and keeps the others from being one"
+        )
+    kept = {"slug": row["slug"], "round": row["round"], "sha256": sha(row["record"])}
+    c.execute(
+        "INSERT INTO split_turn (guest, parent, kind, rounds, detail, who, ip, ua, at) VALUES (?,?,?,?,?,?,?,?,?)",
+        (
+            gid,
+            s["of"],
+            "aside",
+            json.dumps({row["slug"]: row["round"]}),
+            json.dumps(kept),
+            who,
+            ip,
+            (ua or "")[:300],
+            ledger.now(),
+        ),
+    )
+    ledger.event(c, "split:aside", who, detail={"of": s["of"], **kept, "ip": ip}, guest=gid)
+    now = the_split(c, gid, s["of"])
+    return {"of": s["of"], "slug": row["slug"], "round": row["round"], "why": now["why"] if now else None}
+
+
+# ─── the copies in the archive ───────────────────────────────────────────────
+def _is(data, a, slug):
+    """Whether bytes from the archive are approval.json of this approval: its episode, round, record and
+    moment, as `cite` holds a copy to the ledger."""
+    try:
+        doc = json.loads(data) if data else None
+    except ValueError:
+        return False
+    if not isinstance(doc, dict):
+        return False
+    rev, sig = doc.get("review") or {}, doc.get("signature") or {}
+    return (rev.get("slug"), rev.get("round"), sig.get("sha256"), doc.get("at")) == (
+        slug,
+        a["round"],
+        a["sha256"],
+        a["at"],
+    )
+
+
+def copies_of(c, g, s):
+    """Every record of a split the archive should hold, from the ledger: for each part its guest has
+    approved, approval.json and approval.html; for each part a host has approved, hosts.json; and the
+    approval of the whole recording that the parts cite. Each is (key, bytes, content type, exact, a), or
+    (key, None, why it cannot be made) for one the ledger cannot make again. `exact` says the bytes are the
+    ones written when the approval was made; a record from before the ledger kept them is made again from
+    what it holds now, and is then written only where the archive has no copy of that approval at all."""
+    gid, out = g["id"], []
+
+    def approval_of(row, a):
+        slug = row["slug"]
+        kept = a["record_json"] if "record_json" in a.keys() else None
+        if kept:
+            out.append((review.key(gid, slug, "approval.json"), kept.encode("utf-8"), "application/json", True, a))
+        elif (a["round"], a["sha256"]) == (row["round"], sha(row["record"])):
+            data = json.dumps(review.approval_record(c, g, row, a), indent=1).encode("utf-8")
+            out.append((review.key(gid, slug, "approval.json"), data, "application/json", False, a))
+        else:
+            out.append(
+                (
+                    review.key(gid, slug, "approval.json"),
+                    None,
+                    f"the ledger no longer holds the review record of round {a['round']} of {slug}, which that "
+                    "approval was of, and did not keep the record itself",
+                )
+            )
+        if a["html"]:
+            page = a["html"].encode("utf-8")
+            out.append((review.key(gid, slug, "approval.html"), page, "text/html; charset=utf-8", True, a))
+
+    whole, _ = earlier(c, gid, s)
+    if whole is not None:
+        approval_of(s["parent"], whole)
+    for row in s["rows"]:
+        a = review.approval(c, gid, slug=row["slug"])
+        if a:
+            approval_of(row, a)
+        if hosts_of(c, row):
+            data = json.dumps(review.hosts_record(c, g, row), indent=1).encode("utf-8")
+            out.append((f"episodes/{row['slug']}/review/hosts.json", data, "application/json", True, None))
+    return out
+
+
+def mirror(c, g, of, client=None, dry_run=False, who="engine"):
+    """The archive's copies of a split's records, held to the ledger's and written where they are missing
+    (`engine.py split mirror`): a copy that did not get there when it was made (release._put and
+    review.mirror_hosts go on without it) is what keeps `episode.py approve` from reading a part, or a host
+    from sending the split. Nothing is written where the archive has the ledger's bytes, so it can be run
+    again and again; `dry_run` writes nothing and says what would be. Returns [(key, state, detail)], the
+    state one of "there", "written", "missing" (a dry run, or a write that failed) and "cannot"."""
+    s = the_split(c, g["id"], of)
+    if not s:
+        raise PartsError(f"No recording called {of} is in parts for {g['name']}")
+    out = []
+    try:
+        client = client or archive.Client()
+        for key, data, *more in copies_of(c, g, s):
+            if data is None:
+                out.append((key, "cannot", more[0]))
+                continue
+            ctype, exact, a = more
+            has = client.get_bytes(key, timeout=20)
+            if has == data or (has is not None and not exact and _is(has, a, key.split("/")[-2])):
+                out.append((key, "there", None))
+                continue
+            was = "the archive has no copy" if has is None else "the archive's copy is not this record"
+            if dry_run:
+                out.append((key, "missing", was))
+                continue
+            try:
+                client.put_bytes(key, data, ctype)
+            except archive.ArchiveError as e:
+                out.append((key, "missing", f"{was}, and writing it failed: {str(e)[:200]}"))
+                continue
+            ledger.event(c, "split:mirrored", who, detail={"of": s["of"], "key": key, "was": was}, guest=g["id"])
+            if not exact:  # an approval from before the ledger kept the bytes: the same record, made again
+                was += "; made again from the ledger, so a split sent before this cites the copy that was lost"
+            out.append((key, "written", was))
+    except archive.ArchiveError as e:
+        raise PartsError(f"The archive could not be read for {g['name']}'s records of {of}: {e}") from None
+    return out
 
 
 def hosts_of(c, row):
@@ -767,6 +1211,9 @@ def sign(c, g, form, ip, ua, client=None):
     ask = consent_ask(c, g)
     if needs_consent(c, g) and not ask:
         raise PartsError("The consent sentence is not written yet; James and Abrar have this to finish first")
+    if any(p["carried"] for p in waits) and not seen["cites"].get("approval"):
+        # Never "unchanged" without the approval it stands on cited by key and hash (`look` sees to it).
+        raise PartsError("This is with James and Abrar just now; you will get an email when it is here again")
     name = " ".join((form.get("name") or "").split())[:80]
     if len(name) < 2:
         raise PartsError("Type your full name")
@@ -872,7 +1319,7 @@ def sign(c, g, form, ip, ua, client=None):
     page = html_copy(c, g, s, rows, done)  # the one copy, as signed, of every part it covered
     for a in done:
         c.execute("UPDATE approval SET html=? WHERE id=?", (page, a["id"]))
-    done = [review.approval(c, gid, row) for row in rows]
+    done = [review.keep_record(c, g, row, review.approval(c, gid, row)) for row in rows]
     keys = {row["slug"]: review.copies(c, g, row, a, client) for row, a in zip(rows, done)}
     return s, done, keys, send_copy(c, g, s, rows, done)
 
@@ -1105,13 +1552,59 @@ def job_split_approved(env, a, c=None):
         f"{a['when']}, from {a['address']}: one signature for every part. "
     )
     text += f"Clips refused: {', '.join(a['vetoed'])}. " if a.get("vetoed") else "Every clip may be used. "
-    text += (
-        f"The records: {', '.join(a['copies'])} in the archive; `episode.py approve` reads each part's."
-        if a.get("copies")
-        else "The records did not reach the archive; the ledger holds them."
-    )
+    mend = f"`engine.py split mirror {a.get('gid') or '<guest>'} {a['of']}` writes them again from the ledger"
+    if a.get("missing"):  # said of each copy, not of the lot: one part's may be there and another's not
+        there = f"In the archive: {', '.join(a['copies'])}. " if a.get("copies") else ""
+        text += (
+            f"{there}Not in the archive: {', '.join(a['missing'])}. The ledger holds them, and {mend}; until then "
+            "`episode.py approve` cannot read the approval of a part whose record is missing."
+        )
+    elif a.get("copies"):
+        text += f"The records: {', '.join(a['copies'])} in the archive; `episode.py approve` reads each part's."
+    else:
+        text += f"The records did not reach the archive; the ledger holds them, and {mend}."
     out = _comment(env, a, text)
     return {**out, "label": linear.label_softly(env, a["issue"], "episode-approved")}
+
+
+def job_split_withdrawn(env, a, c=None):
+    """A split taken back from its guest, on the issue: by a host, or by the engine when a new round of the
+    whole recording arrived."""
+    every = f"{a['of']} in {a['parts']} parts ({a['rounds']})" if a.get("parts") else f"{a['of']} in parts"
+    if a.get("round") is not None:
+        return _comment(
+            env,
+            a,
+            f"Round {a['round']} of {a['of']} reached the archive after {every} was sent to {a['name']}, so the "
+            f"engine closed the split on {a['when']}: their page for the parts is shut, and round {a['round']} is "
+            "with them as an ordinary round. To put it out in parts, split it again from that round and send it. "
+            f"The hosts' page: {a['page']}",
+        )
+    told = (
+        f"{a['name']} was written to, since they had {a['engaged']}."
+        if a.get("engaged")
+        else f"{a['name']} was not written to: they had not opened the page."
+    )
+    stands = {
+        "approved": f" {a['of']} stands whole, as they approved it.",
+        "waiting": f" {a['of']} is in their office whole again, not yet approved.",
+    }.get(a.get("whole"), "")
+    return _comment(
+        env,
+        a,
+        f"{a['who']} took {every} back from {a['name']} on {a['when']}. Their page for the parts is closed and the "
+        f"reminders about it stop.{stands} {told} Sending it again opens it again: {a['page']}",
+    )
+
+
+def job_split_unsettled(env, a, c=None):
+    """A part that lost its proof, on the issue: held, and why."""
+    return _comment(
+        env,
+        a,
+        f"{a['of']} in parts is not one split that can be sent: {a['why']}. Nothing of it was said to {a['name']}. "
+        f"The hosts' page: {a['page']}",
+    )
 
 
 def job_split_refused(env, a, c=None):
@@ -1243,7 +1736,7 @@ def part_section(c, g, p, urls, asking, host=None):
         was = "the episode you approved" if p["reviewed"] else "the episode as it was edited"
         words = f"<blockquote>{esc(x['words'])}</blockquote>" if x["words"] else ""
         inner += (
-            f'<div class="seam" id="dropped-{esc(p["slug"])}"><h3>{_new()}{esc(x["short"][0].upper() + x["short"][1:])}</h3>'
+            f'<div class="seam" id="{esc(x["key"].replace(":", "-"))}"><h3>{_new()}{esc(x["short"][0].upper() + x["short"][1:])}</h3>'
             f"{words}<p>{'These words were' if x['words'] else 'This stretch, with no words in it, was'} in {was}, "
             f"and {'are' if x['words'] else 'is'} in no part: the parts divide either side of "
             f"{'them' if x['words'] else 'it'}.</p>"
@@ -1498,6 +1991,8 @@ def guest_page(c, g, s, st, msg=None, status=200, client=None):
     seen = look(c, g, s, st)
     urls = _links(seen, client)
     asking = st["state"] == "open"
+    if asking:
+        opened(c, st)
     if st["state"] == "signed":
         done = max((p["approval"] for p in seen["parts"]), key=lambda x: x["at"])
         deck = (
@@ -1603,6 +2098,13 @@ def review_page(c, g, msg=None, status=200, client=None, slug=None, of=None):
         hit = next(((s, st) for s, st in mine if s["of"] == named), None)
         if hit:
             return guest_page(c, g, *hit, msg, status, client)
+        if of and not msg and any(x["of"] == named and standing(c, gid, x)["withdrawn"] for x in every):
+            # the link in a mail for a split that was taken back since: said, on whatever is theirs now, which
+            # may be a round of the whole recording that does wait for them, so it speaks of the parts only
+            msg = (
+                "The page that showed this episode in parts is closed for now. Nothing about the parts is "
+                "waiting for you; James and Abrar will write if it opens again."
+            )
         row = next((r for r in rows if r["slug"] == named), None) if slug else None
         if row is not None and block(row) is not None and may(c, gid, row):
             s = split_of(c, gid, row, rows)
@@ -1621,17 +2123,18 @@ def review_page(c, g, msg=None, status=200, client=None, slug=None, of=None):
 
 
 # ─── the hosts' page ─────────────────────────────────────────────────────────
-def _form(gid, act, of, csrf, label, cls="", muted="", confirm=False, sure=""):
+def _form(gid, act, of, csrf, label, cls="", muted="", confirm=False, sure="", tick="sure", more=None):
     """A host's button on the split's page. `sure` is a box that has to be ticked first, for the one that
-    writes to the guest."""
+    writes to the guest; `tick` is the name it is sent under, and `more` other fields that go with it."""
     tick = (
-        f'<label class="sure"><input type="checkbox" name="sure" value="yes" required> {esc(sure)}</label>'
+        f'<label class="sure"><input type="checkbox" name="{esc(tick)}" value="yes" required> {esc(sure)}</label>'
         if sure
         else ""
     )
+    hidden = "".join(f'<input type="hidden" name="{esc(k)}" value="{esc(v)}">' for k, v in (more or {}).items())
     return (
         f'<form method="post" action="/guests/{gid}/review/split/{act}" class="block{" confirm" if confirm else ""}">'
-        f'<input type="hidden" name="_t" value="{esc(csrf)}"><input type="hidden" name="s" value="{esc(of)}">'
+        f'<input type="hidden" name="_t" value="{esc(csrf)}"><input type="hidden" name="s" value="{esc(of)}">{hidden}'
         f'{tick}<p><button type="submit" class="{cls}">{esc(label)}</button></p>'
         + (f'<p class="muted">{muted}</p>' if muted else "")
         + "</form>"
@@ -1644,15 +2147,41 @@ def state_line(g, s, st):
     sent = st["sent"]
     by = f"{esc(sent['who'])} on {esc(when(sent['at']))}" if sent else ""
     mailed = "" if not sent or detail(sent).get("mailed") else "; the mail did not go"
+    gone = st["withdrawn"]
+    back = ""
+    if gone is not None and gone["who"] == ENGINE:
+        back = (
+            f" <b>Closed</b> on {esc(when(gone['at']))}: round {esc(detail(gone).get('round'))} of {esc(s['of'])} "
+            f"arrived after the parts were sent, so {name}&#8217;s page for the parts is shut and that round is with "
+            "them as an ordinary round. To put it out in parts, split it again from that round and send it."
+        )
+    elif gone is not None:
+        did = detail(gone).get("engaged")
+        back = (
+            f" <b>Taken back</b> by {esc(gone['who'])} on {esc(when(gone['at']))}: {name}&#8217;s page for the parts is "
+            f"closed, and {esc(s['of'])} stands in their office as it was. "
+            + (
+                f"They were written to, since they had {esc(did)}."
+                if did
+                else "They were not written to: they had not opened the page."
+            )
+            + " Sending it again opens it again."
+        )
     if st["state"] == "unsettled":
-        return f"<b>Not whole yet.</b> {esc(s['why'][0].upper() + s['why'][1:])}. {name} has not been told of it."
+        return (
+            f"<b>Not whole yet.</b> {coded(s['why'][0].upper() + s['why'][1:])}. {name} has not been told of it.{back}"
+        )
+    if st["state"] == "held" and gone is not None:
+        return back.strip()
     if st["state"] == "held":
         again = " A round before this one was sent; this one has not been." if st["first"] else ""
         return f"<b>Held.</b> {name} has not been told of these rounds and hears nothing until one of you sends them.{again}"
     if st["state"] == "open":
-        return f"<b>Sent</b> by {by}{mailed}. {name}&#8217;s page asks for each new thing and one signature."
+        seen = detail(sent).get("opened")
+        looked = f" {name} opened it on {esc(when(seen))}." if seen else f" {name} has not opened it yet."
+        return f"<b>Sent</b> by {by}{mailed}. {name}&#8217;s page asks for each new thing and one signature.{looked}"
     if st["state"] == "signed":
-        return f"<b>Approved</b> by {name}: every part, with one signature."
+        return f"<b>Approved</b> by {name}: every part, with one signature.{back}"
     d, at = detail(st["last"]), esc(when(st["last"]["at"]))
     items = "; ".join(esc(x["what"]) for x in d.get("items") or [])
     said = f"<blockquote>{esc(d.get('text'))}</blockquote>" + (f"<p>Not right: {items}.</p>" if items else "")
@@ -1671,7 +2200,7 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
     """A host's page for a split: every part at once, as the guest will see it, with where it stands, the
     button that sends it, and the hosts' approvals of all of it."""
     gid, of = g["id"], s["of"]
-    note = f'<p class="honesty"><b>{esc(msg)}</b></p>' if msg else ""
+    note = f'<p class="honesty"><b>{coded(msg)}</b></p>' if msg else ""
     st = standing(c, gid, s)
     seen = look(c, g, s, st)
     urls = _links(seen, client)
@@ -1693,7 +2222,7 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
     gap = consent_gap(c, g)
     ask = consent_ask(c, g)
     if gap:
-        lines.append(f'<span class="gap"><b>{esc(gap.split(". ")[0])}.</b> {esc(gap.split(". ", 1)[1])}</span>')
+        lines.append(f'<span class="gap"><b>{esc(gap.split(". ")[0])}.</b> {coded(gap.split(". ", 1)[1])}</span>')
     elif ask:
         v = sentence(c)
         lines.append(
@@ -1705,6 +2234,11 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
             f"{esc(first(g))}&#8217;s release carries consent to going out in parts; their page does not ask again."
         )
     done = {h: all(any(x["host"] == h for x in hosts_of(c, r)) for r in s["rows"]) for h in review.hosts()}
+    try:  # what the archive holds of the records made so far; nothing to look for before there are any
+        made = any(p["approval"] for p in seen["parts"]) or any(hosts_of(c, r) for r in s["rows"])
+        copies = mirror(c, g, of, client, dry_run=True) if made else []
+    except PartsError:
+        copies = []
     left = hosts_left(c, s) if not s["why"] else [h for h in review.hosts() if not done[h]]
     ahead = not left and not all(done.values())
     lines.append(
@@ -1715,10 +2249,18 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
         )
         + "."
     )
+    missing = [k for k, state, _ in copies if state != "there"]
+    if missing:  # said of each copy: the ledger has the record, and the archive is what the workstation reads
+        lines.append(
+            f'<span class="gap"><b>Not in the archive:</b> {esc(", ".join(missing))}.</span> The ledger holds '
+            f"{'it' if len(missing) == 1 else 'them'}, and <code>engine.py split mirror {esc(gid)} {esc(of)}</code> "
+            f"writes {'it' if len(missing) == 1 else 'them'} again; until then the workstation cannot read "
+            f"{'it' if len(missing) == 1 else 'them'}."
+        )
     panel = '<ul class="hosts">' + "".join(f"<li>{ln}</li>" for ln in lines) + "</ul>"
     cannot = cannot_send(c, g, s, st)
     if not cannot:
-        label = f"Send the split to {first(g)}" if st["state"] == "held" else f"Send the split to {first(g)} again"
+        label = f"Send the split to {first(g)}" + (" again" if st["first"] else "")
         unseen = [h for h, ok in done.items() if not ok]
         muted = (
             f"Opens {esc(first(g))}&#8217;s page for these rounds and sends the one mail, to {esc(g['address'])}. "
@@ -1731,10 +2273,71 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
             )
         )
         sure = f"Yes, write to {first(g)} now: we have both seen the parts as they are here"
-        cls = "signal" if st["state"] == "held" else ""
-        panel += _form(gid, "send", of, csrf, label, cls, muted, confirm=True, sure=sure)
+        tick = "sure"
+        if st["state"] == "open" and detail(st["sent"]).get("mailed"):
+            # the same rounds, and their mail went: a second mail is asked for in so many words
+            sure = (
+                f"Yes, send {first(g)} another mail about these same rounds: they were sent on "
+                f"{when(st['sent']['at'])}, and nothing has changed since"
+            )
+            tick = "again"
+            muted = (
+                f"{esc(first(g))}&#8217;s page is open for these rounds already. This sends a second mail, to "
+                f"{esc(g['address'])}, that says it is the page again and claims no change. Recorded with your name "
+                "and the time."
+            )
+        cls = "signal" if st["state"] == "held" and st["withdrawn"] is None else ""
+        panel += _form(gid, "send", of, csrf, label, cls, muted, confirm=True, sure=sure, tick=tick)
     elif st["state"] != "signed":
-        panel += '<p class="honesty gap"><b>It cannot be sent yet.</b> ' + " ".join(esc(w) for w in cannot) + "</p>"
+        panel += '<p class="honesty gap"><b>It cannot be sent yet.</b> ' + " ".join(coded(w) for w in cannot) + "</p>"
+    if not cannot_withdraw(c, g, s, st):
+        did = engaged(c, gid, s)
+        panel += _form(
+            gid,
+            "withdraw",
+            of,
+            csrf,
+            f"Take the split back from {first(g)}",
+            "",
+            f"Closes {esc(first(g))}&#8217;s page for the parts and stops the reminders about it; {esc(of)} then stands "
+            "in their office as it was, and what they have signed stays on record. "
+            + (
+                f"{esc(first(g))} has {esc(did)}, so they are sent a short mail that says the page is closed and "
+                "nothing needs doing."
+                if did
+                else f"{esc(first(g))} has not opened the page, so they are not written to: the first mail is still "
+                "in their inbox, and its link then says the page is closed."
+            )
+            + " Recorded with your name and the time. Sending it again opens it again.",
+            confirm=True,
+            sure=f"Yes, take it back from {first(g)}",
+        )
+    for row in can_set_aside(c, gid, s):
+        b = block(row) or {}
+        says = (
+            "no longer says it is a part"
+            if b.get("lost")
+            else f"says it is part {b.get('part')} of {b.get('parts')}, split from round {b.get('round')}"
+        )
+        panel += _form(
+            gid,
+            "aside",
+            of,
+            csrf,
+            f"Set {row['slug']} aside",
+            "",
+            f"{esc(row['slug'])}, round {row['round']}, {esc(says)}. If it is left from an earlier split, setting it "
+            f"aside takes it out of this one; it stays held from {esc(first(g))}, and a new round of it counts again.",
+            confirm=True,
+            sure=f"Yes, {row['slug']} is left from an earlier split",
+            more={"part": row["slug"]},
+        )
+    if s["aside"]:
+        panel += (
+            '<p class="muted">Set aside, and no part of this split: '
+            + esc(", ".join(f"{r['slug']} round {r['round']}" for r in s["aside"]))
+            + ". A new round of one counts again.</p>"
+        )
     if not s["why"]:
         if host in done and not done[host]:
             panel += _form(
@@ -1814,9 +2417,11 @@ def host_line(c, g):
     out = []
     for s in splits(c, g["id"]):
         st = standing(c, g["id"], s)
+        gone = st["withdrawn"]
+        back = "closed by a new round of the whole; held" if gone and gone["who"] == ENGINE else "taken back; held"
         word = {
-            "unsettled": "not every part is in",
-            "held": "held, not sent",
+            "unsettled": "not one split yet" if s["kind"] != "missing" else "not every part is in",
+            "held": "held, not sent" if gone is None else back,
             "open": "sent, waiting for them",
             "objected": "they said something is not right",
             "refused": "they refused it; the whole stands",

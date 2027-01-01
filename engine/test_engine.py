@@ -8774,7 +8774,9 @@ class SplitPageTest(unittest.TestCase):
         st, h, body = req("GET", f"/guests/{gid}/review?s=ep60")
         self.assertEqual(st, 200)
         self.assertIn("<b>Not whole yet.</b>", body)
-        self.assertIn("Part 2 of 2 is not in the archive for this guest yet (`episode.py review ep60-2`)", body)
+        self.assertIn(
+            "Part 2 of 2 is not in the archive for this guest yet (<code>episode.py review ep60-2</code>)", body
+        )
         self.assertNotIn("/review/split/send", body, "an incomplete split cannot be sent")
         st, h, _ = req("POST", f"/guests/{gid}/review/split/send", {"_t": web.CSRF, "s": "ep60", "sure": "yes"})
         self.assertIn("is+not+in+the+archive", h["Location"])
@@ -9269,7 +9271,7 @@ class SplitPageTest(unittest.TestCase):
         body = req("GET", f"/guests/{ada['id']}/review?s=ep62")[2]
         self.assertIn("<b>The consent sentence is not written yet: AGE-170.</b>", body)
         self.assertIn("<b>It cannot be sent yet.</b>", body)
-        self.assertIn("`engine.py split consent &lt;file&gt;` sets the sentence", body)
+        self.assertIn("<code>engine.py split consent &lt;file&gt;</code> sets the sentence", body)
         self.assertNotIn("/review/split/send", body)
         self.assertIn("Nothing is marked as approved before: ep62 never went for review", body)
         send = {"_t": web.CSRF, "s": "ep62", "sure": "yes"}
@@ -9409,7 +9411,14 @@ class SplitPageTest(unittest.TestCase):
         self.assertIn("; the mail did not go", req("GET", f"/guests/{gid}/review?s=ep64")[2])
         sent = len(FakeSMTP.sent)
         self.assertIn("Sent to dorothy@example.com", guests.send_split(c, g, "ep64", "james@agentsee.work"))
-        self.assertEqual(self.mails(sent)[0][1], "Your AgentSee episode in two parts: it is here again")
+        to, subject, text = self.mails(sent)[0]
+        self.assertEqual(
+            subject,
+            "Your AgentSee episode is going out in two parts",
+            "the first mail that reaches them is a first mail",
+        )
+        self.assertNotIn("has changed since you last saw it", text)
+        self.assertNotIn("again", text)
         g = guests.guest(c, gid)
         st, h, body = req("GET", "/review", host=SEE, cookies=me)
         self.assertIn("<h1>Your episodes</h1>", body)
@@ -9609,6 +9618,844 @@ class SplitPageTest(unittest.TestCase):
         st, h, body = req("GET", "/review?s=ep68", host=SEE, cookies=me)
         self.assertNotIn("going out", body)
         self.assertIn("Nothing to watch yet", body)
+
+    # ── what the signature insists on ──
+    def sentence_set(self):
+        """A consent sentence in the ledger, for a test that is run by itself."""
+        if not self.parts.sentence(self.conn):
+            self.parts.set_sentence(
+                self.conn, "I agree that it may go out as more than one episode. (A test.)", "tester"
+            )
+
+    def mails_of(self, since, g):
+        """The mails since a count that are to this guest or, to the hosts, about them: the worker's pass
+        reads every guest in the ledger, and another test's may have news of its own."""
+        return [m for m in self.mails(since) if m[0] == g["address"] or g["name"] in m[1]]
+
+    def approvals(self, g):
+        """How many approvals of parts the guest has."""
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM approval WHERE guest=? AND split IS NOT NULL", (g["id"],)
+        ).fetchone()[0]
+
+    def test_8_the_signature_needs_every_tick_the_sentence_in_hand_and_is_all_or_nothing(self):
+        """Each new thing is ticked by itself, not only the joins: where an unchanged part divides, the whole
+        of a part edited since, each title and each summary. The approval box is needed. The consent sentence
+        is the version in hand: a form that names another version, or none, or one made before the sentence
+        was written again, signs nothing. Two parts are approved together or not at all: when the second
+        part's approval cannot be written, the first part's is not kept. And a round that is held again
+        cannot be signed by a form sent straight to the route."""
+        c, parts, review = self.conn, self.parts, self.review
+        self.sentence_set()
+        g = self.guest("Vera Rubin", version=1)
+        self.assertTrue(parts.needs_consent(c, g))
+        self.put_whole(g, "ep70")
+        review.fetch(c, g, self.client)
+        self.approve_whole(g, "ep70")
+        self.put_part([g], "ep70", 1, 2, clips=[("one", "One", "clips/01-one.mp4")])
+        self.put_part([g], "ep70", 2, 2, verdict="fresh")
+        review.fetch(c, g, self.client)
+        guests.send_split(c, g, "ep70", "james@agentsee.work")
+
+        def sign(form):
+            return parts.sign(c, g, form, "203.0.113.9", "a phone")
+
+        for key, said in (
+            ("divide:ep70-1", "Part 1 of 2 runs from 0:06 to 40:06"),
+            ("title:ep70-1", "Part 1\u2019s title"),
+            ("summary:ep70-1", "Part 1\u2019s summary"),
+            ("edit:ep70-2", "Part 2 of 2, the whole of it, as round 1"),
+            ("title:ep70-2", "Part 2\u2019s title"),
+            ("summary:ep70-2", "Part 2\u2019s summary"),
+        ):
+            with self.assertRaisesRegex(parts.PartsError, "Not ticked: " + said, msg=key):
+                sign(self.answers(g, "ep70", skip=[key]))
+        full = self.answers(g, "ep70")
+        with self.assertRaisesRegex(parts.PartsError, "Tick the box to approve the parts"):
+            sign({k: v for k, v in full.items() if k != "agree"})
+        with self.assertRaisesRegex(parts.PartsError, "Tick the consent sentence"):
+            sign({**full, "consent": "99"})  # a version that was never set
+        with self.assertRaisesRegex(parts.PartsError, "Tick the consent sentence"):
+            sign({k: v for k, v in full.items() if k != "consent"})  # the tick, and no version
+        was = parts.sentence(c)["n"]
+        parts.set_sentence(c, f"A later wording of the consent sentence, number {was + 1}. (A test.)", "tester")
+        self.assertEqual(full["consent"], str(was))
+        with self.assertRaisesRegex(parts.PartsError, "Tick the consent sentence"):
+            sign(full)  # the form was made when the sentence read otherwise
+        self.assertEqual(self.approvals(g), 0)
+
+        # the second part's approval cannot be written: the first part's goes with it
+        c.execute(
+            "CREATE TEMP TRIGGER no_second BEFORE INSERT ON approval WHEN NEW.slug='ep70-2' "
+            "BEGIN SELECT RAISE(ABORT, 'the second part is refused'); END"
+        )
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                sign(self.answers(g, "ep70"))
+        finally:
+            c.execute("DROP TRIGGER no_second")
+        self.assertFalse(c.in_transaction, "nothing is left half written")
+        self.assertEqual(self.approvals(g), 0, "one signature for every part, or none")
+
+        # a new round of a part: held again, whatever form is sent
+        self.put_part([g], "ep70", 1, 2, rnd=2, clips=[("one", "One", "clips/01-one.mp4")])
+        review.fetch(c, g, self.client)
+        self.assertEqual(parts.standing(c, g["id"], parts.the_split(c, g["id"], "ep70"))["state"], "held")
+        form = self.answers(g, "ep70")
+        self.assertEqual(form["round:ep70-1"], "2", "the form is of the rounds in hand, with every tick")
+        with self.assertRaisesRegex(parts.PartsError, "with James and Abrar just now"):
+            sign(form)
+        self.assertEqual(self.approvals(g), 0)
+        guests.send_split(c, g, "ep70", "james@agentsee.work")
+        s, done, keys, mailed = sign(self.answers(g, "ep70"))
+        self.assertEqual([(a["slug"], a["round"]) for a in done], [("ep70-1", 2), ("ep70-2", 1)])
+        self.assertEqual(json.loads(done[0]["split"])["consent"]["version"], was + 1)
+
+    # ── what the parts stand on ──
+    def test_9_the_parts_stand_on_this_guests_own_approval_of_the_record_in_hand_and_cite_that_copy(self):
+        """Two guests on one recording, of whom one approved it whole: her parts are shown as unchanged and
+        the other's in full, since an approval is the guest's own. A clip that says it was carried from a
+        file the approved round never had is asked afresh. The copy the parts cite is held to the ledger's
+        approval: another moment's, another round's or another record's approval.json in its place is no
+        copy to cite, and nothing is sent. And when the whole recording's record is written again under the
+        same round, it is no longer the one she signed, and nothing is unchanged."""
+        c, parts, review = self.conn, self.parts, self.review
+        mae, annie = self.guest("Mae Jemison"), self.guest("Annie Cannon")
+        doc = self.put_whole(mae, "ep71")
+        self.stage.put_json(self.s3, "archive-test", self.stage.guest_key(annie["id"], "ep71", "review.json"), doc)
+        for g in (mae, annie):
+            review.fetch(c, g, self.client)
+        whole = self.approve_whole(mae, "ep71")
+        clips = [("one", "One", "clips/01-one.mp4"), ("ghost", "A ghost", "clips/09-ghost.mp4")]
+        self.put_part([mae, annie], "ep71", 1, 2, clips=clips)
+        self.put_part([mae, annie], "ep71", 2, 2)
+        for g in (mae, annie):
+            review.fetch(c, g, self.client)
+        hers = parts.look(c, mae, parts.the_split(c, mae["id"], "ep71"))
+        self.assertEqual([p["carried"] for p in hers["parts"]], [True, True])
+        self.assertEqual(hers["a"]["id"], whole["id"])
+        self.assertEqual(
+            [(cl["title"], cl["before"]) for cl in hers["parts"][0]["clips"]],
+            [("One", "kept"), ("A ghost", None)],
+            "a clip the approved round never had was never chosen",
+        )
+        other = parts.look(c, annie, parts.the_split(c, annie["id"], "ep71"))
+        self.assertIsNone(other["a"], "another guest's approval is not hers")
+        self.assertEqual(other["why"], "they have not approved round 1 of ep71")
+        self.assertEqual([p["carried"] for p in other["parts"]], [False, False])
+        self.assertEqual([p["asks"][0]["kind"] for p in other["parts"]], ["edit", "edit"])
+
+        # the copy the parts cite is this approval's, or there is none
+        key = f"guests/{mae['id']}/episodes/ep71/approval.json"
+        real = self.body_of(key)
+        for change in (
+            lambda d: d.update(at="2020-01-01T00:00:00+00:00"),
+            lambda d: d["review"].update(round=2),
+            lambda d: d["signature"].update(sha256="0" * 64),
+            lambda d: d["review"].update(slug="ep70"),
+        ):
+            forged = json.loads(real)
+            change(forged)
+            self.client.put_bytes(key, json.dumps(forged).encode(), "application/json")
+            with self.assertRaisesRegex(parts.PartsError, "the archive holds no copy of it for the parts to cite"):
+                parts.send(c, mae, "ep71", "james@agentsee.work")
+        self.assertEqual(parts.turns(c, mae["id"], "ep71"), [], "nothing was sent")
+        self.client.put_bytes(key, real, "application/json")
+        cites = parts.cite(c, mae, parts.the_split(c, mae["id"], "ep71"), whole, self.client)
+        self.assertEqual(
+            (cites["approval"], cites["sha256"], cites["review"]),
+            (key, hashlib.sha256(real).hexdigest(), whole["sha256"]),
+        )
+
+        # the record she signed is the one in the ledger, or nothing stands on it
+        doc["title"] = "The whole of it, written again"
+        self.stage.put_json(self.s3, "archive-test", self.stage.guest_key(mae["id"], "ep71", "review.json"), doc)
+        review.fetch(c, mae, self.client)
+        self.assertEqual(review.current(c, mae["id"], "ep71")["round"], 1, "the same round's number")
+        hers = parts.look(c, mae, parts.the_split(c, mae["id"], "ep71"))
+        self.assertIsNone(hers["a"])
+        self.assertEqual(hers["why"], "the review record of round 1 of ep71 is not the one they signed")
+        self.assertEqual([p["carried"] for p in hers["parts"]], [False, False])
+
+    # ── what is news, and what stays a part ──
+    def test_9a_an_old_split_is_no_news_and_a_part_whose_record_loses_the_proof_stays_held(self):
+        """Parts the engine first saw more than a fortnight ago are not said to the hosts as news; one seen
+        lately makes the split news, once. And a slug once seen as a part stays a part: when its next round
+        reaches the archive with no proof in the record, the guest is not written to as for an ordinary
+        round, cannot see it or approve it alone, and the hosts are told once, by mail and on the issue,
+        with what writes the record again."""
+        c, parts, review = self.conn, self.parts, self.review
+        g = self.guest("Maria Mitchell", issue="AGE-73")
+        gid = g["id"]
+        for k in (1, 2):
+            self.put_part([g], "ep72", k, 2, verdict="unreviewed", parent_round=None)
+        review.fetch(c, g, self.client)
+        long_ago = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=15)).replace(microsecond=0).isoformat()
+        c.execute("UPDATE episode_review SET seen_at=? WHERE guest=?", (long_ago, gid))
+        sent = len(FakeSMTP.sent)
+        guests.rounds(c)
+        self.assertEqual(self.mails_of(sent, g), [], "first seen fifteen days ago: no news")
+        self.assertEqual(self.jobs(g, "split_held"), [])
+        self.assertEqual(parts.standing(c, gid, parts.the_split(c, gid, "ep72"))["state"], "held", "and still held")
+        c.execute("UPDATE episode_review SET seen_at=? WHERE guest=? AND slug='ep72-2'", (ledger.now(), gid))
+        guests.rounds(c)
+        self.assertEqual(
+            [(to, s) for to, s, _ in self.mails_of(sent, g)],
+            [("hello@agentsee.work", "ep72 in two parts is up for your review, held (Maria Mitchell)")],
+        )
+
+        # the next round of part 2, and its record says nothing of parts
+        doc = self.put_part([g], "ep72", 2, 2, rnd=2, verdict="unreviewed", parent_round=None)
+        del doc["split"]
+        self.stage.put_json(self.s3, "archive-test", self.stage.guest_key(gid, "ep72-2", "review.json"), doc)
+        sent = len(FakeSMTP.sent)
+        guests.rounds(c)
+        told = self.mails_of(sent, g)
+        self.assertEqual(
+            [(to, s) for to, s, _ in told],
+            [("hello@agentsee.work", "ep72 in parts cannot be sent as it is, held (Maria Mitchell)")],
+            "the hosts alone, and not as an ordinary round",
+        )
+        self.assertIn("The review record of ep72-2, round 2, no longer says it is one part of ep72", told[0][2])
+        self.assertIn("`episode.py review ep72-2` writes its record again", told[0][2])
+        self.assertIn(f"/guests/{gid}/review?s=ep72", told[0][2])
+        row = review.current(c, gid, "ep72-2")
+        self.assertEqual((row["round"], "split" in review.record(row), row["part_of"]), (2, False, "ep72"))
+        self.assertTrue(review.is_part(row), "remembered as a part")
+        self.assertEqual(review.listed(c, gid), [])
+        s = parts.the_split(c, gid, "ep72")
+        self.assertEqual((parts.standing(c, gid, s)["state"], s["kind"], s["lost"]), ("unsettled", "lost", ["ep72-2"]))
+        self.assertEqual((s["n"], len(s["rows"])), (2, 2), "still two parts, as the part that kept its proof says")
+        guests.rounds(c)
+        self.assertEqual(len(self.mails_of(sent, g)), 1, "said once")
+        job = self.jobs(g, "split_unsettled")
+        self.assertEqual(len(job), 1)
+        self.assertIn("ep72 in parts is not one split that can be sent", self.said("split_unsettled", job[0]))
+        self.assertEqual(self.jobs(g, "round"), [], "never announced as a round")
+        with self.assertRaisesRegex(parts.PartsError, "no longer says it is one part of ep72"):
+            parts.send(c, g, "ep72", "james@agentsee.work")
+        form = {"slug": "ep72-2", "round": "2", "name": g["name"], "agree": "yes", "signature": self.png}
+        with self.assertRaisesRegex(review.ReviewError, "they are approved together, on their page"):
+            review.approve(c, g, form, "203.0.113.9", "a phone")
+        self.assertIsNone(parts.theirs(c, gid, "ep72-2"))
+        self.assertIn("Nothing to watch yet", parts.review_page(c, g)[1])
+        title, body = parts.host_page(c, g, s, "James", "t")
+        self.assertIn("<b>Not whole yet.</b> The review record of ep72-2, round 2, no longer says", body)
+        self.assertIn("Set ep72-2 aside", body)
+
+        # written again with its proof: one split, held, as before
+        self.put_part([g], "ep72", 2, 2, rnd=3, verdict="unreviewed", parent_round=None)
+        review.fetch(c, g, self.client)
+        s = parts.the_split(c, gid, "ep72")
+        self.assertEqual((s["why"], s["lost"], parts.standing(c, gid, s)["state"]), (None, [], "held"))
+
+    # ── what was left out, by the records being signed ──
+    def test_9b_words_left_out_are_asked_from_the_records_being_signed_whichever_part_waits(self):
+        """What was left out where the parts divide is approved from the record being signed. Two parts that
+        wait and say different things of it are not a split that can be sent, and the hosts' page says which
+        says what. Once they agree the guest is asked in those words. When one part is then trimmed at the
+        divide and reviewed again while the other stays signed, the stretch is asked at the part that waits,
+        in its record's words, and kept in its approval; and the same the other way round."""
+        c, parts, review = self.conn, self.parts, self.review
+        g = self.guest("Sophie Germain")
+        gid = g["id"]
+        self.put_whole(g, "ep73")
+        review.fetch(c, g, self.client)
+        self.approve_whole(g, "ep73")
+
+        def left(seconds, words):
+            return [
+                {"before": "ep73-2", "seconds": seconds, "spans": [[2400.0, 2400.0 + seconds]], "words": words.split()}
+            ]
+
+        def sync():
+            review.fetch(c, g, self.client)
+            return parts.the_split(c, gid, "ep73")
+
+        def sign(form):
+            return parts.sign(c, g, form, "203.0.113.9", "a phone")
+
+        self.put_part([g], "ep73", 1, 2, dropped=left(3.0, "yeah so"))
+        self.put_part([g], "ep73", 2, 2, dropped=left(11.2, "and that is the thing yeah so"))
+        s = sync()
+        self.assertEqual((s["kind"], parts.standing(c, gid, s)["state"]), ("dropped", "unsettled"))
+        self.assertIn(
+            "ep73-1 says 3 seconds was left out before ep73-2; ep73-2 says 11 seconds was left out before ep73-2",
+            s["why"],
+        )
+        with self.assertRaisesRegex(parts.PartsError, "do not agree about what was left out"):
+            parts.send(c, g, "ep73", "james@agentsee.work")
+        title, body = parts.host_page(c, g, s, "James", "t")
+        self.assertIn("The review records of the parts do not agree about what was left out", body)
+        self.assertNotIn("/review/split/send", body)
+        self.assertNotIn("/review/split/aside", body, "neither part is left from an earlier split")
+
+        # part 1 reviewed again: both records say the same, and those are the words asked
+        self.put_part([g], "ep73", 1, 2, rnd=2, dropped=left(11.2, "and that is the thing yeah so"))
+        s = sync()
+        self.assertIsNone(s["why"])
+        guests.send_split(c, g, "ep73", "james@agentsee.work")
+        seen = parts.look(c, g, s)
+        asked = [(p["slug"], x["what"]) for p in seen["parts"] for x in p["asks"] if x["kind"] == "dropped"]
+        self.assertEqual(
+            asked,
+            [("ep73-2", "11 seconds left out between part 1 and part 2: \u201cand that is the thing yeah so\u201d")],
+        )
+        sign(self.answers(g, "ep73"))
+
+        # part 1 trimmed at its tail and reviewed again, part 2 signed: asked at part 1, from part 1's record
+        self.put_part([g], "ep73", 1, 2, rnd=3, dropped=left(19.0, "one more thought before the break"))
+        s = sync()
+        self.assertIsNone(s["why"], "a part already signed is not held to the newer record")
+        guests.send_split(c, g, "ep73", "james@agentsee.work")
+        seen = parts.look(c, g, s)
+        self.assertEqual([p["pending"] for p in seen["parts"]], [True, False])
+        what = "19 seconds left out between part 1 and part 2: \u201cone more thought before the break\u201d"
+        self.assertEqual([x["what"] for x in seen["parts"][0]["asks"] if x["kind"] == "dropped"], [what])
+        self.assertEqual(seen["dropped"], 19.0)
+        body = parts.review_page(c, g)[1]
+        for want in (
+            'name="ok:dropped:ep73-2" value="yes" form="split-sign" required',
+            "<blockquote>one more thought before the break</blockquote>",
+            "19 seconds left out where they",
+            'name="no:dropped:ep73-2"',
+        ):
+            self.assertIn(want, body, want)
+        self.assertNotIn("and that is the thing", body, "not the words of the record signed before")
+        self.assertLess(body.index('id="part-1"'), body.index('id="dropped-ep73-2"'))
+        self.assertLess(body.index('id="dropped-ep73-2"'), body.index('id="part-2"'), "shown at the part that waits")
+        with self.assertRaisesRegex(parts.PartsError, "Not ticked: 19 seconds left out between part 1 and part 2"):
+            sign(self.answers(g, "ep73", skip=["dropped:ep73-2"]))
+        sign(self.answers(g, "ep73"))
+        a = review.approval(c, gid, slug="ep73-1")
+        self.assertEqual(a["round"], 3)
+        self.assertIn({"kind": "dropped", "what": what, "answer": "approved"}, json.loads(a["split"])["new"])
+        self.assertEqual(a["sha256"], hashlib.sha256(review.current(c, gid, "ep73-1")["record"].encode()).hexdigest())
+
+        # and the other way round: part 2 reviewed again, part 1 signed
+        self.put_part([g], "ep73", 2, 2, rnd=2, dropped=left(5.0, "right where was I"))
+        s = sync()
+        self.assertIsNone(s["why"])
+        guests.send_split(c, g, "ep73", "james@agentsee.work")
+        seen = parts.look(c, g, s)
+        what = "5 seconds left out between part 1 and part 2: \u201cright where was I\u201d"
+        self.assertEqual(
+            [(p["slug"], x["what"]) for p in seen["parts"] for x in p["asks"] if x["kind"] == "dropped"],
+            [("ep73-2", what)],
+        )
+        sign(self.answers(g, "ep73"))
+        self.assertIn(
+            {"kind": "dropped", "what": what, "answer": "approved"},
+            json.loads(review.approval(c, gid, slug="ep73-2")["split"])["new"],
+        )
+
+    # ── sent twice, and taken back ──
+    def test_9c_sending_twice_writes_once_and_a_sent_split_is_taken_back(self):
+        """Rounds that are open, their mail gone, are not written about again by a form pressed twice; the
+        hosts' page then asks for a tick of its own, and that mail says only that the page was sent again. A
+        host takes the split back: it is recorded, the guest's page closes by every address, the whole
+        recording stands in their office as they approved it, nothing reminds them, and a guest who never
+        opened the page is not written to. Sent again and opened, then taken back, they are written to. A
+        split that is all signed is not taken back."""
+        c, parts, review = self.conn, self.parts, self.review
+        req, SEE = self.serve()
+        g = self.guest("Caroline Herschel", issue="AGE-73")
+        gid = g["id"]
+        me = self.cookie(g)
+        self.put_whole(g, "ep74")
+        review.fetch(c, g, self.client)
+        self.approve_whole(g, "ep74")
+        for k in (1, 2):
+            self.put_part([g], "ep74", k, 2)
+        guests.rounds(c)
+        send = {"_t": web.CSRF, "s": "ep74", "sure": "yes"}
+        take = {"_t": web.CSRF, "s": "ep74", "sure": "yes"}
+        host = f"/guests/{gid}/review"
+        self.assertNotIn(
+            "/review/split/withdraw", req("GET", f"{host}?s=ep74")[2], "nothing sent, nothing to take back"
+        )
+        st, h, _ = req("POST", f"{host}/split/withdraw", take)
+        self.assertIn("has+not+been+sent+to+Caroline+Herschel", h["Location"])
+        st, h, _ = req("POST", f"{host}/split/send", send)
+        self.assertIn("Sent+to+caroline%40example.com", h["Location"])
+
+        # pressed twice: once is what was meant
+        sent = len(FakeSMTP.sent)
+        st, h, _ = req("POST", f"{host}/split/send", send)
+        self.assertIn("These+rounds+were+sent+to+Caroline+Herschel+already", h["Location"])
+        self.assertEqual(self.mails_of(sent, g), [])
+        self.assertEqual([t["kind"] for t in parts.turns(c, gid, "ep74")], ["sent"])
+        body = req("GET", f"{host}?s=ep74")[2]
+        for want in (
+            'name="again" value="yes" required',
+            "Yes, send Caroline another mail about these same rounds",
+            "This sends a second mail",
+            "Caroline has not opened it yet.",
+            f'action="{host}/split/withdraw"',
+            "Caroline has not opened the page, so they are not written to",
+        ):
+            self.assertIn(want, body, want)
+        self.assertNotIn('name="sure" value="yes" required> Yes, write to Caroline now', body)
+        st, h, _ = req("POST", f"{host}/split/send", {"_t": web.CSRF, "s": "ep74", "again": "yes"})
+        self.assertIn("Sent+to+caroline%40example.com", h["Location"])
+        to, subject, text = self.mails_of(sent, g)[0]
+        self.assertEqual((to, subject), (g["address"], "Your AgentSee episode in two parts: sent again"))
+        self.assertIn("James and Abrar have sent you the page for your episode in two parts again.", text)
+        self.assertNotIn("changed since you last saw it", text)
+
+        # taken back, unopened: recorded, closed, and the guest is not written to
+        st, h, _ = req("POST", f"{host}/split/withdraw", {"_t": web.CSRF, "s": "ep74"})
+        self.assertIn("Tick+the+box+to+take+it+back", h["Location"])
+        sent = len(FakeSMTP.sent)
+        st, h, _ = req("POST", f"{host}/split/withdraw", take)
+        self.assertIn("Taken+back+from+Caroline+Herschel", h["Location"])
+        self.assertIn("They+were+not+written+to", h["Location"])
+        told = self.mails_of(sent, g)
+        self.assertEqual(
+            [(to, s) for to, s, _ in told],
+            [("hello@agentsee.work", "ep74 in two parts was taken back from Caroline Herschel")],
+        )
+        self.assertIn("Caroline Herschel was not written to: they had not opened the page", told[0][2])
+        turn = parts.turns(c, gid, "ep74")[-1]
+        self.assertEqual((turn["kind"], turn["who"]), ("withdrawn", "james@agentsee.work"))
+        self.assertEqual(json.loads(turn["rounds"]), {"ep74-1": 1, "ep74-2": 1})
+        s = parts.the_split(c, gid, "ep74")
+        st_ = parts.standing(c, gid, s)
+        self.assertEqual(
+            (st_["state"], st_["seen"], st_["sent"], st_["withdrawn"]["id"]), ("held", False, None, turn["id"])
+        )
+        self.assertEqual([r["slug"] for r in review.listed(c, gid)], ["ep74"], "the whole recording stands again")
+        st, h, body = req("GET", "/review", host=SEE, cookies=me)
+        self.assertIn("<h1>The whole of it (ep74)</h1>", body)
+        self.assertIn("You approved round 1 on ", body)
+        self.assertNotIn("going out in two parts", body)
+        st, h, body = req("GET", "/review?s=ep74", host=SEE, cookies=me)
+        self.assertIn(
+            "The page that showed this episode in parts is closed for now. Nothing about the parts is waiting",
+            body,
+            "the link in the first mail",
+        )
+        self.assertNotIn('id="split-sign"', body)
+        self.assertEqual(req("GET", "/review?e=ep74-1", host=SEE, cookies=me)[0], 404)
+        self.assertEqual(req("GET", "/review/captions.vtt?e=ep74-1", host=SEE, cookies=me)[0], 404)
+        self.assertEqual(req("POST", "/review/split/approve", self.answers(g, "ep74"), SEE, me)[0], 400)
+        self.assertEqual(self.approvals(g), 0)
+        self.assertIsNone(self.remind.stage(c, guests.guest(c, gid)), "nothing reminds them of the parts")
+        self.assertIn("Round 1 approved", req("GET", "/office", host=SEE, cookies=me)[2])
+        said = self.said("split_withdrawn", self.jobs(g, "split_withdrawn")[-1])
+        self.assertIn("James took ep74 in 2 parts (ep74-1 round 1, ep74-2 round 1) back from Caroline Herschel", said)
+        self.assertIn("ep74 stands whole, as they approved it.", said)
+        self.assertIn("Caroline Herschel was not written to: they had not opened the page.", said)
+        body = req("GET", f"{host}?s=ep74")[2]
+        self.assertIn("<b>Taken back</b> by james@agentsee.work on ", body)
+        self.assertIn("They were not written to: they had not opened the page.", body)
+        self.assertIn("Send the split to Caroline again", body)
+        self.assertNotIn("/review/split/withdraw", body)
+        st, h, _ = req("POST", f"{host}/split/withdraw", take)
+        self.assertIn("was+taken+back+already", h["Location"])
+        self.assertIn("ep74 in two parts: taken back; held", req("GET", f"/guests/{gid}")[2])
+        self.assertIn("    taken back by james@agentsee.work on ", "\n".join(self.cli("split")))
+
+        # sent again, opened, and taken back: now they are written to
+        sent = len(FakeSMTP.sent)
+        st, h, _ = req("POST", f"{host}/split/send", send)
+        self.assertIn("Sent+to+caroline%40example.com", h["Location"])
+        self.assertEqual(self.mails_of(sent, g)[0][1], "Your AgentSee episode in two parts: sent again")
+        self.assertEqual(review.listed(c, gid), [])
+        self.assertIn('id="split-sign"', req("GET", "/review", host=SEE, cookies=me)[2])
+        self.assertTrue(json.loads(parts.turns(c, gid, "ep74")[-1]["detail"])["opened"])
+        body = req("GET", f"{host}?s=ep74")[2]
+        self.assertIn("Caroline opened it on ", body)
+        self.assertIn("Caroline has opened its page, so they are sent a short mail", body)
+        sent = len(FakeSMTP.sent)
+        st, h, _ = req("POST", f"{host}/split/withdraw", take)
+        self.assertIn("They+were+written+to", h["Location"])
+        told = self.mails_of(sent, g)
+        self.assertEqual(
+            [(to, s) for to, s, _ in told],
+            [
+                (g["address"], "Your AgentSee episode in two parts: the page is closed for now"),
+                ("hello@agentsee.work", "ep74 in two parts was taken back from Caroline Herschel"),
+            ],
+        )
+        self.assertIn("There is nothing for you to do.", told[0][2])
+        self.assertIn("Your approval of the episode as one piece stands as it was.", told[0][2])
+        self.assertIn("since they had opened its page", told[1][2])
+        self.assertTrue(json.loads(parts.turns(c, gid, "ep74")[-1]["detail"])["mailed"])
+
+        # signed: there is nothing to take back
+        guests.send_split(c, g, "ep74", "james@agentsee.work")
+        st, h, _ = req("POST", "/review/split/approve", self.answers(g, "ep74"), SEE, me)
+        self.assertEqual(st, 303)
+        st, h, _ = req("POST", f"{host}/split/withdraw", take)
+        self.assertIn("has+approved+every+part+as+it+stands", h["Location"])
+        self.assertEqual(parts.turns(c, gid, "ep74")[-1]["kind"], "sent")
+        self.assertNotIn("/review/split/withdraw", req("GET", f"{host}?s=ep74")[2])
+
+    # ── a new round of the whole, and a part left from an earlier split ──
+    def test_9d_a_new_round_of_the_whole_closes_the_split_and_a_part_left_over_is_set_aside(self):
+        """A new round of the whole recording that arrives after its parts were sent is not swallowed: the
+        split closes by itself, recorded as the engine's, the round is announced to the guest as the
+        ordinary round it is and is theirs to watch, and the hosts are told once that the split closed. The
+        recording is then split again, into two where it was three: the third part, still in the archive,
+        keeps the two from being one split until a host sets it aside, which is recorded; it stays hidden
+        from the guest, and a new round of it counts again."""
+        c, parts, review = self.conn, self.parts, self.review
+        req, SEE = self.serve()
+        g = self.guest("Inge Lehmann", issue="AGE-73")
+        gid = g["id"]
+        me = self.cookie(g)
+        host = f"/guests/{gid}/review"
+        self.put_whole(g, "ep75")
+        guests.rounds(c)
+        self.approve_whole(g, "ep75")
+        for k in (1, 2, 3):
+            self.put_part([g], "ep75", k, 3)
+        guests.rounds(c)
+        guests.send_split(c, g, "ep75", "james@agentsee.work")
+        self.assertEqual(review.listed(c, gid), [])
+
+        # round 2 of the whole recording
+        self.put_whole(g, "ep75", rnd=2)
+        sent = len(FakeSMTP.sent)
+        guests.rounds(c)
+        told = self.mails_of(sent, g)
+        self.assertEqual(
+            sorted((to, s) for to, s, _ in told),
+            [
+                ("hello@agentsee.work", "Round 2 of The whole of it (ep75) is up for review (Inge Lehmann)"),
+                ("hello@agentsee.work", "ep75 in parts is closed: a new round of ep75 arrived (Inge Lehmann)"),
+                (g["address"], "Round 2 of your AgentSee episode is ready to watch"),
+            ],
+        )
+        closed = next(t for _, s, t in told if "is closed" in s)
+        self.assertIn("Round 2 of ep75 reached the archive after its parts were sent to Inge Lehmann", closed)
+        self.assertIn("round 2 is with them as an ordinary round", closed)
+        turn = parts.turns(c, gid, "ep75")[-1]
+        kept = json.loads(turn["detail"])
+        self.assertEqual((turn["kind"], turn["who"], kept["round"], kept["told"]), ("withdrawn", "engine", 2, True))
+        st_ = parts.standing(c, gid, parts.the_split(c, gid, "ep75"))
+        self.assertEqual((st_["seen"], st_["withdrawn"]["who"]), (False, "engine"))
+        self.assertEqual([r["slug"] for r in review.listed(c, gid)], ["ep75"])
+        st, h, body = req("GET", "/review", host=SEE, cookies=me)
+        self.assertIn('action="/review/approve"', body, "the round is theirs to watch and approve, as any round")
+        self.assertIn('name="round" value="2"', body)
+        self.assertNotIn("going out in three parts", body)
+        self.assertIn("is closed for now", req("GET", "/review?s=ep75", host=SEE, cookies=me)[2])
+        self.assertIn("ep75 in three parts: closed by a new round of the whole; held", req("GET", f"/guests/{gid}")[2])
+        self.assertEqual(req("POST", "/review/split/approve", self.answers(g, "ep75"), SEE, me)[0], 400)
+        stage, since, w = self.remind.stage(c, guests.guest(c, gid))
+        self.assertIn("Round 2", w["next"]["line"], "and it is the round they are reminded of")
+        guests.rounds(c)
+        self.assertEqual(len(self.mails_of(sent, g)), 3, "said once")
+        said = self.said("split_withdrawn", self.jobs(g, "split_withdrawn")[-1])
+        self.assertIn("Round 2 of ep75 reached the archive after ep75 in parts was sent to Inge Lehmann", said)
+        body = req("GET", f"{host}?s=ep75")[2]
+        self.assertIn("<b>Closed</b> on ", body)
+        self.assertIn("round 2 of ep75 arrived after the parts were sent", body)
+
+        # split again from round 2, into two: the third part is left from before
+        for k in (1, 2):
+            self.put_part([g], "ep75", k, 2, rnd=2, parent_round=2)
+        review.fetch(c, g, self.client)
+        s = parts.the_split(c, gid, "ep75")
+        self.assertEqual((s["kind"], len(s["rows"])), ("count", 3))
+        body = req("GET", f"{host}?s=ep75")[2]
+        self.assertIn("do not agree on how many there are: one is left from an earlier split", body)
+        self.assertIn(f'action="{host}/split/aside"', body)
+        self.assertIn('name="part" value="ep75-3"', body)
+        self.assertIn("ep75-3, round 1, says it is part 3 of 3, split from round 1.", body)
+        self.assertNotIn("/review/split/send", body)
+        aside = {"_t": web.CSRF, "s": "ep75", "part": "ep75-3"}
+        st, h, _ = req("POST", f"{host}/split/aside", aside)
+        self.assertIn("Tick+the+box+to+set+the+part+aside", h["Location"])
+        self.assertIsNotNone(parts.the_split(c, gid, "ep75")["why"])
+        st, h, _ = req("POST", f"{host}/split/aside", {**aside, "sure": "yes"})
+        self.assertIn("Set+aside%3A+ep75-3+round+1.+The+parts+that+are+left+make+one+split.", h["Location"])
+        turn = c.execute("SELECT * FROM split_turn WHERE guest=? AND kind='aside'", (gid,)).fetchone()
+        row = review.current(c, gid, "ep75-3")
+        self.assertEqual(
+            (turn["who"], json.loads(turn["detail"])),
+            (
+                "james@agentsee.work",
+                {"slug": "ep75-3", "round": 1, "sha256": hashlib.sha256(row["record"].encode()).hexdigest()},
+            ),
+        )
+        s = parts.the_split(c, gid, "ep75")
+        self.assertEqual(
+            (s["why"], s["n"], [r["slug"] for r in s["rows"]], [r["slug"] for r in s["aside"]]),
+            (None, 2, ["ep75-1", "ep75-2"], ["ep75-3"]),
+        )
+        self.assertEqual(parts.standing(c, gid, s)["state"], "held")
+        self.assertEqual([r["slug"] for r in review.listed(c, gid)], ["ep75"], "set aside is still not the guest's")
+        self.assertEqual(req("GET", "/review?e=ep75-3", host=SEE, cookies=me)[0], 404)
+        st, h, _ = req("POST", f"{host}/split/aside", {**aside, "sure": "yes"})
+        self.assertIn("ep75-3+is+set+aside+already", h["Location"])
+        st, h, _ = req("POST", f"{host}/split/aside", {**aside, "part": "ep75-1", "sure": "yes"})
+        self.assertIn("is+one+of+the+parts+of+ep75+as+it+stands", h["Location"])
+        body = req("GET", f"{host}?s=ep75")[2]
+        self.assertIn("Set aside, and no part of this split: ep75-3 round 1.", body)
+        self.assertIn("<h1>Inge Lehmann: ep75 in two parts</h1>", body)
+        self.assertIn("    set aside: ep75-3 round 1", "\n".join(self.cli("split")))
+        guests.send_split(c, g, "ep75", "james@agentsee.work")
+        st, h, body = req("GET", "/review?s=ep75", host=SEE, cookies=me)
+        self.assertIn("<h1>Your episode is going out in two parts</h1>", body)
+        self.assertNotIn("ep75-3", body)
+        self.assertEqual(review.listed(c, gid), [], "and the whole recording retires again")
+
+        # a new round of the part that was set aside counts again
+        self.put_part([g], "ep75", 3, 3, rnd=2)
+        review.fetch(c, g, self.client)
+        s = parts.the_split(c, gid, "ep75")
+        self.assertEqual((s["kind"], len(s["rows"]), s["aside"]), ("count", 3, []))
+
+    # ── what a part says of the whole is fixed when it is sent ──
+    def test_9e_what_a_part_says_of_the_whole_is_fixed_when_sent_and_a_sending_is_of_its_records(self):
+        """Sent while the guest had not approved the whole recording, the parts are a full review and stay
+        one: the whole cannot be approved from a page left open, and even with such an approval in the ledger
+        the page, the ticks and the record say "in full" under that sending, with nothing cited. No approval
+        in the ledger says "unchanged" without the approval it stands on, by key and hash. A later sending
+        cites what exists then. And a part's record written again under the same round's number is not what
+        was sent: it is held, and cannot be signed."""
+        c, parts, review = self.conn, self.parts, self.review
+        g = self.guest("Gerty Cori")
+        gid = g["id"]
+        self.put_whole(g, "ep76")
+        review.fetch(c, g, self.client)
+        for k in (1, 2):
+            self.put_part([g], "ep76", k, 2, clips=[("one", "One", "clips/01-one.mp4")] if k == 1 else ())
+        review.fetch(c, g, self.client)
+        guests.send_split(c, g, "ep76", "james@agentsee.work")
+        self.assertIsNone(json.loads(parts.turns(c, gid, "ep76")[-1]["detail"])["cites"]["approval"])
+
+        def sign(form):
+            return parts.sign(c, g, form, "203.0.113.9", "a phone")
+
+        # the retired whole, from a page left open
+        with self.assertRaisesRegex(review.ReviewError, "This episode is going out in parts now"):
+            self.approve_whole(g, "ep76")
+        self.assertIsNone(review.approval(c, gid, slug="ep76"))
+        # and were it approved all the same, as it could be before: nothing flips under this sending
+        with unittest.mock.patch.object(review, "listed", review.of_guest):
+            self.approve_whole(g, "ep76")
+        s = parts.the_split(c, gid, "ep76")
+        self.assertIsNotNone(parts.earlier(c, gid, s)[0], "the ledger has the approval")
+        seen = parts.look(c, g, s)
+        self.assertEqual(
+            ([p["carried"] for p in seen["parts"]], seen["a"], seen["why"]),
+            ([False, False], None, "the parts were sent before they had approved ep76 whole"),
+        )
+        self.assertEqual([p["asks"][0]["kind"] for p in seen["parts"]], ["edit", "edit"])
+        self.assertIsNone(seen["parts"][0]["clips"][0]["before"], "its clip is asked, not carried")
+        body = parts.review_page(c, g)[1]
+        self.assertNotIn("What has not changed", body)
+        self.assertIn('name="ok:edit:ep76-1"', body)
+        s, done, keys, mailed = sign(self.answers(g, "ep76"))
+        for a in done:
+            d = json.loads(a["split"])
+            self.assertEqual((d["shown"], d["parent"]["approval"], d["parent"]["sha256"]), ("in full", None, None))
+
+        # a later sending cites what exists then: part 1's next round is unchanged, with a real citation
+        self.put_part([g], "ep76", 1, 2, rnd=2, clips=[("one", "One", "clips/01-one.mp4")])
+        review.fetch(c, g, self.client)
+        guests.send_split(c, g, "ep76", "james@agentsee.work")
+        s, done, keys, mailed = sign(self.answers(g, "ep76"))
+        d = json.loads(done[0]["split"])
+        key = f"guests/{gid}/episodes/ep76/approval.json"
+        self.assertEqual(
+            (d["shown"], d["parent"]["approval"], d["parent"]["sha256"]),
+            ("unchanged", key, hashlib.sha256(self.body_of(key)).hexdigest()),
+        )
+        for a in c.execute("SELECT * FROM approval WHERE split IS NOT NULL").fetchall():  # every test's, so far
+            d = json.loads(a["split"])
+            if d["shown"] == "unchanged":
+                self.assertTrue(d["parent"]["approval"] and d["parent"]["sha256"] and d["parent"]["review"], a["slug"])
+
+        # the same round's number, another record: not what was sent
+        doc = self.put_part([g], "ep76", 2, 2, rnd=2)
+        review.fetch(c, g, self.client)
+        guests.send_split(c, g, "ep76", "james@agentsee.work")
+        s = parts.the_split(c, gid, "ep76")
+        self.assertEqual(parts.standing(c, gid, s)["state"], "open")
+        form = self.answers(g, "ep76")
+        doc["split"].update(verdict="fresh", carries=False, reason="a cut was made in it after the round was approved")
+        self.stage.put_json(self.s3, "archive-test", self.stage.guest_key(gid, "ep76-2", "review.json"), doc)
+        review.fetch(c, g, self.client)
+        s = parts.the_split(c, gid, "ep76")
+        self.assertEqual(parts.rounds_of(s), {"ep76-1": 2, "ep76-2": 2}, "no round moved")
+        st_ = parts.standing(c, gid, s)
+        self.assertEqual((st_["state"], st_["sent"], st_["seen"]), ("held", None, True))
+        with self.assertRaisesRegex(parts.PartsError, "with James and Abrar just now"):
+            sign(form)
+        self.assertIn("James and Abrar are getting a new round of it ready", parts.review_page(c, g)[1])
+        self.assertIn(
+            "A round before this one was sent; this one has not been.", parts.host_page(c, g, s, "James", "t")[1]
+        )
+        guests.send_split(c, g, "ep76", "james@agentsee.work")
+        s, done, keys, mailed = sign(self.answers(g, "ep76"))
+        self.assertEqual(json.loads(done[0]["split"])["shown"], "in full")
+
+    # ── the copies in the archive ──
+    def test_9f_a_copy_the_archive_did_not_get_is_said_and_is_written_again_from_the_ledger(self):
+        """The archive refuses one part's approval.json at the signature. The ledger has both approvals; the
+        issue's comment and the hosts' page name the copy that is missing and the command that writes it, and
+        the workstation's gate refuses that part meanwhile. `engine.py split mirror --dry-run` says what
+        would be written and writes nothing; without it the copy is written, the bytes the ledger kept, and a
+        second run writes nothing. Then the whole recording's approval is lost from the archive: the split
+        cannot be sent, the message names the command, and after it the parts cite the copy again."""
+        c, parts, review = self.conn, self.parts, self.review
+        req, SEE = self.serve()
+        g = self.guest("Jocelyn Bell", issue="AGE-73")
+        gid = g["id"]
+        me = self.cookie(g)
+        self.put_whole(g, "ep78")
+        review.fetch(c, g, self.client)
+        self.approve_whole(g, "ep78")
+        for k in (1, 2):
+            self.put_part([g], "ep78", k, 2)
+        review.fetch(c, g, self.client)
+        for hostname in ("James", "Abrar"):
+            parts.approve_as_host(c, g, "ep78", hostname, f"{hostname.lower()}@agentsee.work", "203.0.113.1", "a desk")
+        guests.send_split(c, g, "ep78", "james@agentsee.work")
+        one, two = (f"guests/{gid}/episodes/ep78-{k}/approval.json" for k in (1, 2))
+        put = self.client.put
+
+        def refusing(key, path, *a, **kw):
+            if key == two:
+                raise archive.ArchiveError(f"PUT {key}: 503 Slow Down")
+            return put(key, path, *a, **kw)
+
+        with unittest.mock.patch.object(self.client, "put", refusing):
+            st, h, _ = req("POST", "/review/split/approve", self.answers(g, "ep78"), SEE, me)
+        self.assertEqual(st, 303, "the signature stands: the ledger has it")
+        self.assertEqual(self.approvals(g), 2)
+        self.assertIn(one, FakeR2.state["objects"])
+        self.assertNotIn(two, FakeR2.state["objects"])
+        job = self.jobs(g, "split_approved")[-1]
+        self.assertEqual((job["copies"], job["missing"]), ([one], [two]))
+        said = self.said("split_approved", job)
+        self.assertIn(f"In the archive: {one}. Not in the archive: {two}.", said)
+        self.assertIn(f"`engine.py split mirror {gid} ep78` writes them again from the ledger", said)
+        self.assertNotIn("`episode.py approve` reads each part's", said)
+        self.assertEqual(self.gate(g, "ep78-1")[1], [])
+        self.assertIn(f"has not approved: no {two} in the archive", " ".join(self.gate(g, "ep78-2")[1]))
+        body = req("GET", f"/guests/{gid}/review?s=ep78")[2]
+        self.assertIn(f"<b>Not in the archive:</b> {two}.", body)
+        self.assertIn(f"<code>engine.py split mirror {gid} ep78</code>", body)
+
+        def mirror(*more):
+            return [" ".join(ln.split()) for ln in self.cli("split", "mirror", gid, "ep78", *more)]
+
+        out = mirror("--dry-run")
+        self.assertIn(f"would be written {two} (the archive has no copy)", out)
+        self.assertIn(f"in the archive {one}", out)
+        self.assertEqual(out[-1], "1 to write; nothing was written")
+        self.assertNotIn(two, FakeR2.state["objects"])
+        out = mirror()
+        self.assertIn(f"written {two} (the archive has no copy)", out)
+        self.assertEqual(out[-1], "every record is in the archive")
+        a = review.approval(c, gid, slug="ep78-2")
+        self.assertEqual(self.body_of(two), a["record_json"].encode(), "the bytes the ledger kept at the signature")
+        self.assertEqual(json.loads(self.body_of(two))["split"], json.loads(a["split"]))
+        self.assertEqual(self.body_of(one), review.approval(c, gid, slug="ep78-1")["record_json"].encode())
+        out = mirror()
+        self.assertEqual([ln for ln in out if not ln.startswith("in the archive")], ["every record is in the archive"])
+        self.assertEqual(len(out), 9, "the whole's two, each part's two, and each part's hosts.json")
+        self.assertEqual(self.gate(g, "ep78-2")[1], [], "and the workstation reads it")
+        self.assertNotIn("Not in the archive", req("GET", f"/guests/{gid}/review?s=ep78")[2])
+
+        # the hosts' mirror of a part, which the workstation's gate reads
+        hosts = "episodes/ep78-2/review/hosts.json"
+        was = self.body_of(hosts)
+        del FakeR2.state["objects"][hosts]
+        self.assertIn("James has not approved round 1 on the engine", " ".join(self.gate(g, "ep78-2")[1]))
+        found = {k: state for k, state, _ in parts.mirror(c, g, "ep78", self.client, dry_run=True)}
+        self.assertEqual(found[hosts], "missing")
+        self.assertEqual({state for k, state in found.items() if k != hosts}, {"there"})
+        found = {k: state for k, state, _ in parts.mirror(c, g, "ep78", self.client)}
+        self.assertEqual((found[hosts], self.body_of(hosts)), ("written", was))
+        self.assertEqual(self.gate(g, "ep78-2")[1], [])
+
+        # the whole recording's approval, which the parts cite: lost, nothing can be sent until it is back
+        whole = f"guests/{gid}/episodes/ep78/approval.json"
+        was = self.body_of(whole)
+        self.put_part([g], "ep78", 1, 2, rnd=2)
+        review.fetch(c, g, self.client)
+        del FakeR2.state["objects"][whole]
+        with self.assertRaisesRegex(parts.PartsError, f"`engine.py split mirror {gid} ep78` writes the copy again"):
+            parts.send(c, g, "ep78", "james@agentsee.work")
+        found = {k: state for k, state, _ in parts.mirror(c, g, "ep78", self.client, dry_run=True)}
+        self.assertEqual(found[whole], "missing")
+        self.assertNotIn(whole, FakeR2.state["objects"], "a dry run writes nothing")
+        found = {k: state for k, state, _ in parts.mirror(c, g, "ep78", self.client)}
+        self.assertEqual(found[whole], "written")
+        self.assertEqual(self.body_of(whole), was, "byte for byte")
+        guests.send_split(c, g, "ep78", "james@agentsee.work")
+        cites = json.loads(parts.turns(c, gid, "ep78")[-1]["detail"])["cites"]
+        self.assertEqual((cites["approval"], cites["sha256"]), (whole, hashlib.sha256(was).hexdigest()))
+
+    # ── two guests, one recording ──
+    def test_9g_the_hosts_approval_is_the_episodes_whichever_guests_page_it_was_given_on(self):
+        """Two guests on one recording in parts. James approves every part from the first guest's page and
+        Abrar from the second's: each part's hosts.json carries both, both pages say both approved, and the
+        workstation's gate asks for no host. The same for an ordinary episode with two guests, where a host
+        who approved on one page is told so on the other, and goes ahead from either."""
+        c, review = self.conn, self.review
+        req, SEE = self.serve()
+        tu, nettie = self.guest("Tu Youyou"), self.guest("Nettie Stevens")
+        for k in (1, 2):
+            self.put_part([tu, nettie], "ep79", k, 2, verdict="unreviewed", parent_round=None)
+        guests.rounds(c)
+        abrar = {"Cf-Access-Authenticated-User-Email": "abrar@agentsee.work"}
+        approve = {"_t": web.CSRF, "s": "ep79"}
+        st, h, _ = req("POST", f"/guests/{tu['id']}/review/split/approve", approve)
+        self.assertIn("Approved+as+James", h["Location"])
+        st, h, _ = req("POST", f"/guests/{nettie['id']}/review/split/approve", approve, headers=abrar)
+        self.assertIn("Approved+as+Abrar", h["Location"])
+        for slug in ("ep79-1", "ep79-2"):
+            mirror = json.loads(self.body_of(f"episodes/{slug}/review/hosts.json"))
+            self.assertEqual([a["host"] for a in mirror["approvals"]], ["James", "Abrar"], slug)
+            for g in (tu, nettie):
+                why = self.gate(g, slug)[1]
+                self.assertEqual([w for w in why if "on the engine" in w], [], f"{slug}, {g['name']}: {why}")
+        for g in (tu, nettie):
+            body = req("GET", f"/guests/{g['id']}/review?s=ep79")[2]
+            self.assertIn("Hosts: <b>James</b> approved every part, <b>Abrar</b> approved every part.", body)
+            self.assertNotIn("Approve both parts as James", body)
+        st, h, _ = req("POST", f"/guests/{nettie['id']}/review/split/approve", approve)
+        self.assertIn("You+approved+every+part+in+two+parts+already", h["Location"])
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM host_approval WHERE slug LIKE 'ep79-%'").fetchone()[0], 4)
+
+        # an ordinary episode with two guests
+        for slug in ("ep80", "ep81"):
+            doc = self.put_round(tu, slug)
+            self.stage.put_json(self.s3, "archive-test", self.stage.guest_key(nettie["id"], slug, "review.json"), doc)
+        for g in (tu, nettie):
+            review.fetch(c, g, self.client)
+        desk = ("203.0.113.1", "a desk")
+        review.approve_as_host(c, tu, "ep80", "James", "james@agentsee.work", *desk)
+        told = review.approve_as_host(c, nettie, "ep80", "Abrar", "abrar@agentsee.work", *desk)
+        self.assertEqual((told["approved"], told["waiting"]), (["James", "Abrar"], []))
+        mirror = json.loads(self.body_of("episodes/ep80/review/hosts.json"))
+        self.assertEqual([a["host"] for a in mirror["approvals"]], ["James", "Abrar"])
+        self.assertEqual(
+            mirror["sha256"], hashlib.sha256(review.current(c, tu["id"], "ep80")["record"].encode()).hexdigest()
+        )
+        for g in (tu, nettie):
+            self.assertEqual([w for w in self.gate(g, "ep80")[1] if "on the engine" in w], [], g["name"])
+            self.assertEqual(
+                [r["host"] for r in review.host_approvals(c, g["id"], review.current(c, g["id"], "ep80"))],
+                ["James", "Abrar"],
+            )
+        with self.assertRaisesRegex(review.ReviewError, "You approved round 1 already"):
+            review.approve_as_host(c, nettie, "ep80", "James", "james@agentsee.work", *desk)
+        # going ahead without the other host, from the page the approval was not given on
+        review.approve_as_host(c, tu, "ep81", "James", "james@agentsee.work", *desk)
+        told = review.force_as_host(c, nettie, "ep81", "James", "james@agentsee.work", desk[0])
+        self.assertEqual((told["without"], told["waiting"]), (["Abrar"], []))
+        mirror = json.loads(self.body_of("episodes/ep81/review/hosts.json"))
+        self.assertTrue(mirror["approvals"][0]["forced"])
+        self.assertEqual([w for w in self.gate(tu, "ep81")[1] if "on the engine" in w], [])
 
 
 class SeymourTest(unittest.TestCase):

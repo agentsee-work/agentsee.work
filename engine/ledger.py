@@ -13,10 +13,14 @@ A review is a guest's and an episode's (episode_review, AGE-166): the round
 in hand of each episode a guest has to watch, so two parts of one recording,
 or a second episode with a guest who came back, are held side by side.
 A recording that goes out in parts (parts.py, AGE-167) is held from its guest
-until a host sends it: split_turn holds each sending and each refusal, by
-guest and recording, with the rounds it was of; split_consent the sentence a
-guest reads there when their release does not carry the clause, version by
-version. An approval made on that page carries what it was of in `split`.
+until a host sends it: split_turn holds each sending, each refusal and each
+taking back, by guest and recording, with the rounds it was of, and a part a
+host set aside; split_consent the sentence a guest reads there when their
+release does not carry the clause, version by version. An approval made on
+that page carries what it was of in `split`. A review once seen as a part
+stays one (episode_review.part_of), whatever a later record of it says, and
+an approval keeps the record written to the archive for it, byte for byte
+(approval.record_json), so a copy the archive lost can be written again.
 
 Where the file lives: $ENGINE_DATA/ledger.sqlite, or build/engine/ beside the
 episodes when that is unset (gitignored, like everything under build/). Every
@@ -173,6 +177,8 @@ MIGRATIONS = [
     ("episode", "confirmed_at", "TEXT"),
     ("approval", "split", "TEXT"),
     ("release_version", "in_parts", "INTEGER"),
+    ("episode_review", "part_of", "TEXT"),
+    ("approval", "record_json", "TEXT"),
 ]
 BEFORE = "the engine (in the ledger before plans were confirmed)"  # who confirmed what the gate found here
 

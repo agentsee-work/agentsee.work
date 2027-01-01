@@ -421,11 +421,37 @@ def cmd_release(a):
 
 
 def cmd_split(a):
-    """The recordings going out in parts, by guest, and the consent sentence (parts.py)."""
+    """The recordings going out in parts, by guest; the consent sentence; and the archive's copies of a
+    split's records, held to the ledger's and written where they are missing (parts.py)."""
+    import guests
     import parts
 
     c = ledger.connect(a.ledger)
     try:
+        if a.action == "mirror":
+            if not a.what or not a.of:
+                sys.exit(
+                    "error: engine.py split mirror <guest> <recording> [--dry-run], as `engine.py split` lists them"
+                )
+            g = guests.guest(c, a.what)
+            if not g:
+                sys.exit(f"error: no guest {a.what}")
+            try:
+                found = parts.mirror(c, g, a.of, dry_run=a.dry_run, who=who())
+            except parts.PartsError as e:
+                sys.exit(f"error: {e}")
+            word = {"there": "in the archive", "written": "written", "cannot": "cannot be written"}
+            for key, state, why in found:
+                said = word.get(state) or ("would be written" if a.dry_run else "NOT written")
+                print(f"{said:<17}  {key}" + (f"  ({why})" if why else ""))
+            n = sum(1 for _, state, _ in found if state in ("missing", "cannot"))
+            if not found:
+                print(f"{a.of} in parts has no record yet that the archive should hold for {g['name']}")
+            elif a.dry_run:
+                print(f"{n} to write; nothing was written" if n else "every record is in the archive")
+            else:
+                print(f"{n} still missing" if n else "every record is in the archive")
+            return
         if a.action == "consent":
             if a.what or a.text:
                 if a.what and a.text:
@@ -459,6 +485,10 @@ def cmd_split(a):
                 print(f"    {parts.rounds_said(s)}" + (f"; {s['why']}" if s["why"] else ""))
                 if st["sent"]:
                     print(f"    sent by {st['sent']['who']} on {st['sent']['at'][:16]}")
+                if st["withdrawn"]:
+                    print(f"    taken back by {st['withdrawn']['who']} on {st['withdrawn']['at'][:16]}")
+                if s["aside"]:
+                    print("    set aside: " + ", ".join(f"{r['slug']} round {r['round']}" for r in s["aside"]))
         if not found:
             print("no recording is in parts: `episode.py review <part>` puts a part's round in the archive")
         v = parts.sentence(c)
@@ -652,11 +682,19 @@ def main():
     p = sub.add_parser(
         "split",
         help="the recordings going out in parts, by guest, and where each stands; consent: the sentence a guest "
-        "reads above the signature when their release does not carry consent to parts, shown or set",
+        "reads above the signature when their release does not carry consent to parts, shown or set; mirror "
+        "<guest> <recording>: the archive's copies of a split's approvals, written again from the ledger where "
+        "they are missing",
     )
-    p.add_argument("action", nargs="?", choices=["list", "consent"], default="list")
-    p.add_argument("what", nargs="?", help="consent: the file holding the sentence, to set it; none shows it")
+    p.add_argument("action", nargs="?", choices=["list", "consent", "mirror"], default="list")
+    p.add_argument(
+        "what",
+        nargs="?",
+        help="consent: the file holding the sentence, to set it; none shows it. mirror: the guest's id",
+    )
+    p.add_argument("of", nargs="?", help="mirror: the whole recording's slug, as `engine.py split` lists it")
     p.add_argument("--text", help="consent: the sentence itself, in place of a file")
+    p.add_argument("--dry-run", action="store_true", help="mirror: say what would be written, write nothing")
     p.set_defaults(fn=cmd_split)
     p = sub.add_parser("snapshot", help="a copy of the ledger to the archive bucket, now (the worker does it nightly)")
     p.set_defaults(fn=cmd_snapshot)
