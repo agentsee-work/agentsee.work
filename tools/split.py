@@ -7,6 +7,7 @@ One recording, several episodes: the parts of a split, and the proof that nothin
     ./tools/episode.py split ep11 --at "..." --dry-run        # where it would divide; nothing written
     ./tools/episode.py split ep11 --check                     # the proof again, every part
     ./tools/episode.py split ep11-2 --check                   # or one part
+    ./tools/episode.py split ep11 --undo                      # one episode again, unless a part is on its way out
 
 A long recording goes out as N episodes (AGE-164). One `--at` per dividing point, quoted the way
 chapters.json quotes a chapter's start: the first words of the new part, found by the matcher the cutter
@@ -1011,6 +1012,20 @@ def dates_said(d, cfg=None, release=None, tool="./tools/episode.py"):
     return out
 
 
+def undated(d, cfg=None, release=None):
+    """Why a part cannot be approved for want of a date, as the sentence to stop with; None when it has
+    one: the date given now, or the one an earlier `approve` recorded. Asked before a vault or the archive
+    is (episode.py, office.py), since nothing they hold changes the answer."""
+    d = pathlib.Path(d)
+    cfg = cfg if cfg is not None else load_json(d / "episode.json")
+    if not cfg.get("split") or release or (cfg.get("approved") or {}).get("release"):
+        return None
+    mine = next(r for r in dates(d, cfg) if r["slug"] == d.name)
+    return "a part takes its release date from the hosts: --release YYYY-MM-DD" + (
+        f" ({mine['release']} is the week after the part ahead)" if mine["how"] == "proposed" else ""
+    )
+
+
 def sequence(d, cfg=None, release=None, number=None):
     """Why the part at `d` may not go out on `release` as episode `number`, by the parts either side of it
     as this machine has them approved; none when it may. A part is never released before the part ahead of
@@ -1085,15 +1100,78 @@ def whole_refusal(d, cfg=None, what="approve", release=None, tool="./tools/episo
         had = f"round {load_json(rev).get('round')} of it" if rev.exists() else "it"
         return [
             f"{d.name} is in {names} and is not sent for review again: {had} is what the parts were split from, "
-            f"and a new round would take their approval with it. `{tool} review {parts[0]}` sends a part; to "
-            "change the whole recording, remove the parts' folders, cut and review it, and split it again"
+            f"and a new round would take their approval with it. `{tool} review {parts[0]}` sends a part. To "
+            f"change the whole recording, or to put it out whole after all, `{tool} split {d.name} --undo` takes "
+            "it out of its parts, and says what stands in the way; then cut and review it, and split it again"
         ]
     return [
         f"{d.name} is in {names} and is never approved itself: it is the record of what was reviewed, and each "
         "part takes its own number and its own date. Approve the parts in order, one `approve` to a part: the "
-        "lines above say when each would go out",
+        f"lines above say when each would go out. To put it out whole after all, `{tool} split {d.name} --undo`",
         *[f"  {line}" for line in dates_said(d, cfg, release, tool)],
     ]
+
+
+def undo_refusals(d, cfg=None):
+    """Why a recording cannot be taken out of its parts now, as lines; none when it can. A part that is
+    approved, staged, or out for review with a guest is on its way to people: the split is not forgotten
+    under it. Each line says which part and what to do first. A part whose folder is gone holds nothing."""
+    d = pathlib.Path(d)
+    cfg = cfg if cfg is not None else load_json(d / "episode.json")
+    why = []
+    for k, folder, other in family(d, cfg) or []:
+        if other is None:
+            continue
+        ok, rev = other.get("approved"), folder / "out" / "review.json"
+        if (folder / "out" / "staged.json").exists():
+            why.append(
+                f"part {k} ({folder.name}) is staged: it is in the archive, and the engine may have it. Set it "
+                f"aside or hold its plan there first; then remove its folder ({folder}) and run this again"
+            )
+        elif ok:
+            why.append(
+                f"part {k} ({folder.name}) is approved, as episode {ok.get('number')} for {ok.get('release')}: "
+                f"its number is taken. Remove its folder ({folder}) once nothing of it is to go out, and run "
+                "this again"
+            )
+        elif rev.exists() and load_json(rev).get("guests"):
+            asked = load_json(rev)
+            why.append(
+                f"part {k} ({folder.name}) is out for review, round {asked.get('round')}, with "
+                f"{len(asked['guests'])} guest(s) ({', '.join(asked['guests'])}): take the parts back from them "
+                f"on the engine (their page on the Guests screen), then remove its folder ({folder}) and run "
+                "this again"
+            )
+    return why
+
+
+def undo(d, say=print):
+    """Take a recording out of its parts: `parts` leaves its episode.json, so it can be cut, sent for
+    review, approved and staged as itself again. Refused while a part is approved, staged or with a guest
+    (`undo_refusals`). The parts' folders are not removed: each is named, for a host to remove."""
+    d = pathlib.Path(d)
+    cfg = load_json(d / "episode.json")
+    if cfg.get("split"):
+        die(
+            f"{d.name} is a part of {cfg['split']['of']}: `split {cfg['split']['of']} --undo` takes that out of its parts"
+        )
+    if not cfg.get("parts"):
+        die(f"{d.name} is not in parts: nothing to undo")
+    why = undo_refusals(d, cfg)
+    if why:
+        for w in why:
+            say(f"  {w}")
+        die(f"{d.name} stays in {len(cfg['parts'])} parts: nothing written")
+    left = [folder for _, folder, _ in family(d, cfg) if folder.exists()]
+    was = cfg.pop("parts")
+    save_json(d / "episode.json", cfg)
+    say(f"{d.name} is one episode again: it was in {len(was)} parts ({', '.join(was)}), and lists none now")
+    for folder in left:
+        say(f"  {folder} is still there and belongs to nothing: remove it (`rm -r {folder}`)")
+    say(
+        f"  `episode.py review {d.name}` sends it for review as itself; a new `split` makes new parts, once the "
+        "old folders are gone"
+    )
 
 
 def refuse_whole(d, cfg=None, what="approve", release=None):
@@ -1615,10 +1693,21 @@ def main():
     ap.add_argument(
         "--check", action="store_true", help="the proof again, from the files on disk; exit 1 on a fresh edit"
     )
+    ap.add_argument(
+        "--undo",
+        action="store_true",
+        help="take the recording out of its parts, unless one is approved, staged or with a guest; the "
+        "parts' folders are named, not removed",
+    )
     a = ap.parse_args()
     d = EPISODES / a.slug
     if not (d / "episode.json").exists():
         die(f"no episode {a.slug}")
+    if a.undo:
+        if a.at or a.dry_run or a.check:
+            die("--undo goes alone: it takes the recording out of the parts it has")
+        undo(d)
+        return 0
     if a.check:
         if a.at or a.dry_run:
             die("--check goes alone: it reads the parts that are there")

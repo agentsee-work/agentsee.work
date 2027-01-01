@@ -10,6 +10,7 @@ One episode, start to finish.
     ./tools/episode.py status ep4
     ./tools/episode.py split ep4 --at "the first words of part two"   # one recording, two episodes: ep4-1, ep4-2
     ./tools/episode.py split ep4 --check                  # are the parts still what the guest reviewed?
+    ./tools/episode.py split ep4 --undo                   # ep4 is one episode again; refused once a part is on its way out
     ./tools/episode.py seam ep4-1 --at end --audio close.wav --video close.mp4 --words "..." \\
         --generated --voice "..."                         # lay a made seam into a part; `seam ep4-1` lists them
     ./tools/episode.py review ep4                         # the render to the archive, for the guest to see
@@ -82,7 +83,9 @@ out again and hold it to the review record its guest signed, read the approval o
 signature stands on from the archive by the key and hash it cites, and refuse with the reason when either
 does not hold. The recording goes to the archive once, under the parent's slug, with the first part staged.
 A recording of the hosts' own, and one split before its guest reviewed it, have nothing to carry and go the
-same way.
+same way. A part's guests are its recording's as well as its own, so a part that names nobody is not passed
+as the hosts' own; a part with no date stops before the vault is asked; and `split <slug> --undo` is the way
+back, which clears the parts from the recording unless one is approved, staged or with a guest.
 
 What closes one part and opens the next is a seam (AGE-169): a short piece of sound and picture made outside
 the recording, first of all Seymour saying a line in a generated voice. `seam <part> --at start|end` (seam.py)
@@ -228,6 +231,9 @@ def main():
     )
     sp.add_argument("--dry-run", action="store_true", help="where it would divide; nothing written")
     sp.add_argument("--check", action="store_true", help="the proof again, from the files on disk")
+    sp.add_argument(
+        "--undo", action="store_true", help="take the episode out of its parts, unless one is on its way out"
+    )
     sm = sub.add_parser(
         "seam",
         help="lay a made seam (sound, picture, words) into the start or the end of a part; alone, list them",
@@ -353,6 +359,7 @@ def main():
         for words in a.at:
             cmd += ["--at", words]
         cmd += (["--dry-run"] if a.dry_run else []) + (["--check"] if a.check else [])
+        cmd += ["--undo"] if a.undo else []
         return subprocess.call([str(c) for c in cmd])
 
     if a.cmd == "seam":
@@ -380,6 +387,13 @@ def main():
     if a.cmd == "approve":
         if not (d / "out" / "release.json").exists():
             die("no out/release.json: run the pipeline first")
+        if cfg.get("split"):  # a part with no date stops here, before the vault is asked for anything
+            from split import dates_said, undated
+
+            stop = undated(d, cfg, a.release)
+            if stop:
+                print("\n".join(f"  {line}" for line in dates_said(d, cfg)), flush=True)
+                die(stop)
         cmd = [TOOLS / "office.py", "approve", a.slug]
         if a.release:
             cmd += ["--release", a.release]

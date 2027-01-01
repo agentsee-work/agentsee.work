@@ -65,7 +65,12 @@ approved between two parts takes the number between them. A part needs
 The record (`approved`) carries `"split": {"of", "part", "parts", "round",
 "verdict", "checked"}`, and each guest's entry `"cites"`, the approval of the
 whole recording theirs stands on ({"slug", "round", "approval", "sha256"}),
-when it stands on one.
+when it stands on one. A part's guests are its recording's as well as its own
+(stage.guest_ids), and every one of them is in the record.
+
+`approve` reads the archive as it is when it runs. What an earlier `approve`
+recorded is not held against it: a guest who has signed a new round since is
+read afresh, and the record is written again from what is found.
 """
 
 import argparse
@@ -76,7 +81,19 @@ import subprocess
 import sys
 
 from eplib import EPISODES, ROOT, die, ep_dir, hms, load_json, moments_in, out_to_src, said_around, save_json
-from stage import boto, cited, connect, get_json, guests_of, hosts_of, review_record, round_edit, unapproved
+from stage import (
+    boto,
+    cited,
+    connect,
+    get_json,
+    guest_ids,
+    guests_of,
+    hosts_of,
+    review_record,
+    round_edit,
+    unapproved,
+    unnamed,
+)
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 BOARD = ROOT / "build" / "seymour" / "claims.json"  # the claims as the workstation last saw them (eyeanim.CLAIMS)
@@ -356,19 +373,16 @@ def part_opening(a, d, cfg):
     verdict, and when every part of the recording goes out, the proposed dates among them. Returns the
     part's release date: the one given, or the one it was approved with before. It stops here when there
     is neither, or when the date is out of order with the parts either side."""
-    from split import dates, dates_said, proof, sequence, verdict_line
+    from split import dates_said, proof, sequence, undated, verdict_line
 
     part = cfg["split"]
     release = a.release or (cfg.get("approved") or {}).get("release")
     print(f"  part {part['part']} of {part['parts']} of {part['of']}: {verdict_line(proof(d, cfg))}")
     for line in dates_said(d, cfg, release):
         print(f"  {line}")
-    if not release:
-        mine = next(r for r in dates(d, cfg) if r["slug"] == d.name)
-        die(
-            "a part takes its release date from the hosts: --release YYYY-MM-DD"
-            + (f" ({mine['release']} is the week after the part ahead)" if mine["how"] == "proposed" else "")
-        )
+    stop = undated(d, cfg, a.release)
+    if stop:
+        die(stop)
     why = sequence(d, cfg, release)
     if why:
         for w in why:
@@ -425,12 +439,14 @@ def approved_record(d, cfg, guests, hosts, rel, by, n, waived=None):
 def approve_cmd(a, d, cfg, guests, s3, buckets, release=None):
     out = d / "out"
     part = cfg.get("split")
-    hosts = hosts_of(cfg, s3, buckets["archive"]) if cfg.get("guests") else None
-    why = unapproved(guests, d, cfg, hosts)
+    hosts = hosts_of(cfg, s3, buckets["archive"]) if guests else None
+    # The archive as it is now: what this run finds is what it records, so a guest's approval that changed
+    # since an earlier `approve` (a new round signed) is read afresh and not held against this one.
+    why = unapproved(guests, d, cfg, hosts, fresh=True)
     if part:  # the proof again, and what each guest's signature is over and stands on
         from split import gate
 
-        why += gate(d, cfg) + cited(guests, d, cfg, s3, buckets["archive"])
+        why += unnamed(guests, d, cfg) + gate(d, cfg) + cited(guests, d, cfg, s3, buckets["archive"])
     known = {g["name"] for g in guests} | {g["guest"].get("name") for g in guests}
     for g in (cfg.get("notes") or {}).get("guests") or []:
         if g.get("name") not in known:
@@ -612,7 +628,7 @@ def main():
         if cfg.get("split"):  # before the archive is asked anything
             release = part_opening(a, d, cfg)
     s3, buckets = connect(boto3, a.slug, media=False)
-    guests = guests_of(cfg, s3, buckets["archive"])
+    guests = guests_of(cfg, s3, buckets["archive"], guest_ids(d, cfg))  # a part's are its recording's too
     fetch_board(s3, buckets["archive"])
     if a.cmd == "notes":
         return notes_cmd(a, d, cfg, guests)
