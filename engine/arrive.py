@@ -12,12 +12,17 @@ mail to the hosts, a red row on Health):
   refused   the record is not approved; a guest's approval is not the one
             this engine recorded; the number is another episode's; or
             something has gone out and the staged number or date is no longer
-            the one it went out under. Nothing changes until the episode is
-            staged again.
+            the one it went out under. For one part of a recording: the
+            guest's approval of the part stands on an approval of the whole
+            recording this engine does not hold; the guest's last word on
+            the parts was that the episode should go out whole; or its date
+            or its number is out of order with another part's. Nothing
+            changes until the episode is staged again.
   waiting   automatic arrival is off (it starts off: the first passes only
             say what they would do, and a host turns it on once); the release
-            time has passed; or the episode was approved with the guests'
-            gate waived. A host's button brings that one staging in.
+            time has passed; the episode was approved with the guests' gate
+            waived; or it is a part whose part ahead is not in yet. A host's
+            button brings that one staging in.
   failed    the archive or the ledger said no, or release.json is not the one
             staged.json names (a stage is under way). Tried again every pass.
   unlinked  it is in the ledger and planned, and KV did not take its short
@@ -41,6 +46,19 @@ back; a staging taken again while none of the episode's posts is out takes
 it back too, because what was confirmed is no longer what is staged, and
 the hosts are asked again. A plan still unconfirmed a day before its
 release gets one more note (`chase`) and a red row on Health.
+
+A recording in parts. Each part is an episode here like any other, with its
+own staged record, number and date, and it comes in by itself: a later part
+still under review, held from its guest or not approved holds nothing up.
+What a part adds is said by its release.json (`split`: which part of which
+recording) and by each guest's approval of it (`split`: what they were
+shown, and the approval of the whole recording it stands on). `check_part`
+holds the approval to the ledger; `order` holds the parts of one recording
+to each other, by the dates and numbers the ledger has and the ones coming
+in, because a part is never released before the part ahead of it. The whole
+recording is never staged once it is in parts (tools/stage.py refuses); one
+staged before it was split, and still in the archive, is refused while any of
+its parts is here or coming.
 """
 
 import collections
@@ -325,6 +343,7 @@ def judge(c, client, cand):
     ap = ep.get("approved")
     if not ap:
         raise Verdict("the staged record is not approved")
+    cand["part"] = part_of(r)
     old = ledger.episode(c, slug)
     mine = posts(c, slug) if old else []
     if old and old["staged_at"] == cand["staged_at"] and mine:
@@ -334,7 +353,7 @@ def judge(c, client, cand):
             cand.update(state="in", quiet=True)
         return
     for g in ap.get("guests") or []:
-        check_guest(c, client, slug, g)
+        check_guest(c, client, slug, g, part=cand["part"] or False)
     gone = [p for p in mine if out(p)]
     if gone and (str(old["number"]) != cand["number"] or old["release"] != cand["release"]):
         raise Verdict(
@@ -372,11 +391,15 @@ def approval_bytes(client, gid, slug, want):
     return found or (review.key(gid, slug, "approval.json"), None)
 
 
-def check_guest(c, client, slug, g):
+def check_guest(c, client, slug, g, part=None):
     """The approval the episode was approved with is the file in the archive,
     and that file is the approval this engine took from the guest, of this
     episode. Another episode of the same guest's, under review or approved
-    since, has its own folder and its own row and changes nothing here."""
+    since, has its own folder and its own row and changes nothing here.
+    `part` is what the staged record says of a recording in parts: (of, part,
+    parts) for a part, False for an episode that is not one, None when the
+    caller has not read it (the files' publisher, which is followed by a
+    pass that has)."""
     gid, name = str(g.get("id") or ""), g.get("name") or "a guest"
     if not GUEST.fullmatch(gid):
         raise Verdict(f"the approved record names a guest this engine cannot know ({gid!r})")
@@ -402,6 +425,214 @@ def check_guest(c, client, slug, g):
     later = review.current(c, gid, slug)
     if later and later["round"] > mine["round"]:
         raise Verdict(f"{name} approved round {mine['round']}, and the review is at round {later['round']} now")
+    check_part(c, client, slug, gid, name, a, mine, later, part)
+
+
+def check_part(c, client, slug, gid, name, a, mine, row, part=None):
+    """What one part of a recording adds to a guest's approval of it. The approval says, under `split`, which
+    part of which recording it is of, whether the guest was shown it as unchanged from the whole recording or
+    in full, and the approval of the whole recording it stands on (parts.sign). All of that is held to the
+    ledger: the block is the one this engine wrote, the guest has not since said the episode should go out
+    whole, and an approval it cites is one this engine took, of the round it names, whose copy in the archive
+    is the one cited. A part shown in full cites nothing and needs nothing more: the recording was split
+    before anybody reviewed it, or the part was cut again, and the guest watched it through."""
+    sp = a.get("split")
+    if (json.loads(mine["split"]) if mine["split"] else None) != sp:
+        raise Verdict(f"{name}'s approval in the archive does not match the one this engine recorded")
+    if sp is None:
+        if part or (row is not None and row["round"] == mine["round"] and review.is_part(row)):
+            raise Verdict(
+                f"{slug} is one part of a recording, and {name}'s approval of it was not made on the page for the "
+                "parts, so it says nothing of what the part stands on"
+            )
+        return
+    of, k, n = (sp.get(x) for x in ("of", "part", "parts")) if isinstance(sp, dict) else (None, None, None)
+    if not (isinstance(of, str) and SLUG.fullmatch(of) and type(k) is int and type(n) is int):
+        raise Verdict(f"{name}'s approval of {slug} says it is of a part of a recording, and not which part of what")
+    if part is not None and part != (of, k, n):
+        says = f"part {part[1]} of {part[2]} of {part[0]}" if part else "not a part of any recording"
+        raise Verdict(f"{name} approved {slug} as part {k} of {n} of {of}, and the staged record says it is {says}")
+    # Their last word on the parts, in the order things happened (the event log's, which no clock decides): a
+    # signature on any part of it since is their word that it goes out in parts after all.
+    said = c.execute(
+        "SELECT at, what, detail FROM event WHERE guest=? AND what IN ('guest:split:refused', 'guest:approved') "
+        "ORDER BY id DESC",
+        (gid,),
+    )
+    for e in said:
+        d = json.loads(e["detail"] or "{}")
+        if e["what"] == "guest:approved" and d.get("split") == of:
+            break
+        if e["what"] == "guest:split:refused" and d.get("of") == of and d.get("whole"):
+            raise Verdict(
+                f"{name} said on {when(e['at'])} that {of} should go out whole, and has not approved its parts "
+                "since: no part of it comes in until they do"
+            )
+    par = sp.get("parent") if isinstance(sp.get("parent"), dict) else {}
+    unchanged = sp.get("shown") == "unchanged"
+    if not par.get("approval"):
+        if unchanged:
+            raise Verdict(
+                f"{name} was shown {slug} as unchanged from {of}, and their approval of it cites no approval of "
+                f"{of} for that to stand on"
+            )
+        return
+    keys = (review.key(gid, of, "approval.json"), review.old_key(gid, "approval.json"))
+    rnd = par.get("round")
+    if par.get("slug") != of or par["approval"] not in keys:
+        raise Verdict(
+            f"{name}'s approval of {slug} cites {par['approval']}, which is not where their approval of {of} is kept"
+        )
+    whole = c.execute("SELECT * FROM approval WHERE guest=? AND slug=? AND round=?", (gid, of, rnd)).fetchone()
+    if not whole:
+        raise Verdict(
+            f"{name}'s approval of {slug} stands on their approval of round {rnd} of {of}, and this engine holds "
+            "no such approval"
+        )
+    if whole["sha256"] != par.get("review") or whole["at"] != par.get("at"):
+        raise Verdict(
+            f"{name}'s approval of {slug} stands on an approval of round {rnd} of {of} that is not the one this "
+            "engine recorded"
+        )
+    copies = [client.get_bytes(key, timeout=20) for key in keys]
+    if not any(copies):
+        raise Verdict(f"{name}'s approval of {of}, which their approval of {slug} stands on, is not in the archive")
+    if not any(data and sha(data) == par.get("sha256") for data in copies):
+        raise Verdict(
+            f"{name}'s approval of {of} in the archive is not the one their approval of {slug} cites ({par['approval']})"
+        )
+    now = review.current(c, gid, of)
+    if unchanged and now is not None and now["round"] > whole["round"]:
+        raise Verdict(
+            f"{name} was shown {slug} as unchanged from round {rnd} of {of}, and the review of {of} is at round "
+            f"{now['round']} now"
+        )
+
+
+# ─── the parts of one recording, against each other ──────────────────────────
+def part_of(r):
+    """Which part of which recording a release record says it is: (of, part, parts), or None for an episode
+    that is not a part. One that says it is a part and not which is refused."""
+    sp = r.get("split")
+    if sp is None:
+        return None
+    of, k, n = (sp.get(x) for x in ("of", "part", "parts")) if isinstance(sp, dict) else (None, None, None)
+    if not (isinstance(of, str) and SLUG.fullmatch(of) and type(k) is int and type(n) is int and 1 <= k <= n > 1):
+        raise Verdict(
+            "release.json says this is one part of a recording, and not which part of what: render it again "
+            "(`episode.py render`) and stage it again"
+        )
+    return of, k, n
+
+
+def siblings(c, of, but=()):
+    """The parts of one recording the ledger holds, as their release records say: each with its slug, which
+    part it is, its number and its date. `but` are slugs to leave out (the ones a pass is deciding)."""
+    found = []
+    for e in c.execute("SELECT slug, number, release, release_json FROM episode WHERE release_json LIKE '%\"split\"%'"):
+        if e["slug"] in but:
+            continue
+        try:
+            part = part_of(json.loads(e["release_json"]))
+        except Verdict, ValueError:
+            continue
+        if part and part[0] == of:
+            found.append({"slug": e["slug"], "part": part[1], "number": str(e["number"]), "release": e["release"]})
+    return found
+
+
+def _after(a, b):
+    """Whether number `a` is a later one than `b`, for numbers that are numbers."""
+    return a.isdigit() and b.isdigit() and int(a) > int(b)
+
+
+def order(c, cands):
+    """A part is never released before the part ahead of it, and the numbers follow the dates. The
+    workstation holds an approval to that (tools/split.py sequence); this holds what is staged to it too,
+    since a date can move after the part behind was approved. Each part a pass would bring in, or would
+    but for a wait, is read against the other parts of its recording: the ones in the ledger, and the ones
+    in the same pass as they would be after it. A part out of order is refused, and so is the one it is out
+    of order with when both are in the pass: the hosts approve and stage them again in order. A recording
+    staged whole whose parts are here or coming is refused as well."""
+    live = [x for x in cands if x.get("part") and x["state"] in ("ok", "waiting") and not x.get("resume")]
+    refused = []
+    for x in live:
+        of, k, _ = x["part"]
+        others = siblings(c, of, but={y["slug"] for y in live}) + [
+            {"slug": y["slug"], "part": y["part"][1], "number": y["number"], "release": y["release"]}
+            for y in live
+            if y is not x and y["part"][0] == of
+        ]
+        for o in sorted(others, key=lambda o: o["part"]):
+            me = f"part {k} of {of}"
+            if o["part"] == k:
+                why = f"{me} is {o['slug']} already, and a recording has one of each part"
+            else:
+                first, second = (o, x) if o["part"] < k else (x, o)
+                its = f"part {o['part']} ({o['slug']})"
+                if first["release"] > second["release"]:
+                    why = (
+                        f"it is {me} and is for {x['release']}, and {its} is for {o['release']}: a part is never "
+                        "released before the part ahead of it. Approve and stage them again with their dates in "
+                        "order, the one that moves later first"
+                    )
+                elif _after(first["number"], second["number"]):
+                    why = (
+                        f"it is {me} as episode {x['number']}, and {its} is episode {o['number']}: the numbers of "
+                        "a recording's parts follow the order they go out in. Approve and stage them again"
+                    )
+                else:
+                    continue
+            refused.append((x, why))
+            break
+    # The recording itself, staged before it was split and still in the archive: its parts go out in its place.
+    for x in cands:
+        if x.get("part") or x["state"] not in ("ok", "waiting") or x.get("resume") or "r" not in x:
+            continue
+        its = {o["slug"] for o in siblings(c, x["slug"])} | {y["slug"] for y in live if y["part"][0] == x["slug"]}
+        if its:
+            why = (
+                f"{x['slug']} is in parts here ({', '.join(sorted(its))}), and a recording does not go out whole "
+                "beside its parts: set this staging aside"
+            )
+            refused.append((x, why))
+    for x, why in refused:
+        x.update(state="refused", why=why)
+
+
+def held_back(c, ok):
+    """A part about to come in whose part ahead is neither in the ledger nor coming in with it waits: it
+    would be planned, and could be confirmed and sent, with nothing to say the part before it ever goes out.
+    It comes in by itself in the pass that finds the part ahead in, or on a host's word for this staging.
+    Returns whether any was held, which changes what the rest may do."""
+    moved = False
+    for x in sorted((x for x in ok if x.get("part") and not x.get("resume")), key=lambda x: x["part"][1]):
+        of, k, _ = x["part"]
+        row = x["row"]
+        if x["state"] != "ok" or (row and row["allowed_for"] and row["allowed_for"] == x["staged_at"]):
+            continue
+        here = {o["part"] for o in siblings(c, of)}
+        here |= {y["part"][1] for y in ok if y["state"] == "ok" and y.get("part") and y["part"][0] == of}
+        missing = [j for j in range(1, k) if j not in here]
+        if missing:
+            x.update(
+                state="waiting",
+                why=f"part {missing[0]} of {of} is not in yet, and a part does not come in before the part ahead of "
+                "it: it comes in by itself once that one has, or a host brings it in",
+            )
+            moved = True
+    return moved
+
+
+def clear(c, ok):
+    """The ones that may come in together: numbers settled, and no part ahead of its part ahead. One
+    dropping out can change the answer for another, so it is asked until nothing moves."""
+    while True:
+        settle(c, ok)
+        ok = [x for x in ok if x["state"] == "ok"]
+        if not held_back(c, ok):
+            return ok
+        ok = [x for x in ok if x["state"] == "ok"]
 
 
 def settle(c, ok, live="ok", sure=()):
@@ -552,9 +783,8 @@ def look(c, client=None, who="worker", put=None, env=None, dry_run=False, log=pr
             x.update(state=v.state, why=str(v))
         except (archive.ArchiveError, OSError, ValueError, KeyError, TypeError) as e:
             x.update(state="failed", why=f"{type(e).__name__}: {e}")
-    ok = [x for x in cands if x["state"] == "ok"]
-    settle(c, ok)
-    ok = [x for x in ok if x["state"] == "ok"]
+    order(c, cands)
+    ok = clear(c, [x for x in cands if x["state"] == "ok"])
     settle(c, [x for x in cands if x["state"] == "waiting"], "waiting", ok)
     if not dry_run:
         while ok:
@@ -563,9 +793,7 @@ def look(c, client=None, who="worker", put=None, env=None, dry_run=False, log=pr
                 break
             except Trouble as t:
                 t.cand.update(state="failed", why=str(t))
-                ok = [x for x in ok if x is not t.cand]
-                settle(c, ok)
-                ok = [x for x in ok if x["state"] == "ok"]
+                ok = clear(c, [x for x in ok if x is not t.cand])
         for x in ok:
             x["confirmed"] = bool(ledger.episode(c, x["slug"])["confirmed_at"])
             try:
