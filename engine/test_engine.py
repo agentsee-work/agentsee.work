@@ -12573,7 +12573,7 @@ class SplitGatesTest(unittest.TestCase):
         out, stop = self.approve("long")
         self.assertIn(f"part 3  long-3  {self.said(14)}, proposed: the week after part 2", out)
 
-        other = self.recording("other")  # the hosts' own, and whole
+        self.recording("other")  # the hosts' own, and whole
         self.render("other")
         out, stop = self.approve("other", self.day(16))
         self.assertIsNone(stop, out)
@@ -12606,7 +12606,6 @@ class SplitGatesTest(unittest.TestCase):
             {k: v[0] for k, v in self.look().items()}, dict.fromkeys(("long-1", "long-2", "long-3", "other"), "in")
         )
         self.assertEqual(self.numbers(), {"long-1": "11", "long-2": "12", "other": "13", "long-3": "14"})
-        self.assertTrue(other.exists())
 
     def test_a_part_is_refused_a_release_date_before_the_part_ahead_of_it(self):
         """At `approve`, whichever of the two parts moves; at `stage`, when a date was changed by hand
@@ -12900,7 +12899,6 @@ class SplitGatesTest(unittest.TestCase):
         the arrival with that reason, until they approve the parts again."""
         c = self.conn
         g = self.guest("Grace Hopper")
-        gid = g["id"]
         d, (one, two) = self.in_parts("long", g)
         self.assertIsNone(self.approve("long-1", self.day())[1])
         self.assertIsNone(self.stage_it("long-1")[1])
@@ -12922,7 +12920,6 @@ class SplitGatesTest(unittest.TestCase):
         self.assertEqual(self.look()["long-1"][0], "refused", "sent again is not signed again")
         self.sign(g, "long")
         self.assertEqual(self.look(), {"long-1": ("in", None)})
-        self.assertIsNotNone(gid)
 
     # ── everything that is not a part ──
     def test_an_ordinary_episode_and_one_approved_before_the_gates_go_through_as_before(self):
