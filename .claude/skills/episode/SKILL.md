@@ -168,7 +168,11 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    the part is an unbroken run of the round the guest reviewed; "fresh" means
    it has been cut since and goes for a full review round, with the reason.
    A cut a guest asks for in one part goes in that part's `removals.json`,
-   then `run <part> --from cut`; the other parts are not touched. To divide
+   then `run <part> --from cut`; the other parts are not touched. A cut in
+   the parent itself, or a new review round of it, or a fix merged into its
+   transcript, leaves no part a slice: remove the parts and split again.
+   What a dividing point dropped (`--check` lists it with its words) is
+   allowed, and the guest is shown it; say so when you report. To divide
    somewhere else, remove the part folders and split again; once a part has
    been reviewed or approved, ask first.
    What closes one part and opens the next is a **seam**, made elsewhere

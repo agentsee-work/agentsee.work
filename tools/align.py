@@ -274,13 +274,13 @@ def main():
         "--band", type=float, default=4.0, help="seconds either side of Whisper's time a word may be placed"
     )
     a = ap.parse_args()
+    d = ep_dir(a.slug)
+    own_recording(d, "align")  # before the venv: a part is refused whatever this machine has installed
     ensure_venv()
     import numpy as np
     import torch
     from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 
-    d = ep_dir(a.slug)
-    own_recording(d, "align")
     m = load_json(d / "manifest.json")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     proc = Wav2Vec2Processor.from_pretrained(MODEL)
