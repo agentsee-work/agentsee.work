@@ -170,10 +170,10 @@ arrivals" row red:
 
 | State | What it means | What clears it |
 | --- | --- | --- |
-| refused | The staged record is not approved; a guest's approval is not the one this engine recorded, or is of an earlier round; the number is another episode's; or a post is out and the staged number or date is no longer the one it went out under. | Staging it again. |
+| refused | The staged record is not approved; a guest's approval is not the one this engine recorded, or is of an earlier round; the number is another episode's; or a post is out and the staged number or date is no longer the one it went out under. For a part of a recording, also what "The parts of one recording" below lists. | Staging it again; for a part, once the records it was refused for agree (every pass looks again). |
 | failed | The archive or the ledger said no, or `release.json` is not the one `staged.json` names, which is a stage under way or one that did not finish. | The next pass; it is tried every time. |
 | unlinked | It is in the ledger and planned, and KV did not take its short links. | The next pass; only the links are tried again. |
-| waiting | Automatic arrival is off; the release time has passed; or the episode was approved with the guests' gate waived. | "Bring it in", which allows that one staging. |
+| waiting | Automatic arrival is off; the release time has passed; the episode was approved with the guests' gate waived; or it is a part of a recording whose part ahead is not in yet. | "Bring it in", which allows that one staging. A part also comes in by itself in the pass that finds the part ahead in. |
 | waiting, for its files | It was staged to the archive alone and its public files are not on the media host. | "Publish its files", then the pass that follows. |
 | set aside | A host said to leave it. | "Put it back", or staging it again. |
 
@@ -215,6 +215,57 @@ already released that is staged again gets no new posts by itself;
 
 `ingest` and `plan` remain as commands, for a workstation and for the day
 the worker cannot do it. An episode brought in that way is unconfirmed too.
+
+**The parts of one recording (AGE-168).** A part is an episode here like
+any other: its own staged record, number, date, plan and confirmation. It
+comes in by itself, and a later part still under review, held from its
+guest or not approved holds nothing up. Two things say it is a part: its
+`release.json` (`"split": {"of", "part", "parts", ...}`) and each guest's
+approval of it (`"split"`, which `parts.sign` wrote). A pass adds these
+checks, and a part that fails one is refused with the reason on the
+Episodes screen, in the hosts' mail and on the guest's issue, as any
+refusal is:
+
+- The guest's approval in the archive carries the `split` block this
+  engine recorded, and is of the part the staged record says it is
+  (`arrive.check_part`). A part whose approval was not made on the page
+  for the parts is refused.
+- The guest has not said since that the episode should go out whole. A
+  refusal of the split itself (`guest:split:refused` with `whole`) that is
+  later in the event log than their last signature on any part of that
+  recording refuses every part of it, the ones they signed before
+  included, until they sign again. A part already in the ledger is not
+  looked at again; hold its plan.
+- The approval of the whole recording the part's approval cites
+  (`split.parent`: the archive key, the hash of its bytes, the hash of the
+  review record it signed) is one this engine took: an `approval` row for
+  that guest, that recording and that round, signed over that record at
+  that time, and a copy in the archive with exactly the cited bytes, under
+  the episode's folder or the old address. An approval shown as
+  `unchanged` that cites nothing is refused, and so is one whose
+  recording has gone for review again since. A part shown in full cites
+  nothing and needs nothing (a recording split before it was reviewed; a
+  part cut since).
+- A part is never released before the part ahead of it, and the numbers of
+  a recording's parts follow the order they go out in (`arrive.order`).
+  Each part a pass would bring in is read against the recording's other
+  parts, the ones in the ledger and the ones coming in beside it: a date
+  before the part ahead's or after the part behind's, a number out of
+  order, or a second episode claiming the same part is refused, and when
+  two in one pass disagree with each other both are. The same day is not
+  before. The workstation holds an approval to the same rule; this catches
+  a date changed afterwards.
+- A part whose part ahead is neither in the ledger nor coming in with it
+  **waits** (`arrive.held_back`), because it would otherwise be planned,
+  and could be confirmed and sent, with nothing to say the part before it
+  ever goes out. It comes in when the part ahead does, or on "Bring it in".
+- The recording itself, staged whole before it was split and still in the
+  archive, is refused while any of its parts is here or coming.
+
+The hosts' own recording in parts has no guest, so only the order applies.
+An episode that is not a part, and any approval made before this, is
+checked exactly as before: `check_guest` looks for a `split` block only
+where the ledger's row or the approval has one.
 
 ### Confirming the plan
 
@@ -683,7 +734,8 @@ asks for a cut goes the existing way; a part cannot be approved there.
 One signature covers every part that waits: the same image, name and
 moment in one `approval` row to a part, each hashing its own part's
 review record, so `episode.py approve`, `stage` and the arrival read a
-part's approval as they read any other. Beside it, in the row's `split`
+part's approval as they read any other, and then hold it to what it says
+it stands on ("The parts of one recording", above). Beside it, in the row's `split`
 and under `"split"` in `guests/<id>/episodes/<part>/approval.json`, is
 what was approved: the earlier approval it cites and its hash, the
 proof's verdict, each new thing with its answer, the clips kept and

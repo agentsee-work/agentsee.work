@@ -191,6 +191,26 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    <part>` lists what is laid, `--remove start|end` takes one out, and
    `split --check` must still say "slice" with the seam listed as an
    addition.
+   **Approving and staging the parts** is the user's word, part by part,
+   as for any episode, and never the parent: `review`, `approve` and `stage`
+   refuse an episode that has parts and name them. `./tools/episode.py
+   approve <slug> --release YYYY-MM-DD` on the parent is how to see the
+   dates: it records nothing and prints that date for the first part and a
+   week more for each after it, with the command for each; show the user
+   that before approving anything. Then `approve <part> --release
+   YYYY-MM-DD` for each part in order (a part has no default date, is never
+   dated before the part ahead of it, and may be approved weeks after the
+   others, taking whatever number is next then), and `stage <part>` for
+   each. Both work the proof out again and refuse a part that is no longer
+   what was signed (a cut since, the parent cut or reviewed again, a seam
+   where none is allowed) or whose guest's approval of the whole recording
+   is not the one cited; fix the cause, `review <part>` and ask again, and
+   do not reach for `--despite-guests` unless the user says so. The first
+   part staged carries the recording to the archive, once, under the
+   parent's slug. A recording with no guest, and one split before its guest
+   ever reviewed it, go the same way: the proof says "unreviewed", the
+   parts are reviewed in full where there is a guest, and nothing is
+   carried.
 
 10. **Report** what was rendered, the measured numbers, the release's
    warnings, and anything the transcript suggests should be re-cut. Do not
@@ -207,7 +227,9 @@ Output goes to `build/episodes/<slug>/` and is never committed.
   change or remove it: directories key the episode on it.
 - A part of a split recording (`"split"` in its `episode.json`) has no
   recording of its own: never copy the parent's `source/` or `transcript/`
-  into it, and never stage the parent. The slug is not the episode number.
+  into it, and never stage, approve or review the parent again (the tools
+  refuse). The slug is not the episode number, and a part's number is the
+  next one free on the day it is approved.
 - Do not re-run an approved episode (`run`, `release`, `approve`) unless the user
   means to approve it again. A changed deliverable makes `stage` refuse, and by
   then `out/` is already overwritten.

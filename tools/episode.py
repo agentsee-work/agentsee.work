@@ -16,6 +16,8 @@ One episode, start to finish.
     ./tools/episode.py notes ep4                          # the guest's confirmed cuts into removals.json
     ./tools/episode.py approve ep4 --release 2026-11-24   # the guest and the user have approved: the number, the record
     ./tools/episode.py stage ep4                          # archive + public media, via op run
+    ./tools/episode.py approve ep4 --release 2026-12-01   # ep4 is in parts: refused, with the dates its parts would take
+    ./tools/episode.py approve ep4-1 --release 2026-12-01 # one part, as the episode it is; then ep4-2, and `stage` each
     ./tools/episode.py claims                             # who holds which of Seymour's poses and chains, for the site
 
 The stages, each its own tool and each re-runnable on its own:
@@ -69,6 +71,18 @@ parent's. `split --check` (and `status`) proves, from the files on disk, that a 
 slice of the round the parent's guest reviewed and that the parts end to end are the whole of it; `review`
 writes the answer into the part's review record. A part that is no longer a slice is a fresh edit and is
 reviewed in full; it is not refused.
+
+The gates take a part and refuse the recording it came from (AGE-168). `review`, `approve` and `stage` on an
+episode that has parts stop before any vault is asked, naming the parts; `approve` with a `--release` first
+says when each part would go out, that date and then a week apart, and records none of it. Each part is
+approved by its own `approve <part> --release YYYY-MM-DD` (a part has no default date): never before the
+part ahead of it is approved, never for a day before that part's, with the number that is next on the day,
+so an episode approved between two parts is numbered between them. `approve` and `stage` work a part's proof
+out again and hold it to the review record its guest signed, read the approval of the whole recording that
+signature stands on from the archive by the key and hash it cites, and refuse with the reason when either
+does not hold. The recording goes to the archive once, under the parent's slug, with the first part staged.
+A recording of the hosts' own, and one split before its guest reviewed it, have nothing to carry and go the
+same way.
 
 What closes one part and opens the next is a seam (AGE-169): a short piece of sound and picture made outside
 the recording, first of all Seymour saying a line in a generated voice. `seam <part> --at start|end` (seam.py)
