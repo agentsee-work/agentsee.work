@@ -33,7 +33,7 @@ import pathlib
 import re
 import sys
 
-from eplib import ROOT, caption_cues, die, ep_dir, hms, load_json, save_json, write_srt
+from eplib import ROOT, caption_cues, die, ep_dir, hms, load_json, own_recording, save_json, write_srt
 
 VENV = ROOT / "build" / "venv-transcribe" / "bin" / "python"
 
@@ -253,6 +253,7 @@ def main():
     a = ap.parse_args()
 
     d = ep_dir(a.slug)
+    own_recording(d, "transcribe")
     m = load_json(d / "manifest.json")
     tdir = d / a.dir
     tdir.mkdir(exist_ok=True)

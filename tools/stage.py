@@ -629,6 +629,13 @@ def main():
             "files": files,
             "changed": sorted(k for k, v in files.items() if before.get(k) != v) if prev else [],
         }
+        # One part of a split recording says, in the record its guest and the hosts sign against, whether
+        # its edit is still an unbroken slice of the round the guest reviewed whole (split.proof, AGE-165).
+        from split import review_block
+
+        proven = review_block(d, cfg)
+        if proven:
+            review["split"] = proven
         save_json(d / "out" / "review.json", review)
         # the round's own edit, kept beside the episode: the next cut overwrites edl.json, and the
         # guest's notes on this round give times in this render (office.note_moments)
