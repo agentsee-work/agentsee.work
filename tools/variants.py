@@ -99,6 +99,15 @@ def run_variant(slug, name, conf, d, extra):
     return name, load_json(vdir / f"{name}.json"), r.stdout
 
 
+def chosen_cut(ep, cut):
+    """The `cut` block a chosen variant leaves in episode.json. A part of a split recording is cut on its
+    own stretch of the recording (split.py puts `start`, `end` and `pad` there): the variant says how it
+    is cut, never where, or the next cut would make the part the whole recording again."""
+    if ep.get("split"):
+        return {**cut, **{k: v for k, v in (ep.get("cut") or {}).items() if k in ("start", "end", "pad")}}
+    return cut
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("slug")
@@ -126,7 +135,7 @@ def main():
             cut[k.lstrip("-").replace("-", "_")] = float(val)
         if v_.get("no_erm"):
             cut["no_erm"] = True
-        ep["cut"] = cut
+        ep["cut"] = chosen_cut(ep, cut)
         ep["variant"] = a.choose
         save_json(d / "episode.json", ep)
         print(f"episode.json: cut = {cut} ({a.choose}); now run cut, assemble and clips")

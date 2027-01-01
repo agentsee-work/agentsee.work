@@ -180,13 +180,30 @@ anything else) reads the files on disk: the edit the round was rendered from
 (`rounds/<n>.json` in the parent), and each part's `edl.json`. A part's kept
 stretches of the recording, in order, must be one unbroken run of the
 round's, and the parts' runs laid end to end must be the whole of it, save
-what is listed as dropped at a dividing point. Then a part is a `slice`:
-every word in it was in what the guest reviewed, in the same order, with
-nothing between taken out. Anything else (a removal added, a word put back,
-a passage moved, the parent's round no longer the one the split was made
-from) makes it `fresh`, with the reason and the seconds that differ, and a
-fresh part goes for a full review round like any new edit. A recording that
-never went for review has nothing to carry, and its parts are `unreviewed`.
+what is listed as dropped at a dividing point (allowed, and shown to the
+guest). The same stretches of the recording are not yet the same thing
+heard, so the proof asks more. Every join inside the part has the
+round's crossfade, since a fade takes half its length from beyond each side
+of a join and a long one plays what was cut. The chapter cards are the
+round's, in the same places, as long and with the same words, save the one
+a dividing point drops. The first part starts where the round starts and
+the last ends where it ends, and no two parts hold the same stretch. What
+the seconds index is the same too: the part's links lead into the parent's
+folder, its manifest and the parent's agree with the one the split was made
+with on tracks, people and offsets, the tracks are as long to the byte, and
+the transcript is the file the split was made from, and reads, through the
+round's edit, as the transcript file that round showed the guest (while
+`out/transcript.json` in the parent is still the one the round's record
+hashed). And the round is the parent's latest: a parent cut again, or sent
+for review again as a later round, takes the approval with it, and is split
+again from that round. Then a part is a `slice`: every word in it was in
+what the guest reviewed, in the same order, heard the same way, with nothing
+between taken out. Anything else makes it `fresh`, with the reason and what
+differs, and a fresh part goes for a full review round like any new edit (or
+its parent is split again, when it is the parent that moved on). A
+recording split before it went for review, or the hosts' own with no guest,
+has nothing to carry: its parts are `unreviewed`, and each is reviewed and
+approved like any episode.
 Anything in a part's edit that is neither the recording nor a card is an
 addition, listed with where it sits, and allowed only at a seam: the start
 of a part after the first or the end of a part before the last.
