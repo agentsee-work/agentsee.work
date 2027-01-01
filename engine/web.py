@@ -1110,8 +1110,9 @@ class App(BaseHTTPRequestHandler):
                 except ValueError as e:
                     msg = str(e)
                 return self.redirect(f"/guests/{g['id']}?" + urllib.parse.urlencode({"msg": msg}))
-            m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/split/(send|approve|force)", path)
-            if m:  # a recording in parts: a host sends it to its guest, or approves every part of it (parts.py)
+            m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/split/(send|approve|force|withdraw|aside)", path)
+            if m:  # a recording in parts: a host sends it to its guest, takes it back, sets a stale part aside,
+                # or approves every part of it (parts.py)
                 g = guests.guest(c, m.group(1))
                 if not g:
                     return self.fail(404, "No such guest")
@@ -1119,9 +1120,22 @@ class App(BaseHTTPRequestHandler):
                 ip, ua = guests.client_ip(self), self.headers.get("User-Agent", "")
                 try:
                     if what == "send":
-                        if form.get("sure") != "yes":
+                        if form.get("sure") != "yes" and form.get("again") != "yes":
                             raise parts.PartsError("Tick the box to send it: the guest is written to at once")
-                        msg = guests.send_split(c, g, of, who, ip, ua)
+                        msg = guests.send_split(c, g, of, who, ip, ua, again=form.get("again") == "yes")
+                    elif what == "withdraw":
+                        if form.get("sure") != "yes":
+                            raise parts.PartsError("Tick the box to take it back: the guest's page closes at once")
+                        msg = guests.withdraw_split(c, g, of, who, ip, ua)
+                    elif what == "aside":
+                        if form.get("sure") != "yes":
+                            raise parts.PartsError("Tick the box to set the part aside")
+                        told = parts.set_aside(c, g, form.get("part"), who, ip, ua)
+                        msg = f"Set aside: {told['slug']} round {told['round']}. " + (
+                            f"Still not one split: {told['why']}."
+                            if told["why"]
+                            else "The parts that are left make one split."
+                        )
                     else:
                         if what == "force":  # their approval stands for the hosts', without the one away
                             told = parts.force_as_host(c, g, of, host, who, ip)

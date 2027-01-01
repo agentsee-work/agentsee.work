@@ -657,11 +657,53 @@ what the guest will be asked, and who has approved. "Send the split to
 earlier approval each part cites, read from the archive and matched by
 hash there and then) and the event `split:sent`; it opens the guest's
 page and sends the one mail, "Your AgentSee episode is going out in N
-parts". A new round of any part is held again until it is sent. What
+parts". A new round of any part is held again until it is sent, and so
+is a part whose record was written again under the same round's number:
+a sending is of the records it was made of (`records` in the turn). What
 cannot be told is held: parts that are not all in for that guest, or
 that disagree about how many they are or which round they came from,
-cannot be sent. Two guests on one recording are each sent it, and each
+cannot be sent. A slug once seen as a part stays one
+(`episode_review.part_of`): a later round whose record has lost the
+proof is held, is never announced as an ordinary round, and is said once
+to the hosts (`split:unsettled`, the job `split_unsettled`) with what
+writes it again. Two guests on one recording are each sent it, and each
 signs their own.
+
+The mail a sending writes depends on what has reached the guest before.
+While no mail about the split has reached them (none was sent, or each
+one failed) it is the first mail, whatever the count of sendings; when
+the last that did was of other rounds it says the episode has changed
+and is here again; and when it was of these same rounds it says only
+that the page was sent again. Rounds that are open, their mail gone,
+are sent a second time only with a tick of its own (`again`), so a form
+pressed twice writes once.
+
+A host can take a sent split back while its guest has not signed all of
+it: "Take the split back", a `withdrawn` row in `split_turn` with who
+and when, the event `split:withdrawn`, the job `split_withdrawn`. The
+guest's page closes, the whole recording stands in their office as it
+was, and the reminders about the parts stop; what they signed stays on
+record, and sending the split again opens it again. The guest is
+written to only when they have done something with it (opened its
+page, which the sending records as `opened`; said something was not
+right; signed a part): a page they know has gone, and the mail says so
+and that nothing needs doing. A guest who never opened it is not
+written to, since that mail would tell them of a change of plan they
+need not follow; the link in the first mail then says the page is
+closed. The hosts' mail says which it was.
+
+A new round of the whole recording that arrives after its parts were
+sent closes the split by itself (`review.fetch` calls
+`parts.whole_moved`; a `withdrawn` row whose `who` is `engine`, the
+event `split:closed`): the parts are of an edit that is no longer the
+one in hand. That round is an ordinary round, listed and announced as
+any other, and the hosts are told the split closed and that it is
+split again from the new round. A part left in the ledger by an
+earlier split (three parts made into two leaves the third, which the
+archive still names) keeps the others from being one split; "Set
+<part> aside" on the split's page records an `aside` row in
+`split_turn` for the record the part then has (`split:aside`). It
+stays held from the guest, and a new record of it counts again.
 
 The guest's page is `/review?s=<of>` (and `/review` itself when the
 split is their only review; beside another episode the split is one
@@ -676,7 +718,17 @@ summary, each join (a generated voice is labelled as one), and each
 new clip to use or not. Any other part (`fresh`, or `unreviewed` for a
 recording split before its guest reviewed it) is shown in full. Words
 of the reviewed round that are in no part (the proof's `whole.dropped`)
-are shown at the part they come before and approved by themselves.
+are shown and approved by themselves whenever a part being signed has
+them in its own record: at the part they come before when it waits,
+else at the waiting part nearest before it, with the words of the
+records being signed. Parts that wait whose records do not say the
+same of what was left out are not one split (`episode.py review` for
+the part with the older record writes it again). What a part says of
+the whole recording's approval is fixed when the split is sent: sent
+before the guest approved the whole, every part stays a full review,
+and the whole recording cannot then be approved from a page left open
+(`review.approve` refuses a retired recording), so a part recorded as
+`unchanged` always cites an approval by key and hash.
 A part on its own is still at `/review?e=<part>`, where a note that
 asks for a cut goes the existing way; a part cannot be approved there.
 
@@ -697,14 +749,45 @@ so on the same page without signing (`guest:split:refused`, a
 is sent, and refusing the split itself leaves the whole recording as
 they approved it.
 
+The copies in the archive are what the workstation reads, and a copy
+can fail to get there while the ledger has the record (`release._put`
+and `review.mirror_hosts` go on without it). Each is then said by its
+key, on the hosts' page ("Not in the archive") and in the issue's
+comment, and `engine.py split mirror <guest> <recording> [--dry-run]`
+holds the archive's copies of a split's records to the ledger's and
+writes the ones that are missing: each part's `approval.json` and
+`approval.html`, each part's `hosts.json`, and the whole recording's
+approval that the parts cite. An approval keeps the bytes of its
+`approval.json` (`approval.record_json`), so the copy written again is
+the one first written; one from before the ledger kept them is made
+again from the ledger and written only where the archive has no copy
+of that approval. It writes nothing where the archive has the ledger's
+bytes, so it can be run again.
+
+Known limit: a round's media are visible through an older sending while
+a new round uploads. `episode.py review` writes a round's files over the
+last round's, at the same keys, and the review record last; until the
+record lands the engine still has the old round, so a guest whose page
+is open for that round plays the new files under it. A signature given
+in that window is of the old record: once the new one lands the part is
+at a round nobody has sent, that signature covers nothing in hand, and
+the guest is asked again when a host sends the new round. Nothing is
+published on it (`episode.py approve` reads the approval of the round
+in hand), but the guest has then seen a cut no host had sent.
+
 Once its guest has been sent the parts, the recording they came from is
 no longer listed or reminded about as an episode of its own; its
 approval stays on record and is what the parts cite. The hosts approve
 all parts at once on the split's page, which writes the same
 `host_approval` row and `hosts.json` for each part as approving it
-alone would, and "Go ahead without" works there as on any review. An
-episode of the hosts' own in parts has no guest record at all, so the
-engine holds nothing of it and waits for nobody.
+alone would, and "Go ahead without" works there as on any review. The
+hosts' approval of an episode's round is one fact to an episode, for a
+part and for any other: `host_approval` is unique by episode, round and
+host, it is read by episode, and `hosts.json` carries every host's,
+whichever guest's page each was given on, so with two guests on one
+recording James can approve on one guest's page and Abrar on the
+other's. An episode of the hosts' own in parts has no guest record at
+all, so the engine holds nothing of it and waits for nobody.
 
 A guest whose signed release does not carry consent in advance to going
 out in parts reads a sentence above the signature and ticks it. Whether
@@ -716,7 +799,8 @@ when (`split_consent`, the event `split:consent`), and `engine.py split
 consent` shows it. Until it is set, a split cannot be sent to a guest
 who needs it and the hosts' page says so. `engine.py split` lists the
 recordings in parts by guest, each with its state (`unsettled`, `held`,
-`open`, `objected`, `refused`, `signed`).
+`open`, `objected`, `refused`, `signed`), who took it back and what
+was set aside.
 
 ### A Seymour of their own
 

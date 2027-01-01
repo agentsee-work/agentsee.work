@@ -205,11 +205,20 @@ def the_one(c, gid, slug=None, rows=None):
     return rows[0] if len(rows) == 1 else None
 
 
+def part_of(row):
+    """The recording a review was last seen as a part of, as the ledger remembers it (episode_review.part_of,
+    which `fetch` writes and never clears); None for a review that never was a part. An empty string is a
+    part whose record never said of what."""
+    return row["part_of"] if "part_of" in row.keys() else None
+
+
 def is_part(row):
     """Whether a review is of one part of a recording going out in parts: its record says so with "split",
-    the proof `episode.py review` writes for a part and for nothing else (tools/split.py). Whatever is under
-    that key, the review is held from its guest until a host sends the parts (parts.py)."""
-    return json.loads(row["record"]).get("split") is not None
+    the proof `episode.py review` writes for a part and for nothing else (tools/split.py), or the ledger
+    remembers that an earlier record of it did (`part_of`). Whatever is under that key, the review is held
+    from its guest until a host sends the parts (parts.py); and a slug once seen as a part stays one, so a
+    later round whose record has lost the proof is held too, and never announced as an ordinary round."""
+    return json.loads(row["record"]).get("split") is not None or part_of(row) is not None
 
 
 def listed(c, gid):
@@ -288,17 +297,23 @@ def fetch(c, g, client=None, force=True, strict=False):
         row, rel = current(c, gid, slug), rels[slug]
         rnd, rec = int(doc.get("round") or 0), json.dumps(doc, sort_keys=True)
         release_json = json.dumps(rel) if rel else (row["release"] if row else None)
+        # A part is remembered as one: what its record says it is a part of, kept when a later record says
+        # nothing (COALESCE), so the hold does not rest on the round in hand alone.
+        proof = doc.get("split")
+        of = None if proof is None else str(proof.get("of") or "") if isinstance(proof, dict) else ""
         if row and (row["round"], row["record"]) == (rnd, rec):
             c.execute(
-                "UPDATE episode_review SET fetched_at=?, release=? WHERE guest=? AND slug=?",
-                (now, release_json, gid, slug),
+                "UPDATE episode_review SET fetched_at=?, release=?, part_of=COALESCE(?, part_of) "
+                "WHERE guest=? AND slug=?",
+                (now, release_json, of, gid, slug),
             )
             continue
         c.execute(
-            "INSERT INTO episode_review (guest, slug, round, record, release, seen_at, fetched_at) "
-            "VALUES (?,?,?,?,?,?,?) ON CONFLICT(guest, slug) DO UPDATE SET round=excluded.round, "
-            "record=excluded.record, release=excluded.release, seen_at=excluded.seen_at, fetched_at=excluded.fetched_at",
-            (gid, slug, rnd, rec, release_json, now, now),
+            "INSERT INTO episode_review (guest, slug, round, record, release, seen_at, fetched_at, part_of) "
+            "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(guest, slug) DO UPDATE SET round=excluded.round, "
+            "record=excluded.record, release=excluded.release, seen_at=excluded.seen_at, "
+            "fetched_at=excluded.fetched_at, part_of=COALESCE(excluded.part_of, part_of)",
+            (gid, slug, rnd, rec, release_json, now, now, of),
         )
         ledger.event(
             c,
@@ -307,6 +322,10 @@ def fetch(c, g, client=None, force=True, strict=False):
             detail={"slug": slug, "round": rnd, "changed": doc.get("changed") or []},
             guest=gid,
         )
+        if c.execute("SELECT 1 FROM split_turn WHERE guest=? AND parent=? LIMIT 1", (gid, slug)).fetchone():
+            import parts  # it builds on this module
+
+            parts.whole_moved(c, gid, slug, rnd)  # a new round of a recording whose parts were sent
     return of_guest(c, gid)
 
 
@@ -682,8 +701,12 @@ def hosts():
 
 
 def host_approvals(c, gid, row):
+    """The hosts' approvals of an episode's round in hand. They are the episode's, one to a host
+    (host_approval is unique by slug, round and host), whichever guest's page each was given on: with two
+    guests on one recording a host approves on either page, and both pages, and the one hosts.json, say so.
+    `gid` is the guest whose page asks; the row of each approval names the guest it was given under."""
     return c.execute(
-        "SELECT * FROM host_approval WHERE guest=? AND slug=? AND round=? ORDER BY id", (gid, row["slug"], row["round"])
+        "SELECT * FROM host_approval WHERE slug=? AND round=? ORDER BY id", (row["slug"], row["round"])
     ).fetchall()
 
 
@@ -758,9 +781,9 @@ def force_as_host(c, g, slug, host, who, ip, client=None):
     left = waiting_hosts(rows)
     if not left:
         raise ReviewError(f"Round {row['round']} is not waiting for a host")
-    c.execute(
-        "UPDATE host_approval SET forced_at=? WHERE guest=? AND slug=? AND round=? AND host=?",
-        (ledger.now(), g["id"], row["slug"], row["round"], host),
+    c.execute(  # the host's one approval of this round, under whichever guest it was given
+        "UPDATE host_approval SET forced_at=? WHERE slug=? AND round=? AND host=?",
+        (ledger.now(), row["slug"], row["round"], host),
     )
     ledger.event(
         c,
@@ -878,6 +901,10 @@ def approve(c, g, form, ip, ua, client=None):
         raise ReviewError(
             "This is one part of an episode going out in parts; they are approved together, on their page"
         )
+    if not any(r["slug"] == row["slug"] for r in listed(c, g["id"])):
+        # The whole recording, from a page left open, after its parts were sent: it has retired, and what the
+        # parts say of it (approved before or not) was fixed when they were sent.
+        raise ReviewError("This episode is going out in parts now; it is approved on the page that shows the parts")
     name = " ".join((form.get("name") or "").split())[:80]
     if len(name) < 2:
         raise ReviewError("Type your full name")
@@ -915,7 +942,7 @@ def approve(c, g, form, ip, ua, client=None):
     )
     a = approval(c, g["id"], row)
     c.execute("UPDATE approval SET html=? WHERE id=?", (html_copy(c, g, row, a), a["id"]))  # the copy, as signed
-    a = approval(c, g["id"], row)
+    a = keep_record(c, g, row, approval(c, g["id"], row))
     keys = copies(c, g, row, a, client)
     sent = send_copy(c, g, row, a)
     return a, keys, sent
@@ -1010,11 +1037,26 @@ def html_copy(c, g, row, a):
     )
 
 
+def record_json(c, g, row, a):
+    """approval.json as it is written: the bytes the ledger kept when the approval was made, or, for an
+    approval from before they were kept, the record as the ledger makes it now."""
+    kept = a["record_json"] if "record_json" in a.keys() else None
+    return kept or json.dumps(approval_record(c, g, row, a), indent=1)
+
+
+def keep_record(c, g, row, a):
+    """The approval's record into its own row, as it is about to be written to the archive, so a copy the
+    archive did not get, or lost, can be written again byte for byte (parts.mirror). Returns the row."""
+    c.execute("UPDATE approval SET record_json=? WHERE id=?", (record_json(c, g, row, a), a["id"]))
+    return c.execute("SELECT * FROM approval WHERE id=?", (a["id"],)).fetchone()
+
+
 def copies(c, g, row, a, client=None):
     """The two copies into the episode's folder in the archive; `approval.json` is the one the pipeline reads.
-    An approval of another episode by the same guest is in that episode's folder and is not touched."""
+    An approval of another episode by the same guest is in that episode's folder and is not touched. Each
+    key is None when its copy did not get there (release._put records why); the ledger holds both."""
     keys, gid, slug = {}, g["id"], row["slug"]
-    rec = json.dumps(approval_record(c, g, row, a), indent=1).encode("utf-8")
+    rec = record_json(c, g, row, a).encode("utf-8")
     keys["json"] = release._put(c, client, key(gid, slug, "approval.json"), rec, "application/json", gid)
     page = (a["html"] or html_copy(c, g, row, a)).encode("utf-8")
     keys["html"] = release._put(c, client, key(gid, slug, "approval.html"), page, "text/html; charset=utf-8", gid)
