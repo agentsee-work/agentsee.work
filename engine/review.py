@@ -54,6 +54,13 @@ own (seymour.py, AGE-159): one of the eye's poses or chains, theirs for
 good. It is never required. What they hold when they sign goes into the
 approval's record as "seymour"; what they hold today is `claim.json`, which
 is the one the pipeline draws their episode with.
+
+A recording that goes out in several parts is one thing to its guest
+(parts.py, AGE-167): each part is a review of its own here, with its own
+round, notes and hosts' approvals, but the guest is told of none of them by
+this module, lists none of them one by one (`listed`), and approves them
+together on the page parts.py makes, once a host has sent it. What this module
+knows of that is one key: a review record that has "split" is a part.
 """
 
 import base64
@@ -186,19 +193,50 @@ def of_episode(c, slug):
     ).fetchall()
 
 
-def the_one(c, gid, slug=None):
+def the_one(c, gid, slug=None, rows=None):
     """The review a request means: the one of the episode it names, or the guest's only one when it names none
     (a link from before a guest could have two, a form on a page made then). None when it names one that is
-    not theirs, or names none and there are several to choose from."""
+    not theirs, or names none and there are several to choose from. `rows` are the reviews to choose among
+    when they are not all of the guest's (the ones a guest is shown, `listed`)."""
+    if rows is None:
+        rows = [current(c, gid, str(slug))] if slug else of_guest(c, gid)
     if slug:
-        return current(c, gid, str(slug))
-    rows = of_guest(c, gid)
+        return next((r for r in rows if r and r["slug"] == str(slug)), None)
     return rows[0] if len(rows) == 1 else None
+
+
+def part_of(row):
+    """The recording a review was last seen as a part of, as the ledger remembers it (episode_review.part_of,
+    which `fetch` writes and never clears); None for a review that never was a part. An empty string is a
+    part whose record never said of what."""
+    return row["part_of"] if "part_of" in row.keys() else None
+
+
+def is_part(row):
+    """Whether a review is of one part of a recording going out in parts: its record says so with "split",
+    the proof `episode.py review` writes for a part and for nothing else (tools/split.py), or the ledger
+    remembers that an earlier record of it did (`part_of`). Whatever is under that key, the review is held
+    from its guest until a host sends the parts (parts.py); and a slug once seen as a part stays one, so a
+    later round whose record has lost the proof is held too, and never announced as an ordinary round."""
+    return json.loads(row["record"]).get("split") is not None or part_of(row) is not None
+
+
+def listed(c, gid):
+    """The guest's reviews as the guest is shown them, one to an episode: all of them, unless a recording of
+    theirs is going out in parts. Then the parts are not among them (they are one page, parts.py's, and
+    nothing at all until a host has sent it), and neither is the whole recording once its guest has been
+    sent the parts. A host is shown every review (`of_guest`)."""
+    rows = of_guest(c, gid)
+    if not any(is_part(r) for r in rows):
+        return rows
+    import parts  # it builds on this module
+
+    return parts.listed(c, gid, rows)
 
 
 def waiting(c, gid):
     """The guest's reviews whose round in hand they have not approved: what is theirs to look at."""
-    return [r for r in of_guest(c, gid) if not approval(c, gid, r)]
+    return [r for r in listed(c, gid) if not approval(c, gid, r)]
 
 
 def address(c, gid, slug=None, host=False, anchor=None):
@@ -206,7 +244,7 @@ def address(c, gid, slug=None, host=False, anchor=None):
     has more than one, so a guest with one keeps the address they have always had, and an address without
     one goes on working: it shows the one, or the list."""
     url = f"/guests/{gid}/review" if host else "/review"
-    if slug and len(of_guest(c, gid)) > 1:
+    if slug and len(of_guest(c, gid) if host else listed(c, gid)) > 1:
         url += "?" + urllib.parse.urlencode({"e": slug})
     return url + (f"#{anchor}" if anchor else "")
 
@@ -259,17 +297,23 @@ def fetch(c, g, client=None, force=True, strict=False):
         row, rel = current(c, gid, slug), rels[slug]
         rnd, rec = int(doc.get("round") or 0), json.dumps(doc, sort_keys=True)
         release_json = json.dumps(rel) if rel else (row["release"] if row else None)
+        # A part is remembered as one: what its record says it is a part of, kept when a later record says
+        # nothing (COALESCE), so the hold does not rest on the round in hand alone.
+        proof = doc.get("split")
+        of = None if proof is None else str(proof.get("of") or "") if isinstance(proof, dict) else ""
         if row and (row["round"], row["record"]) == (rnd, rec):
             c.execute(
-                "UPDATE episode_review SET fetched_at=?, release=? WHERE guest=? AND slug=?",
-                (now, release_json, gid, slug),
+                "UPDATE episode_review SET fetched_at=?, release=?, part_of=COALESCE(?, part_of) "
+                "WHERE guest=? AND slug=?",
+                (now, release_json, of, gid, slug),
             )
             continue
         c.execute(
-            "INSERT INTO episode_review (guest, slug, round, record, release, seen_at, fetched_at) "
-            "VALUES (?,?,?,?,?,?,?) ON CONFLICT(guest, slug) DO UPDATE SET round=excluded.round, "
-            "record=excluded.record, release=excluded.release, seen_at=excluded.seen_at, fetched_at=excluded.fetched_at",
-            (gid, slug, rnd, rec, release_json, now, now),
+            "INSERT INTO episode_review (guest, slug, round, record, release, seen_at, fetched_at, part_of) "
+            "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(guest, slug) DO UPDATE SET round=excluded.round, "
+            "record=excluded.record, release=excluded.release, seen_at=excluded.seen_at, "
+            "fetched_at=excluded.fetched_at, part_of=COALESCE(excluded.part_of, part_of)",
+            (gid, slug, rnd, rec, release_json, now, now, of),
         )
         ledger.event(
             c,
@@ -278,6 +322,10 @@ def fetch(c, g, client=None, force=True, strict=False):
             detail={"slug": slug, "round": rnd, "changed": doc.get("changed") or []},
             guest=gid,
         )
+        if c.execute("SELECT 1 FROM split_turn WHERE guest=? AND parent=? LIMIT 1", (gid, slug)).fetchone():
+            import parts  # it builds on this module
+
+            parts.whole_moved(c, gid, slug, rnd)  # a new round of a recording whose parts were sent
     return of_guest(c, gid)
 
 
@@ -653,8 +701,12 @@ def hosts():
 
 
 def host_approvals(c, gid, row):
+    """The hosts' approvals of an episode's round in hand. They are the episode's, one to a host
+    (host_approval is unique by slug, round and host), whichever guest's page each was given on: with two
+    guests on one recording a host approves on either page, and both pages, and the one hosts.json, say so.
+    `gid` is the guest whose page asks; the row of each approval names the guest it was given under."""
     return c.execute(
-        "SELECT * FROM host_approval WHERE guest=? AND slug=? AND round=? ORDER BY id", (gid, row["slug"], row["round"])
+        "SELECT * FROM host_approval WHERE slug=? AND round=? ORDER BY id", (row["slug"], row["round"])
     ).fetchall()
 
 
@@ -729,9 +781,9 @@ def force_as_host(c, g, slug, host, who, ip, client=None):
     left = waiting_hosts(rows)
     if not left:
         raise ReviewError(f"Round {row['round']} is not waiting for a host")
-    c.execute(
-        "UPDATE host_approval SET forced_at=? WHERE guest=? AND slug=? AND round=? AND host=?",
-        (ledger.now(), g["id"], row["slug"], row["round"], host),
+    c.execute(  # the host's one approval of this round, under whichever guest it was given
+        "UPDATE host_approval SET forced_at=? WHERE slug=? AND round=? AND host=?",
+        (ledger.now(), row["slug"], row["round"], host),
     )
     ledger.event(
         c,
@@ -845,6 +897,14 @@ def approve(c, g, form, ip, ua, client=None):
         raise ReviewError(f"Round {row['round']} is the one here now; look at it, then approve")
     if approval(c, g["id"], row):
         raise ReviewError(f"You approved round {row['round']} already")
+    if is_part(row):  # one signature for every part, under each new thing, and only once a host has sent them
+        raise ReviewError(
+            "This is one part of an episode going out in parts; they are approved together, on their page"
+        )
+    if not any(r["slug"] == row["slug"] for r in listed(c, g["id"])):
+        # The whole recording, from a page left open, after its parts were sent: it has retired, and what the
+        # parts say of it (approved before or not) was fixed when they were sent.
+        raise ReviewError("This episode is going out in parts now; it is approved on the page that shows the parts")
     name = " ".join((form.get("name") or "").split())[:80]
     if len(name) < 2:
         raise ReviewError("Type your full name")
@@ -882,7 +942,7 @@ def approve(c, g, form, ip, ua, client=None):
     )
     a = approval(c, g["id"], row)
     c.execute("UPDATE approval SET html=? WHERE id=?", (html_copy(c, g, row, a), a["id"]))  # the copy, as signed
-    a = approval(c, g["id"], row)
+    a = keep_record(c, g, row, approval(c, g["id"], row))
     keys = copies(c, g, row, a, client)
     sent = send_copy(c, g, row, a)
     return a, keys, sent
@@ -915,6 +975,8 @@ def approval_record(c, g, row, a):
         },
         "office": office(),
         "copies": {k: key(g["id"], row["slug"], f"approval.{k}") for k in ("json", "html")},
+        # one part of a recording, approved on the page for all of them: what it stands on, and what was new
+        **({"split": json.loads(a["split"])} if a["split"] else {}),
     }
 
 
@@ -975,11 +1037,26 @@ def html_copy(c, g, row, a):
     )
 
 
+def record_json(c, g, row, a):
+    """approval.json as it is written: the bytes the ledger kept when the approval was made, or, for an
+    approval from before they were kept, the record as the ledger makes it now."""
+    kept = a["record_json"] if "record_json" in a.keys() else None
+    return kept or json.dumps(approval_record(c, g, row, a), indent=1)
+
+
+def keep_record(c, g, row, a):
+    """The approval's record into its own row, as it is about to be written to the archive, so a copy the
+    archive did not get, or lost, can be written again byte for byte (parts.mirror). Returns the row."""
+    c.execute("UPDATE approval SET record_json=? WHERE id=?", (record_json(c, g, row, a), a["id"]))
+    return c.execute("SELECT * FROM approval WHERE id=?", (a["id"],)).fetchone()
+
+
 def copies(c, g, row, a, client=None):
     """The two copies into the episode's folder in the archive; `approval.json` is the one the pipeline reads.
-    An approval of another episode by the same guest is in that episode's folder and is not touched."""
+    An approval of another episode by the same guest is in that episode's folder and is not touched. Each
+    key is None when its copy did not get there (release._put records why); the ledger holds both."""
     keys, gid, slug = {}, g["id"], row["slug"]
-    rec = json.dumps(approval_record(c, g, row, a), indent=1).encode("utf-8")
+    rec = record_json(c, g, row, a).encode("utf-8")
     keys["json"] = release._put(c, client, key(gid, slug, "approval.json"), rec, "application/json", gid)
     page = (a["html"] or html_copy(c, g, row, a)).encode("utf-8")
     keys["html"] = release._put(c, client, key(gid, slug, "approval.html"), page, "text/html; charset=utf-8", gid)
@@ -1370,18 +1447,20 @@ def _mark(n, done):
     return f'<span class="dot" aria-hidden="true">{"&#10003;" if done else n}</span>'
 
 
-def list_body(c, g, rows, note=""):
+def list_body(c, g, rows, note="", more=()):
     """The guest's page when more than one episode is theirs to look at: each with where it stands and the way
-    in, the ones that wait for them with weight, in the office's own list (progress.hub's)."""
-    left = [r for r in rows if not approval(c, g["id"], r)]
-    if left:
-        n = len(left)
+    in, the ones that wait for them with weight, in the office's own list (progress.hub's). `more` is what
+    else is theirs that is not one episode's review, a recording going out in parts (parts.py): for each,
+    whether it waits for them, and what makes its item from its number in the list."""
+    n = sum(1 for r in rows if not approval(c, g["id"], r)) + sum(1 for waits, _ in more if waits)
+    total = len(rows) + len(more)
+    if n:
         deck = (
-            f"{len(rows)} are here, and {'one waits' if n == 1 else f'{n} wait'} for you. Each is watched, noted and "
+            f"{total} are here, and {'one waits' if n == 1 else f'{n} wait'} for you. Each is watched, noted and "
             "approved on its own, and nothing of one goes out until you have approved it."
         )
     else:
-        deck = f"{len(rows)} are here, and you have approved each. James and Abrar take them from here."
+        deck = f"{total} are here, and you have approved each. James and Abrar take them from here."
     lead = f'<article class="lead"><p class="kicker">The review</p><h1>Your episodes</h1><p class="deck">{deck}</p></article>'
     items = []
     for n, row in enumerate(rows, 1):
@@ -1400,26 +1479,32 @@ def list_body(c, g, rows, note=""):
                 f"<p>{go(href, 'Watch, note, approve', 'signal')}</p>"
             )
             items.append(f'<li data-state="current" data-next>{head}{body}</li>')
+    items += [item(len(rows) + i) for i, (_, item) in enumerate(more, 1)]
     return lead + note + f'<ol class="journey">{"".join(items)}</ol>'
 
 
-def review_page(c, g, msg=None, status=200, client=None, slug=None):
+def review_page(c, g, msg=None, status=200, client=None, slug=None, rows=None, more=()):
     """The guest's page: the round to watch, the notes, the clips, the approval. Of the episode named (`slug`),
-    or of their only one; with more than one and none named, the list of them."""
+    or of their only one; with more than one and none named, the list of them. `rows` are the reviews to show
+    when the archive has been read already and they are not all of the guest's, and `more` what the list
+    holds besides (`list_body`): both come from parts.py, for a guest with a recording going out in parts."""
     note = f'<p class="honesty"><b>{esc(msg)}</b></p>' if msg else ""
-    rows = fetch(c, g, client) if g["signed_version"] else []
-    if not rows:
+    if rows is None:
+        rows = fetch(c, g, client) if g["signed_version"] else []
+    if not rows and not more:
         title, body = not_yet(c, g, note)
         return title, body, status
-    row = the_one(c, g["id"], slug)
-    if not row and len(rows) == 1:  # an address that names an episode that is not theirs: the one that is
+    row = the_one(c, g["id"], slug, rows)
+    if more:  # something else is theirs too, so one episode is shown only when it is named
+        row = row if slug else None
+    if not row and len(rows) == 1 and not more:  # an address that names an episode that is not theirs: the one that is
         row = rows[0]
         if not msg:
             note, status = '<p class="honesty"><b>That episode is not here; this one is.</b></p>', 404
     if not row:
         if slug and not msg:
             note, status = '<p class="honesty"><b>That episode is not here; these are.</b></p>', 404
-        return "The review", list_body(c, g, rows, note), status
+        return "The review", list_body(c, g, rows, note, more), status
     # The guest's own Seymour is offered in the approval step: under the episode and the clips, above the signature.
     body = round_body(c, g, row, note, client) + seymour.guest_section(c, g, slug=row["slug"]) + approve_body(c, g, row)
     return "The review", body, status
@@ -1450,11 +1535,12 @@ def host_list_body(c, g, rows, note=""):
     return lead + note + table(["Episode", "Slug", "Round", esc(g["name"].split()[0]), "Hosts"], out)
 
 
-def host_review_page(c, g, host, csrf, msg=None, client=None, slug=None):
+def host_review_page(c, g, host, csrf, msg=None, client=None, slug=None, rows=None):
     """A host's page for a guest's round, on the engine: the same round, their notes, the hosts' approvals. Of
-    the episode named, or of the guest's only one; with more than one and none named, the list of them."""
+    the episode named, or of the guest's only one; with more than one and none named, the list of them.
+    `rows` are the guest's reviews when the archive has been read for them already (parts.py)."""
     note = f'<p class="honesty"><b>{esc(msg)}</b></p>' if msg else ""
-    rows = fetch(c, g, client)
+    rows = fetch(c, g, client) if rows is None else rows
     if not rows:
         body = (
             f'<article class="lead"><p class="kicker">The review</p><h1>{esc(g["name"])}: nothing for review yet</h1>'

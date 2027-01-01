@@ -12,6 +12,15 @@ primary key is one owner to each, the unique owner one each to a person.
 A review is a guest's and an episode's (episode_review, AGE-166): the round
 in hand of each episode a guest has to watch, so two parts of one recording,
 or a second episode with a guest who came back, are held side by side.
+A recording that goes out in parts (parts.py, AGE-167) is held from its guest
+until a host sends it: split_turn holds each sending, each refusal and each
+taking back, by guest and recording, with the rounds it was of, and a part a
+host set aside; split_consent the sentence a guest reads there when their
+release does not carry the clause, version by version. An approval made on
+that page carries what it was of in `split`. A review once seen as a part
+stays one (episode_review.part_of), whatever a later record of it says, and
+an approval keeps the record written to the archive for it, byte for byte
+(approval.record_json), so a copy the archive lost can be written again.
 
 Where the file lives: $ENGINE_DATA/ledger.sqlite, or build/engine/ beside the
 episodes when that is unset (gitignored, like everything under build/). Every
@@ -134,6 +143,14 @@ CREATE TABLE IF NOT EXISTS arrival (
 CREATE TABLE IF NOT EXISTS claim (
   kind TEXT NOT NULL, name TEXT NOT NULL, owner TEXT NOT NULL UNIQUE, guest TEXT, host TEXT, shown TEXT NOT NULL,
   how TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, slug TEXT, round INTEGER, PRIMARY KEY (kind, name));
+CREATE TABLE IF NOT EXISTS split_turn (
+  id INTEGER PRIMARY KEY, guest TEXT NOT NULL REFERENCES guest(id) ON DELETE CASCADE, parent TEXT NOT NULL,
+  kind TEXT NOT NULL, rounds TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '{}', who TEXT NOT NULL, ip TEXT, ua TEXT,
+  at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS split_turn_guest ON split_turn(guest, parent, id);
+CREATE TABLE IF NOT EXISTS split_consent (
+  n INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, text TEXT NOT NULL, set_by TEXT NOT NULL, set_at TEXT NOT NULL,
+  source TEXT);
 """
 
 MIGRATIONS = [
@@ -158,6 +175,10 @@ MIGRATIONS = [
     ("review_note", "author", "TEXT"),
     ("episode", "confirmed_by", "TEXT"),
     ("episode", "confirmed_at", "TEXT"),
+    ("approval", "split", "TEXT"),
+    ("release_version", "in_parts", "INTEGER"),
+    ("episode_review", "part_of", "TEXT"),
+    ("approval", "record_json", "TEXT"),
 ]
 BEFORE = "the engine (in the ledger before plans were confirmed)"  # who confirmed what the gate found here
 

@@ -333,11 +333,27 @@ def cmd_release(a):
             else:
                 sys.exit("error: add takes a file, or --issue AGE-55 for the issue's document")
             try:
-                v = release.add(c, text, who(), source)
+                v = release.add(c, text, who(), source, in_parts=a.in_parts)
             except release.ReleaseError as e:
                 sys.exit(f"error: {e}")
             print(f"version {v['n']}: {v['title']}, sha256 {v['sha256'][:16]}…")
+            if a.in_parts:
+                print("marked as carrying consent to going out in parts: a guest who signs it is not asked again")
             print(f"{' and '.join(release.hosts())} sign it on /you before a guest sees it")
+            return
+        if a.action == "parts":  # whether a version carries consent in advance to going out in parts (AGE-170)
+            if not a.what or not a.what.isdigit():
+                sys.exit("error: parts takes the version: release parts 3 [--without]")
+            try:
+                v = release.set_in_parts(c, int(a.what), not a.without, who())
+            except release.ReleaseError as e:
+                sys.exit(f"error: {e}")
+            if v["in_parts"]:
+                print(f"v{v['n']} carries consent to going out in parts: a guest who signed it is not asked again")
+            else:
+                print(
+                    f"v{v['n']} does not carry it: a guest who signed it reads the consent sentence on the split's page"
+                )
             return
         if a.action == "show":
             v = release.version(c, int(a.what)) if a.what else release.latest(c)
@@ -388,6 +404,7 @@ def cmd_release(a):
             by = ", ".join(f"{h} {r['at'][:10]}" for h, r in signed.items()) or "nobody"
             print(
                 f"v{v['n']}  {v['title']}  {v['sha256'][:12]}  {v['created_at'][:10]} by {v['created_by']}  signed: {by}  [{state}]"
+                + ("  [consent to parts]" if v["in_parts"] else "")
             )
         for h in release.hosts():
             img = release.host_image(c, h)
@@ -399,6 +416,87 @@ def cmd_release(a):
                     else "no image on file"
                 )
             )
+    finally:
+        c.close()
+
+
+def cmd_split(a):
+    """The recordings going out in parts, by guest; the consent sentence; and the archive's copies of a
+    split's records, held to the ledger's and written where they are missing (parts.py)."""
+    import guests
+    import parts
+
+    c = ledger.connect(a.ledger)
+    try:
+        if a.action == "mirror":
+            if not a.what or not a.of:
+                sys.exit(
+                    "error: engine.py split mirror <guest> <recording> [--dry-run], as `engine.py split` lists them"
+                )
+            g = guests.guest(c, a.what)
+            if not g:
+                sys.exit(f"error: no guest {a.what}")
+            try:
+                found = parts.mirror(c, g, a.of, dry_run=a.dry_run, who=who())
+            except parts.PartsError as e:
+                sys.exit(f"error: {e}")
+            word = {"there": "in the archive", "written": "written", "cannot": "cannot be written"}
+            for key, state, why in found:
+                said = word.get(state) or ("would be written" if a.dry_run else "NOT written")
+                print(f"{said:<17}  {key}" + (f"  ({why})" if why else ""))
+            n = sum(1 for _, state, _ in found if state in ("missing", "cannot"))
+            if not found:
+                print(f"{a.of} in parts has no record yet that the archive should hold for {g['name']}")
+            elif a.dry_run:
+                print(f"{n} to write; nothing was written" if n else "every record is in the archive")
+            else:
+                print(f"{n} still missing" if n else "every record is in the archive")
+            return
+        if a.action == "consent":
+            if a.what or a.text:
+                if a.what and a.text:
+                    sys.exit("error: the sentence comes from a file or from --text, not both")
+                text = a.text or pathlib.Path(a.what).read_text(encoding="utf-8")
+                try:
+                    v = parts.set_sentence(c, text, who(), a.what or "--text")
+                except parts.PartsError as e:
+                    sys.exit(f"error: {e}")
+                print(f"consent sentence version {v['n']}, set by {v['set_by']}, sha256 {v['sha256'][:16]}…")
+                print(v["text"])
+                print("a guest whose release does not carry the clause reads it above the signature, from now")
+                return
+            v = parts.sentence(c)
+            if not v:
+                print(
+                    f"no consent sentence yet ({parts.ISSUE}): engine.py split consent <file> sets it; until then a "
+                    "split cannot be sent to a guest whose release does not carry the clause"
+                )
+                return
+            print(f"version {v['n']}, set by {v['set_by']} on {v['set_at'][:10]}, sha256 {v['sha256'][:16]}…")
+            print(v["text"])
+            return
+        found = 0
+        for g in c.execute("SELECT * FROM guest ORDER BY created_at").fetchall():
+            for s in parts.splits(c, g["id"]):
+                st = parts.standing(c, g["id"], s)
+                found += 1
+                needs = "asked for consent on the page" if parts.needs_consent(c, g) else "release carries consent"
+                print(f"{g['id']}  {g['name']}  {s['of']} {parts.in_parts(s)}  [{st['state']}]  {needs}")
+                print(f"    {parts.rounds_said(s)}" + (f"; {s['why']}" if s["why"] else ""))
+                if st["sent"]:
+                    print(f"    sent by {st['sent']['who']} on {st['sent']['at'][:16]}")
+                if st["withdrawn"]:
+                    print(f"    taken back by {st['withdrawn']['who']} on {st['withdrawn']['at'][:16]}")
+                if s["aside"]:
+                    print("    set aside: " + ", ".join(f"{r['slug']} round {r['round']}" for r in s["aside"]))
+        if not found:
+            print("no recording is in parts: `episode.py review <part>` puts a part's round in the archive")
+        v = parts.sentence(c)
+        print(
+            f"consent sentence: version {v['n']}, set by {v['set_by']} on {v['set_at'][:10]}"
+            if v
+            else f"consent sentence: not written yet ({parts.ISSUE})"
+        )
     finally:
         c.close()
 
@@ -543,12 +641,22 @@ def main():
     p.set_defaults(fn=cmd_linear)
     p = sub.add_parser(
         "release",
-        help="the release's versions: list, add, show; a host's signature by command; the images normalised",
+        help="the release's versions: list, add, show; a host's signature by command; the images normalised; "
+        "whether a version carries consent to going out in parts",
     )
-    p.add_argument("action", nargs="?", choices=["list", "add", "show", "sign", "normalise"], default="list")
+    p.add_argument("action", nargs="?", choices=["list", "add", "show", "sign", "normalise", "parts"], default="list")
     p.add_argument(
-        "what", nargs="?", help="add: the file holding the text; show: the version (default the latest); sign: the host"
+        "what",
+        nargs="?",
+        help="add: the file holding the text; show: the version (default the latest); sign: the host; "
+        "parts: the version to mark",
     )
+    p.add_argument(
+        "--in-parts",
+        action="store_true",
+        help="add: this text carries a guest's consent in advance to the recording going out in parts",
+    )
+    p.add_argument("--without", action="store_true", help="parts: mark the version as not carrying that consent")
     p.add_argument("--issue", help="add: the issue whose Linear document holds the text (AGE-55)")
     p.add_argument("--title", help="add --issue: which document, when the issue has more than one")
     p.add_argument("--png", help="sign: a signature image to put on file first (PNG, under 400 KB)")
@@ -571,6 +679,23 @@ def main():
     )
     p.add_argument("--dry-run", action="store_true", help="with --carry: say what would be copied, write nothing")
     p.set_defaults(fn=cmd_reviews)
+    p = sub.add_parser(
+        "split",
+        help="the recordings going out in parts, by guest, and where each stands; consent: the sentence a guest "
+        "reads above the signature when their release does not carry consent to parts, shown or set; mirror "
+        "<guest> <recording>: the archive's copies of a split's approvals, written again from the ledger where "
+        "they are missing",
+    )
+    p.add_argument("action", nargs="?", choices=["list", "consent", "mirror"], default="list")
+    p.add_argument(
+        "what",
+        nargs="?",
+        help="consent: the file holding the sentence, to set it; none shows it. mirror: the guest's id",
+    )
+    p.add_argument("of", nargs="?", help="mirror: the whole recording's slug, as `engine.py split` lists it")
+    p.add_argument("--text", help="consent: the sentence itself, in place of a file")
+    p.add_argument("--dry-run", action="store_true", help="mirror: say what would be written, write nothing")
+    p.set_defaults(fn=cmd_split)
     p = sub.add_parser("snapshot", help="a copy of the ledger to the archive bucket, now (the worker does it nightly)")
     p.set_defaults(fn=cmd_snapshot)
     p = sub.add_parser("restore", help="the ledger back from the archive, for a rebuilt box")

@@ -121,7 +121,12 @@ def may_pick(c, g):
     host has already given them one, which is theirs to swap."""
     if of_guest(c, g["id"]):
         return True
-    return bool(c.execute("SELECT 1 FROM episode_review WHERE guest=?", (g["id"],)).fetchone())
+    rows = c.execute("SELECT record FROM episode_review WHERE guest=?", (g["id"],)).fetchall()
+    if not any('"split"' in r["record"] for r in rows):
+        return bool(rows)
+    import parts  # a recording in parts is there to watch once a host has sent it, and not before
+
+    return parts.watchable(c, g)
 
 
 def take(c, kind, name, by, guest=None, host=None, how="claimed", client=None, slug=None):
