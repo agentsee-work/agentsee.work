@@ -212,15 +212,16 @@ old seam-finder and `exact: true` cuts right there) and `removals.json` (`[{phra
 (`[{from: "first words of the passage", to: "its last words", after: "the words it lands after"}]`,
 or `before`, with `why`) for a passage that was said in the wrong place.
 
-A fourth, in a part of a split recording, is written by a tool and not by hand: `seams.json`, the record
-of each seam `episode.py seam` laid, with its files beside it in `seams/`. A made seam hands the command a
-sound file (wav, mono or stereo, any rate; a little quiet at its head and tail, since it is laid hard
-against the last word or the title card), optionally a picture of the same length within half a second
-(16:9 at 1920x1080 or larger, the episode's frame rate or a whole multiple, no sound needed), the words as
-they should be read, and optionally their times (`[{"w", "t0", "t1"}]` in seconds from the start of the
-sound, or captions as `.srt`/`.vtt`). In `out/qc.json` the render lists each under `seams`: where it
-starts, the loudness it came with, the gain it was given, what its stretch of the finished mix measures
-beside the dialogue's (`off`, in LU; more than 1 is flagged), and its picture set against the file.
+A fourth, in a part of a split recording, is written by a tool and not by hand: `seams.json`, the record of
+each seam `episode.py seam` laid, with its files beside it in `seams/`. A made seam hands the command a sound
+file (wav, mono or stereo, any rate; a little quiet at its head and tail, since it is laid hard against the
+last word or the title card, and as long as the picture, its quiet included), optionally a picture of the same
+length within half a second (16:9 at 1920x1080 or larger, the episode's frame rate or a whole multiple, no
+sound needed), the words as they should be read, and optionally their times (`[{"w", "t0", "t1"}]` in seconds
+from the start of the sound, or captions as `.srt`/`.vtt`). In `out/qc.json` the render lists each under
+`seams`: where it starts, the loudness it came with, the gain it was given, what its stretch of the finished
+mix measures beside the dialogue's (`off`, in LU; more than 1 is flagged), and its picture set against the
+file.
 
 Transcription and erm each run in their
 own venv, because their CUDA wheels do not belong in the system Python. Each

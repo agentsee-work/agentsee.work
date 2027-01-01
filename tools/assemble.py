@@ -334,8 +334,8 @@ def seam_sound(d, it, rec, level, mix_dir):
     sf.write(tmp, x.astype(np.float32), RATE, subtype="FLOAT")
     made = measure(tmp)
     tmp.unlink()
-    if made is None:
-        die(f"{rec['audio']}: nothing in it that a loudness meter can read")
+    if made is None or not math.isfinite(made["lufs"]):
+        die(f"{rec['audio']}: nothing in it that a loudness meter can read; lay the seam again with its sound")
     gain = 0.0 if rec.get("level") == "made" else level - made["lufs"]
     return x * 10 ** (gain / 20), {"made_lufs": made["lufs"], "made_tp": made["tp"], "gain_db": round(gain, 2)}
 

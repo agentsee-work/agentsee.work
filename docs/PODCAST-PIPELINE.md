@@ -225,7 +225,8 @@ an opening the hosts record would come in the same way. `episode.py seam
 <part> --at start|end --audio <wav> [--video <mp4>] --words "..."` lays a
 made one in. It refuses anywhere the proof would: on an episode that is not
 a part, at the start of part one, at the end of the last part. It refuses
-files that do not fit: no sound, more than two channels, a picture that is
+files that do not fit: no sound or a sound track with nothing in it, more
+than two channels, a picture that is
 not 16:9 at 1920x1080 or larger, a frame rate that is not the episode's or
 a whole multiple of it, a picture more than half a second longer or shorter
 than its sound. What fits is brought to what the render needs (the sound to
