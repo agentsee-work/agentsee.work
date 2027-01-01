@@ -62,22 +62,21 @@ from eplib import (
     edl_finalise,
     envelope_db,
     ep_dir,
+    find_phrase,
     hms,
     load_json,
     save_json,
     snap_quiet,
     src_to_out,
+    tok,
     trails_off,
 )
+from eplib import find_quote as quote_in
 
 BUTTON_LEN = 2.7  # 04-button's first phrase; see AGE-62 for why not 5.0
 FILLERS = {"um", "uh", "erm", "er", "hmm", "mm", "mhm", "ah", "uhm", "umm", "uhh", "ehm", "hm", "mmm", "huh"}
 HOP = ENV_HOP / RATE
 REASON = {1: "filler", 2: "stammer", 3: "pause", 4: "chapter", 5: "manual", 7: "um (verbatim)"}
-
-
-def tok(w):
-    return re.sub(r"[^a-z0-9']", "", w.lower())
 
 
 ELONGATED = re.compile(r"^(u+m+|u+h+|e+r+m*|a+h+|h+m+|m+h*m+|e+h+m*)$")
@@ -86,17 +85,6 @@ ELONGATED = re.compile(r"^(u+m+|u+h+|e+r+m*|a+h+|h+m+|m+h*m+|e+h+m*)$")
 def is_filler(w):
     x = tok(w)
     return x in FILLERS or bool(ELONGATED.match(x))
-
-
-def find_phrase(words, phrase, from_end=False):
-    target = [tok(t) for t in phrase.split()]
-    toks = [tok(w["w"]) for w in words]
-    n = len(target)
-    rng = range(len(toks) - n, -1, -1) if from_end else range(0, len(toks) - n + 1)
-    for i in rng:
-        if toks[i : i + n] == target:
-            return i, i + n - 1
-    return None
 
 
 def place_chapter(t, words, window_before=6.0, window_after=25.0, min_gap=0.25):
@@ -1002,28 +990,8 @@ def main():
 
     # ── chapters ──────────────────────────────────────────────────────────
     def find_quote(phrase, near, what):
-        """The word indexes (first, last) of a quoted phrase, matched on
-        one speaker's own run of words so a backchannel from the other
-        person in the middle of it does not break the match."""
-        want = [tok(x) for x in phrase.split() if tok(x)]
-        hits = []
-        for p in m["participants"]:
-            idx = [k for k, w in enumerate(words) if w["spk"] == p["short"]]
-            toks_ = [tok(words[k]["w"]) for k in idx]
-            for k in range(len(toks_) - len(want) + 1):
-                if toks_[k : k + len(want)] == want:
-                    hits.append((idx[k], idx[k + len(want) - 1]))
-        if not hits:
-            die(f"{what}: {phrase!r} is not in the transcript (check transcript/transcript.txt)")
-        if len(hits) > 1:
-            if near is None:
-                die(
-                    f"{what}: {phrase!r} is said {len(hits)} times, at "
-                    + ", ".join(hms(words[h[0]]["t0"]) for h in hits)
-                    + "; quote more of it, or add t0"
-                )
-            hits.sort(key=lambda h: abs(words[h[0]]["t0"] - near))
-        return hits[0]
+        # the matcher every quote goes through (eplib), on this recording's speakers
+        return quote_in(words, [p["short"] for p in m["participants"]], phrase, near, what)
 
     def quietest(t_a, t_b):
         i_a, i_b = max(0, int(t_a / HOP)), min(n, int(t_b / HOP))

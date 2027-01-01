@@ -41,6 +41,27 @@ def load_json(path):
     return json.loads(pathlib.Path(path).read_text())
 
 
+def part_of(d):
+    """The "split" block of the episode at `d` when it is one part of a split recording (split.py), else
+    None: {"of": the parent's slug, "part": k, "parts": N, ...}."""
+    p = pathlib.Path(d) / "episode.json"
+    return (load_json(p).get("split") or None) if p.exists() else None
+
+
+def own_recording(d, stage):
+    """Refuse `stage` for a part. A part has no recording or transcript of its own: its source/, transcript/
+    and erm/ are links into its parent's folder, so ingest, transcribe, fillers and align would write there,
+    and the filler stage does not give the same words twice, which would leave the parts and the round the
+    guest approved on different transcripts."""
+    part = part_of(d)
+    if part:
+        die(
+            f"{pathlib.Path(d).name} is part {part.get('part')} of {part.get('of')} and shares its recording and "
+            f"transcript: {stage} never runs for a part. Run it on {part.get('of')}, which means cutting and "
+            "splitting it again"
+        )
+
+
 def save_json(path, data):
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -443,6 +464,54 @@ def speech_intervals(words, merge_gap=0.3, pad=0.0, limit=None):
         else:
             res.append([a, b])
     return res
+
+
+# ── quoted words ──────────────────────────────────────────────────────────────
+#
+# An editor points at a place in the recording by quoting what was said there: a chapter's first words
+# (chapters.json), a passage to move (moves.json), a phrase to remove (removals.json), the first words of a
+# part (split.py). One matcher for all of them, so the same quote always finds the same word.
+
+
+def tok(w):
+    return re.sub(r"[^a-z0-9']", "", w.lower())
+
+
+def find_phrase(words, phrase, from_end=False):
+    target = [tok(t) for t in phrase.split()]
+    toks = [tok(w["w"]) for w in words]
+    n = len(target)
+    rng = range(len(toks) - n, -1, -1) if from_end else range(0, len(toks) - n + 1)
+    for i in rng:
+        if toks[i : i + n] == target:
+            return i, i + n - 1
+    return None
+
+
+def find_quote(words, speakers, phrase, near, what, more="quote more of it, or add t0"):
+    """The word indexes (first, last) of a quoted phrase, matched on
+    one speaker's own run of words so a backchannel from the other
+    person in the middle of it does not break the match. `speakers` are the short names on the tracks; said
+    more than once, the quote is the one nearest source second `near`, and without `near` it is refused."""
+    want = [tok(x) for x in phrase.split() if tok(x)]
+    hits = []
+    for spk in speakers:
+        idx = [k for k, w in enumerate(words) if w["spk"] == spk]
+        toks_ = [tok(words[k]["w"]) for k in idx]
+        for k in range(len(toks_) - len(want) + 1):
+            if toks_[k : k + len(want)] == want:
+                hits.append((idx[k], idx[k + len(want) - 1]))
+    if not hits:
+        die(f"{what}: {phrase!r} is not in the transcript (check transcript/transcript.txt)")
+    if len(hits) > 1:
+        if near is None:
+            die(
+                f"{what}: {phrase!r} is said {len(hits)} times, at "
+                + ", ".join(hms(words[h[0]]["t0"]) for h in hits)
+                + f"; {more}"
+            )
+        hits.sort(key=lambda h: abs(words[h[0]]["t0"] - near))
+    return hits[0]
 
 
 # ── edit list ─────────────────────────────────────────────────────────────────
