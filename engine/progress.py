@@ -108,8 +108,15 @@ def steps(c, g):
     gid, signed = g["id"], g["signed_version"]
     out = []
     b = schedule.current(c, gid)
-    rows = review.of_guest(c, gid) if signed else []  # a round to review means the recording happened
-    recorded = min(r["seen_at"] for r in rows) if rows else None  # when the recording is known to have been
+    every = review.of_guest(c, gid) if signed else []  # a round to review means the recording happened
+    recorded = min(r["seen_at"] for r in every) if every else None  # when the recording is known to have been
+    # What the guest is shown of them. A recording going out in parts is one thing, and nothing at all until a
+    # host has sent it; the whole recording is not counted beside its parts (parts.py).
+    rows, mine = every, []
+    if any(review.is_part(r) for r in every):
+        import parts  # it reads this module for its numbers
+
+        rows, mine = parts.listed(c, gid, every), parts.shown(c, g, every)
     if not recorded and b and b["state"] == "booked" and not schedule.upcoming(b):
         recorded = b["start_at"]  # the booked time has passed
     if signed:
@@ -171,7 +178,7 @@ def steps(c, g):
                 since=b["created_at"],
             )
         )
-    elif rows:
+    elif every:
         out.append(_step("time", "done", "Recorded", since=recorded))
     elif signed:
         last = schedule.latest(c, gid)
@@ -188,7 +195,14 @@ def steps(c, g):
         )
     else:
         out.append(_step("time", "locked", "After the release."))
-    if rows:
+    if mine:
+        st = parts.step(c, g, rows, mine)
+        out.append(
+            _step(
+                "review", st["state"], st["line"], st.get("act"), st.get("todo"), st.get("since"), href=st.get("href")
+            )
+        )
+    elif rows:
         out.append(_review(c, gid, rows))
     else:
         out.append(_step("review", "locked", "After the recording."))
@@ -215,6 +229,8 @@ def rest(w):
     by = w["by"]
     if by["review"]["state"] == "done":
         return "All done", "James and Abrar take it from here; the published episode carries the number they give it."
+    if by["review"]["state"] == "waiting":  # a recording in parts that is with the hosts again (parts.step)
+        return "Nothing for you just now", f"{by['review']['line']}."
     if by["time"]["state"] == "waiting":
         return "Nothing for you just now", "James and Abrar are answering the times you gave; you will hear by email."
     if by["time"]["state"] == "done" and by["time"]["line"].startswith("Booked for "):

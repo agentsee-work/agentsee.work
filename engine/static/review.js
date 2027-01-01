@@ -2,6 +2,31 @@
 // note's field, and a note's time seeks the player. The listeners sit on the
 // document, so the notes section office.js puts back in place keeps them.
 // Without script the field is typed by hand and the button stays hidden.
+//
+// A recording going out in parts (engine/parts.py) has a player to a part and
+// one to each join between parts, none of them the note's player. Their
+// captions start on for the same reason, and a join's player is held to its
+// stretch of the part (data-from, data-to, in seconds): it starts there, stops
+// at the end of it, and starts there again. The address carries the same
+// stretch as a media fragment, which is all there is without script.
+(function () {
+  "use strict";
+  var players = document.querySelectorAll("video.episode:not([data-episode])");
+  Array.prototype.forEach.call(players, function (video) {
+    var caps = video.querySelector("track[kind=captions]");
+    if (caps && caps.track && caps.track.mode !== "showing") caps.track.mode = "showing";
+    if (!video.hasAttribute("data-from")) return;
+    var from = +video.getAttribute("data-from"), to = +video.getAttribute("data-to");
+    if (!(to > from)) return;
+    video.addEventListener("play", function () {
+      if (video.currentTime < from - 1 || video.currentTime >= to - 0.3) video.currentTime = from;
+    });
+    video.addEventListener("timeupdate", function () {
+      if (!video.paused && video.currentTime >= to) video.pause();
+    });
+  });
+})();
+
 (function () {
   "use strict";
   var video = document.querySelector("video[data-episode]");

@@ -543,6 +543,20 @@ def _review(name):  # the review's turns (review.py): noted, cut, approved, host
 JOBS.update({k: _review(k) for k in ("round", "noted", "cut", "approved", "host_approved")})
 
 
+def _parts(name):  # a recording going out in parts (parts.py): held, sent, approved, refused, host_approved
+    def job(env, a, c=None):
+        import parts
+
+        return getattr(parts, f"job_{name}")(env, a, c)
+
+    return job
+
+
+JOBS.update(
+    {k: _parts(k) for k in ("split_held", "split_sent", "split_approved", "split_refused", "split_host_approved")}
+)
+
+
 def _seymour(env, a, c=None):  # a guest's claim on one of Seymour's poses or chains (seymour.py)
     import seymour
 

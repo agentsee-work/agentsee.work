@@ -174,6 +174,34 @@ details.before summary { cursor: pointer; font-family: var(--mono); font-size: .
 .note-form .at { width: 7rem; font-family: var(--mono); }
 .hosts { max-width: 44rem; padding-left: 1.2rem; line-height: 1.5; }
 
+/* A recording going out in parts (engine/parts.py), on the guest host and on the engine: what is new is marked
+   and carries its own tick, which belongs to the signing form at the foot wherever it sits on the page; a join
+   between parts is set off with its own player; a clip from before says what was chosen then. */
+.isnew { display: inline-block; font-family: var(--mono); font-size: .68rem; font-weight: 400; letter-spacing: .08em;
+  text-transform: uppercase; line-height: 1.3; color: var(--paper); background: var(--signal); padding: .05rem .4rem;
+  border-radius: 2px; margin-right: .3rem; vertical-align: .1em; }
+.newthing { display: flex; gap: .6rem; align-items: baseline; max-width: 44rem; box-sizing: border-box; margin: .7rem 0;
+  padding: .6rem .8rem; border: var(--hairline); border-left: 3px solid var(--signal); border-radius: 2px; font: inherit;
+  letter-spacing: 0; text-transform: none; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+label.newthing { cursor: pointer; }
+.newthing input, .choose input, .wrongs input, label.sure input { flex: none; width: auto; margin: 0; }
+.seam { max-width: 44rem; margin: 1.4rem 0; padding: .1rem 0 .1rem 1rem; border-left: 3px solid var(--signal); }
+.seam h3 { font-size: 1rem; line-height: 1.35; margin: .2rem 0 .6rem; }
+.seam blockquote, .consent blockquote, .engine-section > blockquote, .hosts blockquote { max-width: 42rem; margin: .7rem 0;
+  padding-left: .9rem; border-left: 3px solid var(--hair); font-style: italic; line-height: 1.5; }
+.generated { max-width: 44rem; box-sizing: border-box; font-size: .95rem; line-height: 1.45; padding: .5rem .7rem;
+  background: var(--paper-2); border-radius: 4px; }
+.clipstate { display: block; color: var(--ink-2); margin-top: .2rem; }
+.choose { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin-top: .35rem; }
+.choose label, .wrongs label, label.sure { display: flex; gap: .5rem; align-items: baseline; font: inherit; letter-spacing: 0;
+  text-transform: none; color: var(--ink); margin: .4rem 0; line-height: 1.4; cursor: pointer; }
+.choose label { margin: 0; }
+.wrongs { max-width: 44rem; margin: .6rem 0; }
+.consent { max-width: 44rem; box-sizing: border-box; margin: 0 0 1.4rem; padding: .7rem 1rem; border: 1px solid var(--signal);
+  border-radius: 2px; }
+.consent p { margin: .3rem 0; }
+.gap b { color: var(--signal); }
+
 /* A Seymour of their own (engine/seymour.py): the board of the eye's poses and chains a guest, or a host,
    claims one from. Each option is a tile with the face (assets/seymour-face.css and .js draw and move it),
    its name and its note; a taken one carries its owner's name and cannot be chosen. Three across on a phone. */

@@ -53,6 +53,7 @@ import ledger
 import linear
 import mail
 import pages
+import parts
 import progress
 import release
 import remind
@@ -309,6 +310,10 @@ def announce(c, g, row, who="worker"):
     unsigned, so their page would not show it) is not, and the hosts are told why. A mail that fails is tried
     again on later passes, review.TRIES times in all, before the hosts are told it did not go."""
     key, gid = review.ready_kind(row), g["id"]
+    # One part of a recording in parts is never announced by itself, and neither is a recording whose parts
+    # its guest has been sent: the split is said once, for all of it, when a host sends it (`send_split`).
+    if not any(r["slug"] == row["slug"] for r in review.listed(c, gid)):
+        return False
     if (
         _announced(c, gid, key)
         or review.approval(c, gid, row)
@@ -365,6 +370,112 @@ def announce(c, g, row, who="worker"):
     return True
 
 
+def split_letter(c, g, s, again=False):
+    """The subject and text of the one mail that says an episode is going out in parts: sent when a host
+    sends the split, never by the worker."""
+    words = parts.in_parts(s)
+    seen = parts.look(c, g, s)
+    if any(p["carried"] for p in seen["parts"]):
+        lead = (
+            f"Your episode runs long enough to be more than one, so James and Abrar would like to put it out {words}. "
+            "What you approved has not changed. The page below shows what is new: where each part begins and ends, "
+            "each part's title and summary, the join between the parts, and the new clips. Each is approved on its "
+            "own, and you sign once at the end."
+        )
+    else:
+        lead = (
+            f"Your episode runs long enough to be more than one, so James and Abrar would like to put it out {words}. "
+            "Each part is on the page below to watch, with its title and summary, the join between the parts, and "
+            "its clips. Each is approved on its own, and you sign once at the end."
+        )
+    if again:
+        subject = f"Your AgentSee episode {words}: it is here again"
+        lead = f"Your episode {words} has changed since you last saw it, and is here again. " + lead.split(". ", 1)[1]
+    else:
+        subject = f"Your AgentSee episode is going out {words}"
+    return subject, remind.compose(
+        [
+            f"Hello {g['name'].split()[0]},",
+            lead,
+            f"    https://{HOST}{parts.address(g['id'], s['of'])}",
+            "Nobody outside AgentSee has seen it, and nothing goes out until you have approved it. If something is "
+            "not right, the page has a place to say so instead of signing; James and Abrar change it and it comes "
+            "back to you.",
+            "If anything is unclear or in the way, reply to this message; it reaches James and Abrar.",
+            remind.FOOT.format(host=HOST),
+        ]
+    )
+
+
+def send_split(c, g, of, who, ip=None, ua=None, client=None):
+    """A host sends a recording in parts to its guest (parts.send): their page opens for the rounds in hand,
+    and the one mail goes, for the split and not for each part; the hosts get their note and the issue its
+    comment. Returns the sentence for the host who pressed it. A mail that fails leaves the page open and is
+    said; sending again writes again."""
+    s, st, again = parts.send(c, g, of, who, ip, ua, client)
+    subject, text = split_letter(c, g, s, again)
+    ok = _mail(c, who, g, subject, f"split:{parts.held_key(s)}", text)
+    why = None if ok else "the mail failed; Health has the failure"
+    parts.mailed(c, st["sent"], ok, why)
+    page = f"https://{ENGINE}{parts.address(g['id'], s['of'], host=True)}"
+    told = f"{g['name']} was written to at {g['address']}." if ok else f"{g['name']} was not written to: {why}."
+    review._mail_hosts(
+        c,
+        g,
+        f"{s['of']} {parts.in_parts(s)} was sent to {g['name']}",
+        remind.compose(
+            [
+                f"{host_name(who)} sent {s['of']} {parts.in_parts(s)} ({parts.rounds_said(s)}) to {g['name']}. {told}",
+                f"Their page asks for each new thing and one signature. Nothing goes out until "
+                f"{g['name'].split()[0]} and both of you have approved it. The split's page:",
+                f"    {page}",
+            ]
+        ),
+    )
+    tell(
+        c,
+        g,
+        "split_sent",
+        who,
+        of=s["of"],
+        parts=s["n"],
+        rounds=parts.rounds_said(s),
+        again=again,
+        mailed=ok,
+        why=why,
+        page=page,
+    )
+    if ok:
+        return f"Sent to {g['address']}: {s['of']} {parts.in_parts(s)}. Their page is open."
+    return f"Their page is open, but the mail to {g['address']} did not go; Health has the failure. Send it again."
+
+
+def hold(c, g, s, who="worker"):
+    """A recording whose parts are all in the archive, said once to the hosts and to the issue, and to nobody
+    else: it is held until one of them sends it. Returns True when it was said now."""
+    if not parts.news(c, g, s):
+        return False
+    page = f"https://{ENGINE}{parts.address(g['id'], s['of'], host=True)}"
+    gap = parts.consent_gap(c, g)
+    ledger.event(c, "split:held", who, detail={"key": parts.held_key(s), "of": s["of"]}, guest=g["id"])
+    review._mail_hosts(
+        c,
+        g,
+        f"{s['of']} {parts.in_parts(s)} is up for your review, held ({g['name']})",
+        remind.compose(
+            [
+                f"{s['of']} is in the archive {parts.in_parts(s)} ({parts.rounds_said(s)}). They are held: "
+                f"{g['name']} has not been told, and hears nothing until one of you sends the split from its page.",
+                *([gap] if gap else []),
+                "Every part at once, as they will be shown it:",
+                f"    {page}",
+            ]
+        ),
+    )
+    tell(c, g, "split_held", who, of=s["of"], parts=s["n"], rounds=parts.rounds_said(s), gap=gap, page=page)
+    return True
+
+
 def rounds(c, who="worker", log=None, client=None):
     """The worker's look for review rounds (review.py): each guest's records under `guests/<id>/episodes/`
     read from the archive into the ledger, one review to an episode, and a round nobody has been told about
@@ -376,7 +487,12 @@ def rounds(c, who="worker", log=None, client=None):
     try:
         client = client or archive.Client()
         for g in c.execute("SELECT * FROM guest WHERE state!='revoked' ORDER BY created_at").fetchall():
-            for row in review.fetch(c, g, client, strict=True):
+            rows = review.fetch(c, g, client, strict=True)
+            if any(review.is_part(r) for r in rows):  # a recording in parts: held, and said to the hosts alone
+                for s in parts.splits(c, g["id"], rows):
+                    if hold(c, g, s, who):
+                        log(f"review: {s['of']} {parts.in_parts(s)} is in for {g['name']}, held")
+            for row in rows:
                 if review.approval(c, g["id"], row):
                     continue
                 found["rounds"] += 1
@@ -902,14 +1018,15 @@ def get(h, c, path, q):
     if path == "/review":
         if not g:
             return h.redirect("/")
-        return step_page(h, c, g, "review", review.review_page(c, g, slug=q.get("e")))  # one episode's, or theirs
+        # one episode's, or theirs; or the page of a recording going out in parts (`s`)
+        return step_page(h, c, g, "review", parts.review_page(c, g, slug=q.get("e"), of=q.get("s")))
     if path == "/review/captions.vtt":  # the round's captions, for the player's track (review.captions_vtt)
-        vtt = review.captions_vtt(review.the_one(c, g["id"], q.get("e"))) if g else None
+        vtt = review.captions_vtt(parts.theirs(c, g["id"], q.get("e"))) if g else None
         return h.send(200, vtt, "text/vtt; charset=utf-8", "private, no-store") if vtt else not_found(h)
     if path == "/review/approval.html":  # their copy: of the episode named, or the latest they signed
         a = review.approval(c, g["id"], slug=q.get("e")) if g else None
         if not a:
-            return h.redirect(review.address(c, g["id"], q.get("e")) if g else "/")
+            return h.redirect(parts.back(c, g["id"], q.get("e")) if g else "/")
         name = f'attachment; filename="agentsee-approval-round-{a["round"]}.html"'
         return h.send(
             200,
@@ -991,6 +1108,8 @@ def get(h, c, path, q):
         "/review/note",
         "/review/cut",
         "/review/approve",
+        "/review/split/approve",
+        "/review/split/refuse",
         "/seymour/claim",
     ):
         return h.redirect("/")
@@ -1212,19 +1331,19 @@ def post(h, c, path, form, files=None):
             return h.redirect("/")
         slug = form.get("slug")  # the episode the form was on; none from a page made when a guest had one
         try:  # a note is sent as it is made: to the archive, to the hosts by mail, to the issue
-            told = review.add_note(c, g, slug, form.get("text"), form.get("at"))
+            told = review.add_note(c, g, parts.guard(c, g["id"], slug), form.get("text"), form.get("at"))
             tell(c, g, "noted", s["address"], **told)
         except review.ReviewError as e:
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
-            return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400, slug=slug))
+            return step_page(h, c, g, "review", parts.review_page(c, g, str(e), 400, slug=slug))
         mirror(c, g["id"])
         if live(h):
             row = review.current(c, g["id"], told["slug"])
             return answer(
                 h, 200, ok=True, sections=[{"id": "notes", "html": review.notes_body(c, g, row, idea.word("Sent."))}]
             )
-        return h.redirect(review.address(c, g["id"], told["slug"], anchor="notes"))
+        return h.redirect(parts.back(c, g["id"], told["slug"], anchor="notes"))
     if path == "/review/cut":
         g, s = current(c, h)
         if not g:
@@ -1236,12 +1355,12 @@ def post(h, c, path, form, files=None):
         except review.ReviewError as e:
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
-            return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400))
+            return step_page(h, c, g, "review", parts.review_page(c, g, str(e), 400))
         mirror(c, g["id"])
         if live(h):
             row = review.current(c, g["id"], told["slug"])
             return answer(h, 200, ok=True, sections=[{"id": "notes", "html": review.notes_body(c, g, row)}])
-        return h.redirect(review.address(c, g["id"], told["slug"], anchor="notes"))
+        return h.redirect(parts.back(c, g["id"], told["slug"], anchor="notes"))
     if path == "/seymour/claim":  # a claim, or a swap when they hold one: from the review's section or their page
         g, s = current(c, h)
         if not g:
@@ -1257,13 +1376,13 @@ def post(h, c, path, form, files=None):
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
             if back == "review":
-                return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400, slug=slug))
+                return step_page(h, c, g, "review", parts.review_page(c, g, str(e), 400, slug=slug))
             return page(h, *seymour.office_page(c, g, str(e), 400))
         mirror(c, g["id"])
         if live(h):
             html = seymour.guest_section(c, g, idea.word(f"The {kind} {name} is yours."), back, slug)
             return answer(h, 200, ok=True, sections=[{"id": "seymour", "html": html}])
-        return h.redirect(review.address(c, g["id"], slug, anchor="seymour") if back == "review" else "/seymour")
+        return h.redirect(parts.back(c, g["id"], slug, anchor="seymour") if back == "review" else "/seymour")
     if path == "/review/approve":
         g, s = current(c, h)
         if not g:
@@ -1272,13 +1391,13 @@ def post(h, c, path, form, files=None):
             why = "Draw your signature in the box, or choose a photo of it"
             if live(h):
                 return answer(h, 400, ok=False, error=why)
-            return step_page(h, c, g, "review", review.review_page(c, g, why, 400, slug=form.get("slug")))
+            return step_page(h, c, g, "review", parts.review_page(c, g, why, 400, slug=form.get("slug")))
         try:
             a, keys, sent = review.approve(c, g, form, ip, ua)  # of the episode the form names
         except review.ReviewError as e:
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
-            return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400, slug=form.get("slug")))
+            return step_page(h, c, g, "review", parts.review_page(c, g, str(e), 400, slug=form.get("slug")))
         row = review.current(c, g["id"], a["slug"])
         tell(
             c,
@@ -1294,6 +1413,79 @@ def post(h, c, path, form, files=None):
         )
         mirror(c, g["id"])
         back = review.address(c, g["id"], a["slug"], anchor="approve")
+        if live(h):
+            return answer(h, 200, ok=True, go=back)
+        return h.redirect(back)
+    if path == "/review/split/approve":  # every part of a recording in parts, with one signature (parts.sign)
+        g, s = current(c, h)
+        if not g:
+            return h.redirect("/")
+        of = form.get("of")
+        try:
+            if form.get("strokes", "0") == "0" or not form.get("signature"):
+                raise parts.PartsError("Draw your signature in the box, or choose a photo of it")
+            sp, done, keys, sent = parts.sign(c, g, form, ip, ua)
+        except review.ReviewError as e:
+            if live(h):
+                return answer(h, 400, ok=False, error=str(e))
+            return step_page(h, c, g, "review", parts.review_page(c, g, str(e), 400, of=of))
+        tell(
+            c,
+            g,
+            "split_approved",
+            s["address"],
+            gid=g["id"],
+            of=sp["of"],
+            parts=sp["n"],
+            rounds=", ".join(f"{a['slug']} round {a['round']}" for a in done),
+            vetoed=[f for a in done for f in json.loads(a["vetoed"])],
+            copies=[k["json"] for k in keys.values() if k.get("json")],
+        )
+        mirror(c, g["id"])
+        back = parts.address(g["id"], sp["of"], anchor="approve")
+        if live(h):
+            return answer(h, 200, ok=True, go=back)
+        return h.redirect(back)
+    if path == "/review/split/refuse":  # a new thing is not right, or the split itself: the hosts hear (parts.refuse)
+        g, s = current(c, h)
+        if not g:
+            return h.redirect("/")
+        of = form.get("of")
+        try:
+            told = parts.refuse(c, g, form, ip, ua)
+        except review.ReviewError as e:
+            if live(h):
+                return answer(h, 400, ok=False, error=str(e))
+            return step_page(h, c, g, "review", parts.review_page(c, g, str(e), 400, of=of))
+        page_ = f"https://{ENGINE}{parts.address(g['id'], told['of'], host=True)}"
+        what = "would rather it went out whole" if told["whole"] else "says something is not right"
+        review._mail_hosts(
+            c,
+            g,
+            f"{g['name']} {what}: {told['of']} in {told['parts']} parts",
+            remind.compose(
+                [
+                    f"{g['name']} did not sign {told['of']} in {told['parts']} parts ({told['rounds']}). In their words:",
+                    "    " + told["text"].replace("\n", "\n    "),
+                    *(["Not right: " + "; ".join(told["items"]) + "."] if told["items"] else []),
+                    (
+                        "They would rather the episode went out whole. "
+                        + (
+                            "It stands as they approved it, and is listed in their office again."
+                            if told["stands"]
+                            else "They have not approved it whole."
+                        )
+                    )
+                    if told["whole"]
+                    else "Their page waits. It asks them again when one of you sends the split again, after a new "
+                    "round of the part or as it stands.",
+                    f"    {page_}",
+                ]
+            ),
+        )
+        tell(c, g, "split_refused", s["address"], page=page_, **told)
+        mirror(c, g["id"])
+        back = parts.back(c, g["id"], told["of"]) if not told["stands"] else "/review"
         if live(h):
             return answer(h, 200, ok=True, go=back)
         return h.redirect(back)
@@ -1448,7 +1640,7 @@ def guest_page(c, gid, csrf, msg=None, who=None):
             + (f"; run-sheet drafted {esc(when(g['brief_at']))}" if g["brief"] else "; no draft yet")
             + (f"; shown as {esc(g['shown_name'])}, {esc(g['tz'] or 'no time zone')}" if g["shown_name"] else ""),
         ),
-        ("Review", review.host_line(c, gid)),
+        ("Review", "<br>".join(x for x in (review.host_line(c, gid), parts.host_line(c, g)) if x)),
         ("Seymour", seymour.host_fact(c, g)),
     ]
     if g["revoked_at"]:

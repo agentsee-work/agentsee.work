@@ -231,9 +231,18 @@ def letter(c, g, stage_, since, n, w, host, inviter=None, by=None):
         ]
     else:
         left = review.waiting(c, g["id"])
-        if len(left) > 1:
+        more, split = 0, None  # a recording going out in parts that waits for them: one thing, in its own words
+        if any(review.is_part(r) for r in review.of_guest(c, g["id"])):
+            import parts  # it builds on the modules this one reads
+
+            more, split = parts.reminder(c, g, date, url)
+        if split:
+            subject, body = split
+            opener = f"A note from {by}, in case it helps." if by else SECOND if n >= 2 else FIRST
+            return subject, compose([f"Hello {name},", opener, *body, HELP, FOOT.format(host=host)])
+        if len(left) + more > 1:
             body = [
-                f"{progress.number(len(left)).capitalize()} episodes of yours are ready, the first since {date}: "
+                f"{progress.number(len(left) + more).capitalize()} episodes of yours are ready, the first since {date}: "
                 "each with its clips, to watch, note and approve. Nothing of one goes out until you have approved "
                 "it, so they wait on you.",
                 url,

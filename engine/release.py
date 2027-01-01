@@ -115,8 +115,9 @@ def latest(c):
     return c.execute("SELECT * FROM release_version ORDER BY n DESC LIMIT 1").fetchone()
 
 
-def add(c, text, who, source=None, client=None):
-    """The next version, from its text; nothing a guest sees until both hosts sign it."""
+def add(c, text, who, source=None, client=None, in_parts=False):
+    """The next version, from its text; nothing a guest sees until both hosts sign it. `in_parts` says the
+    text carries a guest's consent in advance to the recording going out in several parts (AGE-170)."""
     text = clean(text)
     if len(text) < 200:
         raise ReleaseError("that is not the release: fewer than 200 characters")
@@ -129,6 +130,28 @@ def add(c, text, who, source=None, client=None):
         (n, sha(text), title_of(text), text, who, ledger.now(), source),
     )
     ledger.event(c, "release:version", who, detail={"version": n, "sha256": sha(text), "source": source})
+    if in_parts:
+        return set_in_parts(c, n, True, who, client)
+    mirror_version(c, n, client)
+    return version(c, n)
+
+
+def in_parts(c, n):
+    """Whether version `n` carries consent in advance to a recording going out in parts. A guest who signed a
+    version that does not reads the consent sentence on the page for the parts instead (parts.py); no
+    version at all, or one nobody marked, does not."""
+    v = version(c, n) if n else None
+    return bool(v and v["in_parts"])
+
+
+def set_in_parts(c, n, yes, who, client=None):
+    """Mark a version as carrying the clause, or as not carrying it (`engine.py release add --in-parts`,
+    `release parts <n>`). It is a fact about the text, recorded with who said so; the text and its hash, which
+    are what the signatures are of, do not change."""
+    if not version(c, n):
+        raise ReleaseError(f"there is no version {n}")
+    c.execute("UPDATE release_version SET in_parts=? WHERE n=?", (1 if yes else 0, n))
+    ledger.event(c, "release:in-parts", who, detail={"version": n, "in_parts": bool(yes)})
     mirror_version(c, n, client)
     return version(c, n)
 
@@ -164,6 +187,7 @@ def mirror_version(c, n, client=None):
         "created_by": v["created_by"],
         "created_at": v["created_at"],
         "source": v["source"],
+        "in_parts": bool(v["in_parts"]),
         "signed": {r["host"]: {"at": r["at"], "address": r["address"], "ip": r["ip"]} for r in host_signatures(c, n)},
     }
     _put(c, client, f"release/v{n}.md", v["text"].encode("utf-8"), "text/markdown; charset=utf-8")

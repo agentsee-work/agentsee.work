@@ -36,6 +36,7 @@ import idea
 import ledger
 import linear
 import mail
+import parts
 import publish
 import release
 import review
@@ -980,8 +981,11 @@ class App(BaseHTTPRequestHandler):
                 g = guests.guest(c, m.group(1))
                 if not g:
                     return self.fail(404, "No such guest")
-                host = guests.host_name(self.who())  # one episode's (?e=), the guest's only one, or the list
-                return self.html(*review.host_review_page(c, g, host, CSRF, q.get("msg"), slug=q.get("e")))
+                # one episode's (?e=), the guest's only one, or the list; or a recording in parts, whole (?s=)
+                host = guests.host_name(self.who())
+                return self.html(
+                    *parts.host_review_page(c, g, host, CSRF, q.get("msg"), slug=q.get("e"), of=q.get("s"))
+                )
             m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/captions\.vtt", path)
             if m:  # the round's captions, for the player's track on a host's page
                 vtt = review.captions_vtt(review.the_one(c, m.group(1), q.get("e")))
@@ -1106,6 +1110,34 @@ class App(BaseHTTPRequestHandler):
                 except ValueError as e:
                     msg = str(e)
                 return self.redirect(f"/guests/{g['id']}?" + urllib.parse.urlencode({"msg": msg}))
+            m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/split/(send|approve|force)", path)
+            if m:  # a recording in parts: a host sends it to its guest, or approves every part of it (parts.py)
+                g = guests.guest(c, m.group(1))
+                if not g:
+                    return self.fail(404, "No such guest")
+                host, what, of = guests.host_name(who), m.group(2), form.get("s")
+                ip, ua = guests.client_ip(self), self.headers.get("User-Agent", "")
+                try:
+                    if what == "send":
+                        if form.get("sure") != "yes":
+                            raise parts.PartsError("Tick the box to send it: the guest is written to at once")
+                        msg = guests.send_split(c, g, of, who, ip, ua)
+                    else:
+                        if what == "force":  # their approval stands for the hosts', without the one away
+                            told = parts.force_as_host(c, g, of, host, who, ip)
+                        else:
+                            told = parts.approve_as_host(c, g, of, host, who, ip, ua)
+                        guests.tell(c, g, "split_host_approved", who, **told)
+                        msg = (
+                            f"Went ahead without {' and '.join(told['without'])}"
+                            if told["without"]
+                            else f"Approved as {host}: {told['rounds']}"
+                        )
+                except review.ReviewError as e:
+                    msg = str(e)
+                guests.mirror(c, g["id"])
+                back = {"s": of, "msg": msg} if of else {"msg": msg}
+                return self.redirect(f"/guests/{g['id']}/review?" + urllib.parse.urlencode(back) + "#split")
             m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/(note|cut|approve|force)", path)
             if m:  # a host's note, their word on its cut, or their approval of the round (review.py)
                 g = guests.guest(c, m.group(1))
