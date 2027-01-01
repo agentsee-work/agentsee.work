@@ -210,7 +210,14 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    parent's slug. A recording with no guest, and one split before its guest
    ever reviewed it, go the same way: the proof says "unreviewed", the
    parts are reviewed in full where there is a guest, and nothing is
-   carried.
+   carried. A part's guests are the recording's too: one that names no
+   guest while the recording has one is refused until the guest is named
+   in the part's episode.json and has reviewed it. After a guest signs a
+   new round of an approved episode, `stage` refuses ("approve again") and
+   `approve` again is the answer. To go back to one episode,
+   `./tools/episode.py split <slug> --undo`: it is refused while a part is
+   approved, staged or with a guest, says what to do first, and removes no
+   folder. Ask the user before running it.
 
 10. **Report** what was rendered, the measured numbers, the release's
    warnings, and anything the transcript suggests should be re-cut. Do not

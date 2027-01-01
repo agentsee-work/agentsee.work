@@ -234,8 +234,26 @@ refusal is:
   refusal of the split itself (`guest:split:refused` with `whole`) that is
   later in the event log than their last signature on any part of that
   recording refuses every part of it, the ones they signed before
-  included, until they sign again. A part already in the ledger is not
-  looked at again; hold its plan.
+  included, until they sign again (`arrive.said_whole`). A part already
+  in the ledger is not looked at by a pass, so it is stopped where it is
+  when they say so (`arrive.guest_said_whole`, from
+  `/review/split/refuse`): a confirmed plan is held, "Confirm the plan"
+  and `engine.py confirm` refuse it with the guest's name and the day
+  until they approve the parts again (the episode's page says so in
+  place of the button), and the hosts' mail about the
+  refusal names each such part, whether its confirmation was taken back
+  and how many of its posts are already out. Nothing is taken out of a
+  plan and nothing a platform has is taken down: that is the hosts' to
+  decide.
+- Everyone this engine knows as a guest of the recording is among the
+  approvals the part was approved with (`arrive.check_record`,
+  `guests_known`): a guest with a review of the recording or of any of
+  its parts in the ledger, one the parts were sent to, or one named by a
+  part of it already here. A part whose approved record leaves one out
+  is refused, and "Publish its files" refuses it too, before a file is
+  put. The engine cannot know a guest nobody ever named to it; the
+  workstation reads the recording's own `episode.json` for that, and what
+  it finds reaches the engine in the approved record.
 - The approval of the whole recording the part's approval cites
   (`split.parent`: the archive key, the hash of its bytes, the hash of the
   review record it signed) is one this engine took: an `approval` row for
@@ -243,9 +261,12 @@ refusal is:
   that time, and a copy in the archive with exactly the cited bytes, under
   the episode's folder or the old address. An approval shown as
   `unchanged` that cites nothing is refused, and so is one whose
-  recording has gone for review again since. A part shown in full cites
-  nothing and needs nothing (a recording split before it was reviewed; a
-  part cut since).
+  recording has gone for review again since. A part shown in full (a
+  recording split before it was reviewed; a part cut since) cites nothing
+  and needs nothing: `parts.sign` writes its `split.parent` with the
+  recording and its round and no approval, and the citation is asked
+  only of a part shown as unchanged, so the copy of the whole
+  recording's approval can be gone and such a part still comes in.
 - A part is never released before the part ahead of it, and the numbers of
   a recording's parts follow the order they go out in (`arrive.order`).
   Each part a pass would bring in is read against the recording's other
@@ -259,8 +280,12 @@ refusal is:
   **waits** (`arrive.held_back`), because it would otherwise be planned,
   and could be confirmed and sent, with nothing to say the part before it
   ever goes out. It comes in when the part ahead does, or on "Bring it in".
-- The recording itself, staged whole before it was split and still in the
-  archive, is refused while any of its parts is here or coming.
+- A recording goes out whole or in parts, never both, and the ledger is
+  asked as well as the pass. The recording itself, staged whole before it
+  was split and still in the archive, is refused while any of its parts
+  is here or coming; and a part is refused while the recording is in the
+  ledger whole. No button takes an episode out of the ledger, so the
+  second is settled by hand.
 
 The hosts' own recording in parts has no guest, so only the order applies.
 An episode that is not a part, and any approval made before this, is
