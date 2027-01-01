@@ -9052,6 +9052,12 @@ class PartsTest(unittest.TestCase):
             self.assertIn('<p class="part">Part 1 of 2</p>', drawn, kind)
             self.assertNotIn("{signal}", drawn, "the mark's colour is the theme's")
             self.assertIn(show.THEMES["noir"]["signal"], drawn)
+            # a guest's pose or none: the part is drawn the same on the hosts' own recording and on a guest's
+            self.assertIn(
+                '<p class="part">Part 1 of 2</p>', show.build(kind, "noir", title, "wry", part="Part 1 of 2")[0]
+            )
+        hosts_own = show.build("titlecard", "noir", title, None, number=11, part="Part 1 of 2")[0]
+        self.assertIn(f'<p class="part">Part 1 of 2</p>\n<p class="hosts">{show._esc(show.HOSTS)}</p>', hosts_own)
         for kind in ("chapter", "endcard", "clip"):  # these name no episode, so they say nothing of its part
             self.assertEqual(
                 show.build(kind, "noir", "Keys", None, number=2, part="Part 1 of 2")[0],
