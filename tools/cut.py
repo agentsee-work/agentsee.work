@@ -267,13 +267,20 @@ def main():
         for it in edl["items"]:
             if it["type"] == "src":
                 print(f"  {hms(it['out'])}  src {hms(it['t0'])} - {hms(it['t1'])}  ({it['t1'] - it['t0']:.2f}s)")
+            elif it["type"] == "seam":
+                print(f"  {hms(it['out'])}  seam {it['dur']}s  {it.get('speaker') or ''}: {it.get('words') or ''}")
             else:
                 print(f"  {hms(it['out'])}  card {it['dur']}s  {it['title']}")
         s = edl["stats"]
+        # a part's edit was written by split.py, which counts the cuts it carried by their reason
+        if "cuts" in s:
+            counts = ", ".join(f"{n} {why}" for why, n in s["cuts"].items()) or "no cuts"
+        else:
+            counts = f"{s['fillers']} fillers, {s['stammers']} stammers, {s['pauses']} pauses"
         print(
             f"  {hms(edl['duration'])}  end  ({edl['duration']:.1f}s from "
-            f"{edl['source_seconds']:.1f}s: {s['fillers']} fillers, {s['stammers']} stammers, "
-            f"{s['pauses']} pauses, {edl['removed_seconds']:.1f}s removed in {len(edl['removed'])} cuts)"
+            f"{edl['source_seconds']:.1f}s: {counts}, "
+            f"{edl['removed_seconds']:.1f}s removed in {len(edl['removed'])} cuts)"
         )
         return 0
 
@@ -1333,6 +1340,16 @@ def main():
         edl["by_request"] = [{"t0": round(t0_, 3), "t1": round(t1_, 3), "what": what} for t0_, t1_, what in manual] + [
             {"t0": round(t0_, 3), "t1": round(t1_, 3), "what": what, "keep": True} for t0_, t1_, what in keeps
         ]
+    # A part's seams are not the recording's and not the cutter's to lose: they are laid into the new
+    # edit as they were into the old (seam.py), and the chapters move with them.
+    from seam import into_edl
+    from seam import load as seams_of
+
+    laid = seams_of(d)
+    if laid:
+        into_edl(edl, laid)
+        duration, out_chapters = edl["duration"], edl["chapters"]
+        print("  seams laid again: " + ", ".join(f"{r['at']} ({r['dur']:.1f}s)" for r in laid))
     save_json(edl_path, edl)
 
     print(f"{edl_path.relative_to(ROOT) if edl_path.is_relative_to(ROOT) else edl_path}")

@@ -21,7 +21,7 @@ The podcast pipeline, one tool per stage, driven by `episode.py`:
 
 | | |
 |---|---|
-| `episode.py` | One episode start to finish: `new` writes episode.json and ingests, `run` does the rest, `split` makes several episodes of one recording; `review`, `notes`, `approve` and `stage` take it through the guest's office to the archive, from where a host publishes its public files on the engine. |
+| `episode.py` | One episode start to finish: `new` writes episode.json and ingests, `run` does the rest, `split` makes several episodes of one recording and `seam` lays what joins them into a part; `review`, `notes`, `approve` and `stage` take it through the guest's office to the archive, from where a host publishes its public files on the engine. |
 | `ingest.py` | A folder of Riverside track downloads (or an old timeline package) → `manifest.json`: who is on which track, each WAV placed by its own video's audio, who sits where. |
 | `transcribe.py` | faster-whisper per track, on the GPU: every word timed, speaker known. |
 | `fillers.py` | erm per track: a verbatim transcript with every um as a timed token, and its acoustic cut list. Feeds `cut.py`. |
@@ -29,18 +29,19 @@ The podcast pipeline, one tool per stage, driven by `episode.py`:
 | `align.py` | Forced alignment of the verbatim words to the whole track: boundaries to a frame, which Whisper's are not; words with no sound under them marked as ghosts, and segments Whisper itself doubted while the other speaker was talking marked the same. |
 | `cut.py` | The edit as data: fillers, stammers, pauses, chapter cards, review notes. Writes `edl.json`. |
 | `split.py` | One long recording as several episodes (`episode.py split <slug> --at "<first words of the new part>"`, once per dividing point): a folder per part, `<slug>-<k>`, with the parent's edit divided and only links to its recording and transcript, and the proof that each part is an unbroken slice of the round the guest reviewed (`--check`; `stage.py --review` writes it into the part's review record). A part that has been cut since is a fresh edit, reviewed in full. |
+| `seam.py` | What closes one part of a split recording and opens the next, made elsewhere (first of all Seymour's line in a generated voice, with its animation) and laid in here: `episode.py seam <part> --at start\|end --audio <wav> [--video <mp4>] --words "..." [--cues <json\|srt\|vtt>] [--speaker Seymour] [--generated --voice "..."] [--chapter "..."]`. Only where two parts join; refuses a picture that is not 1920x1080 at the episode's frame rate (or larger and a whole multiple) or not as long as its sound. Keeps the files under the part's `seams/` and the record in `seams.json`, puts a `seam` item first or last in `edl.json`, and `cut` lays it in again. `seam <part>` lists what is laid; `--remove start\|end` takes one out. |
 | `cards.py` | Title and end cards animated through `eyeanim.py`'s chains; chapter cards. |
 | `frame.py` | Where each person's face is in their camera, and so where their panel looks: one place per section of the edit, a slow glide when someone settles elsewhere. `--sheet` to look at it. |
-| `assemble.py` | Gate, match and mix the voices, lay the cues, cut and compose the video. Every deliverable. |
+| `assemble.py` | Gate, match and mix the voices, lay the cues, cut and compose the video. Every deliverable. A part's seams go in here: the sound at the dialogue's level, the picture (or cards with the words), the words in the captions and the transcript. |
 | `clips.py` | Vertical clips from `clips.json`, both hosts stacked, captions lit word by word. |
 | `office.py` | The guest office's records, read from the archive: `notes` seeds `removals.json` from the guest's confirmed cuts and the notes from what they gave; `approve` refuses without each guest's approval and, for a guest's episode, both hosts' approvals of the round on the engine (or one host's, who went ahead without the other there), mints the episode number, redoes the render with it and records the approvals; `approve --dry-run` says what it would do and writes nothing. |
 | `stage.py` | An episode to R2: `--review` puts the unnumbered render in the private archive for the guest to see, and nothing public (`--from-archive SLUG` copies inside the bucket what another episode's `out/` already holds, for a rehearsal over a slow line); the final run puts the package, the edit and every deliverable in the archive and the public files on `media.agentsee.work`. Refuses what changed since approval and a guest's episode the guest has not approved; re-runs put only what changed. |
-| `site.py` | The podcast on the site: the feed, the show page and a page per staged episode, into `public/podcast/`. Lifts the masthead, the ads and the footer from the front page. Commit what it writes. |
+| `site.py` | The podcast on the site: the feed, the show page and a page per staged episode, into `public/podcast/`. Lifts the masthead, the ads and the footer from the front page. A part of a split recording says on its page and in its feed item where the other parts stand on the day of the run: linked once out, named with its day once staged, "coming" until then. Commit what it writes. |
 | `directories.py` | Where each released episode is, into its `episode.json` for the episode page, where the short links land: its video and each clip's Short on YouTube (the channel's own uploads, told apart by the short link in each description, public ones only), its link on Apple Podcasts (a public lookup on the guid) and on Spotify (its API, once an app exists). Credentials through `tools/directories.env`; without them Apple alone. Until a directory's link is found, the page links the show there. |
 | `youtube.py` | YouTube for the podcast. `auth` runs Google's consent once in a browser, for the brand channel, and prints the refresh token to file in the vault; upload and the analytics reads come with the publisher. |
 | `x.py` | X for the podcast. `check` says what the vault holds (the two-hour access token, the refresh token to file, or the OAuth 1.0a pair) and whose it is, and proves a refresh token on request; `auth` is the OAuth 2.0 consent in a browser if the console's token is not used. Posting, media uploads and the metrics reads come with the publisher. |
 | `linear.py` | Linear for the podcast engine. `auth` runs the consent once in a browser for the OAuth application AgentSee Engine, with `actor=app` so the token acts as the application, and prints the refresh token to file in the vault; the engine does the rest (`engine/linear.py`). |
-| `release.py` | Everything a publisher needs from what was made: notes, chapters in three shapes, VTT and JSON transcripts, episode art, every file hashed, the clips placed in the episode. `release.json` indexes it; `show.json` beside it holds the show's own words. |
+| `release.py` | Everything a publisher needs from what was made: notes, chapters in three shapes, VTT and JSON transcripts, episode art, every file hashed, the clips placed in the episode. `release.json` indexes it; `show.json` beside it holds the show's own words. A part of a split recording goes out under its title with "(Part 1 of 2)" after it, with its line on what came before (`notes.before`) and a paragraph on the other parts. |
 | `variants.py` | Every cut setting rendered as audio, side by side, with what each one removed. |
 | `consent.py` | What the one-time authorisations share: the loopback port the browser comes back to, the state check, PKCE, the token request. `youtube.py`, `x.py` and `linear.py` import it. |
 | `eplib.py` | What those share: paths, ffprobe, loudness measurement, the edit-list arithmetic. |
@@ -210,6 +211,17 @@ old seam-finder and `exact: true` cuts right there) and `removals.json` (`[{phra
 "take that bit out" and "leave that alone" notes from a review, and `moves.json`
 (`[{from: "first words of the passage", to: "its last words", after: "the words it lands after"}]`,
 or `before`, with `why`) for a passage that was said in the wrong place.
+
+A fourth, in a part of a split recording, is written by a tool and not by hand: `seams.json`, the record of
+each seam `episode.py seam` laid, with its files beside it in `seams/`. A made seam hands the command a sound
+file (wav, mono or stereo, any rate; a little quiet at its head and tail, since it is laid hard against the
+last word or the title card, and as long as the picture, its quiet included), optionally a picture of the same
+length within half a second (16:9 at 1920x1080 or larger, the episode's frame rate or a whole multiple, no
+sound needed), the words as they should be read, and optionally their times (`[{"w", "t0", "t1"}]` in seconds
+from the start of the sound, or captions as `.srt`/`.vtt`). In `out/qc.json` the render lists each under
+`seams`: where it starts, the loudness it came with, the gain it was given, what its stretch of the finished
+mix measures beside the dialogue's (`off`, in LU; more than 1 is flagged), and its picture set against the
+file.
 
 Transcription and erm each run in their
 own venv, because their CUDA wheels do not belong in the system Python. Each

@@ -48,6 +48,29 @@ def part_of(d):
     return (load_json(p).get("split") or None) if p.exists() else None
 
 
+def part_mark(split):
+    """How one part of a split recording is marked, wherever it is named: "Part 2 of 3" from an
+    episode.json "split" block, None for an episode that is not a part. These are the only words for it:
+    the cards, the art and the thumbnail draw them, and marked() puts them on the title."""
+    if not split:
+        return None
+    return f"Part {int(split['part'])} of {int(split['parts'])}"
+
+
+def marked(title, split):
+    """An episode's title as it goes out. A part's is its own title with the mark after it, in brackets:
+    "Passkeys and the layer below (Part 1 of 2)". episode.json holds the title without the mark, typed
+    once; everything that names the episode in words (the mp3's tag, release.json and so the feed, the
+    site, YouTube and the posts) takes it from here, so the mark reads the same everywhere and cannot be
+    left off one of them. At the end, because an app that cuts a long title keeps its first words, which
+    are what tell two parts apart, and because the cards split a title at ": " into a title and a
+    subtitle. A title that already ends with the mark is left alone."""
+    mark = part_mark(split)
+    if not mark or (title or "").rstrip().lower().endswith(f"({mark.lower()})"):
+        return title
+    return f"{title} ({mark})"
+
+
 def own_recording(d, stage):
     """Refuse `stage` for a part. A part has no recording or transcript of its own: its source/, transcript/
     and erm/ are links into its parent's folder, so ingest, transcribe, fillers and align would write there,
@@ -121,15 +144,18 @@ def ffprobe(path):
     return out
 
 
-def measure(path, target=-16.0, tp=-1.0):
+def measure(path, target=-16.0, tp=-1.0, span=None):
     """Integrated loudness, true peak and range of a file, by actually
     scanning it. loudnorm's first pass is the scanner; its forecast of the
     output is not used for anything, because it is pessimistic — see
-    cues.py — and this pipeline only reports what it measured."""
+    cues.py — and this pipeline only reports what it measured. `span` is
+    (from, to) in seconds, for one stretch of the file: a seam inside a
+    finished mix (seam.py)."""
     r = subprocess.run(
         [
             "ffmpeg",
             "-nostdin",
+            *(["-ss", f"{span[0]:.3f}", "-t", f"{span[1] - span[0]:.3f}"] if span else []),
             "-i",
             str(path),
             "-af",
@@ -528,7 +554,9 @@ def find_quote(words, speakers, phrase, near, what, more="quote more of it, or a
 # unless cut.py moved a passage (the EDL then lists its `moves`, and nothing
 # may assume source times rise along the list). A `src` item keeps source
 # seconds t0..t1; a `card` item inserts `dur` seconds of something that is not
-# the recording (a chapter card, with silence under it). Each item records
+# the recording (a chapter card, with silence under it); a `seam` item, first
+# or last in a part of a split recording, is `dur` seconds made elsewhere
+# (seam.py), its sound and its picture laid in by assemble.py. Each item records
 # `out`, the output second it starts at, which is derived — so it is written
 # by cut.py once and read everywhere else rather than recomputed differently.
 
@@ -935,7 +963,8 @@ def cut_with_crossfades(x, items, xf=0.02, ends=None):
     the extras overlap, so the result is exactly as long as the stretches
     add up to — which is what the video, cut hard at the same points,
     expects. A `card` item is silence of its length, with the fades on
-    either side of it. An item may name its own fades, `xf_in` and
+    either side of it, and so is a `seam` (its sound is not the recording's:
+    assemble.py lays it into the mix). An item may name its own fades, `xf_in` and
     `xf_out`: cut.py gives a join across a pause or a chapter seam, where
     both sides are quiet, a longer one than a join against a word.
 
@@ -946,7 +975,9 @@ def cut_with_crossfades(x, items, xf=0.02, ends=None):
     part of a split recording begins and ends at a chapter's seam, against
     speech, where it is a tick. `ends` (seconds) is for that: the first
     stretch fades in from nothing and the last out to nothing over this
-    long, inside their own length."""
+    long, inside their own length. First and last of the recording, that is:
+    a seam laid before or after them is not a stretch, and leaves the
+    dialogue either side of it sample for sample what it was without one."""
     import math
 
     import numpy as np
@@ -957,9 +988,10 @@ def cut_with_crossfades(x, items, xf=0.02, ends=None):
     total = sum((it["t1"] - it["t0"]) if it["type"] == "src" else it["dur"] for it in items)
     out = np.zeros(int(round(total * RATE)) + int(0.5 * RATE))
     pos = 0
+    kept = [i for i, it in enumerate(items) if it["type"] == "src"]
     for i, it in enumerate(items):
         if it["type"] == "src":
-            lead, trail = bool(ends) and i == 0, bool(ends) and i == len(items) - 1
+            lead, trail = bool(ends) and i == kept[0], bool(ends) and i == kept[-1]
             n_in = int(float(ends if lead else it.get("xf_in", xf)) * RATE)
             n_out = int(float(ends if trail else it.get("xf_out", xf)) * RATE)
             before, after = (0 if lead else n_in // 2), (0 if trail else n_out // 2)

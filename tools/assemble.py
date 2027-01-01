@@ -35,6 +35,19 @@ summed, and normalised to -16 LUFS. Cues arrive already levelled by
 cues.py: foreground at -16, the bed at -30. The whole mix is then measured,
 limited and normalised once more, and the number reported is a measurement
 of the written file. See cues.py for why not the forecast.
+
+A part of a split recording may have a seam at its start, its end or both
+(seam.py): sound and picture made outside the recording. At the start it
+comes in where the dialogue would, at --dialogue-in, with the title card
+crossfading into its picture and the bed under it, and the bed runs on by
+the seam's length so it fades under the first words as it always does. At
+the end it follows the last word, and the outro and the end card follow it
+as they would have followed the word. Its sound is measured and given a
+plain gain to the loudness the cut dialogue measured, before the mix is
+mastered; then its stretch of the finished mix is measured beside the
+dialogue's, and qc.json holds both ("seams"). Its words go into the
+captions and the transcript under its speaker's name, and a marked seam is
+a chapter. With no picture of its own it is shown as cards with its words.
 """
 
 import argparse
@@ -47,6 +60,7 @@ import sys
 import numpy as np
 import soundfile as sf
 
+import seam
 from eplib import (
     CUES,
     RATE,
@@ -78,6 +92,7 @@ from eplib import (
 CUE = {"sting": "01-sting.wav", "bed": "bed-loop.wav", "button": "04-button.wav", "outro": "02-outro.wav"}
 XF_IN, XF_END = 0.6, 1.0  # crossfades: card -> two-up, two-up -> end card
 OUTRO_GAP = 0.5  # silence between the last word and the outro
+SEAM_LU = 1.0  # how far a seam's speech may sit from the dialogue's loudness in the finished mix
 
 
 # ── audio helpers ─────────────────────────────────────────────────────────────
@@ -303,23 +318,71 @@ def cut_audio(norm_path, edl, ends=None):
     return cut_with_crossfades(load_mono(norm_path), edl["items"], xf=0.02, ends=ends)
 
 
-def music_and_mix(d, edl, dialogue, args, qc):
-    """Lay the cues around the cut dialogue. Returns (wav path, timings)."""
+def seam_sound(d, it, rec, level, mix_dir):
+    """A seam's sound as the mix takes it, and what was measured: two channels (one channel goes into both
+    at -3 dB, as the dialogue does, so it measures as the mono did), as long as its item, and given a plain
+    gain to `level`, the loudness the cut dialogue measured. Nothing else is done to it: a made seam is not
+    compressed or limited here, and the master's limiter is the only one it meets. A seam laid `--as-made`
+    (no speech in it to match) keeps the level it came with."""
+    x, r = sf.read(str(d / rec["audio"]), dtype="float64", always_2d=True)
+    if r != RATE:
+        die(f"{rec['audio']} is {r} Hz, not {RATE}: lay the seam again with `episode.py seam`")
+    x = np.repeat(x / math.sqrt(2), 2, axis=1) if x.shape[1] == 1 else x[:, :2]
+    n = int(round(it["dur"] * RATE))
+    x = np.vstack([x, np.zeros((max(0, n - len(x)), 2))])[:n]
+    tmp = mix_dir / f"_seam-{it['at']}.wav"
+    sf.write(tmp, x.astype(np.float32), RATE, subtype="FLOAT")
+    made = measure(tmp)
+    tmp.unlink()
+    if made is None or not math.isfinite(made["lufs"]):
+        die(f"{rec['audio']}: nothing in it that a loudness meter can read; lay the seam again with its sound")
+    gain = 0.0 if rec.get("level") == "made" else level - made["lufs"]
+    return x * 10 ** (gain / 20), {"made_lufs": made["lufs"], "made_tp": made["tp"], "gain_db": round(gain, 2)}
+
+
+def music_and_mix(d, edl, dialogue, args, qc, seams=None):
+    """Lay the cues around the cut dialogue, and the seams where the edit has them (`seams`: their records,
+    seam.checked). Returns (wav path, timings)."""
     cues = {k: load_stereo(CUES / v) for k, v in CUE.items()}
     din = args.dialogue_in
     dlen = len(dialogue) / RATE
     outro_start = din + dlen + OUTRO_GAP
     total = outro_start + len(cues["outro"]) / RATE
     mix = np.zeros((int(math.ceil(total * RATE)), 2))
+    mix_dir = d / "mix"
 
     # dialogue, mono into both channels at -3 dB so it measures as the mono did
     add(mix, np.repeat(dialogue[:, None] / math.sqrt(2), 2, axis=1), din)
 
+    # the seams, where the cut dialogue is silent for them, at the dialogue's own level
+    laid = []
+    for it in edl["items"]:
+        if it["type"] != "seam":
+            continue
+        rec = (seams or {})[(it["at"], it["name"])]
+        x, got = seam_sound(d, it, rec, qc["dialogue"]["lufs"], mix_dir)
+        add(mix, x, din + it["out"])
+        laid.append(
+            {
+                "at": it["at"],
+                "name": it["name"],
+                "starts": round(din + it["out"], 3),
+                "seconds": it["dur"],
+                "speaker": rec.get("speaker"),
+                "generated": bool(rec.get("generated")),
+                "level": rec.get("level") or "speech",
+                "sha256": rec.get("sha256"),
+                **got,
+            }
+        )
+    # the bed is under the first of the talk; a seam before the talk has it too, and the talk keeps its share
+    bed_out = args.bed_out + seam.lead(edl["items"])
+
     add(mix, cues["sting"], 0.0)
     if not args.no_bed:
         loop = cues["bed"]
-        reps = int(math.ceil((args.bed_out - args.bed_in) / (len(loop) / RATE))) + 1
-        bed = np.tile(loop, (reps, 1))[: int((args.bed_out - args.bed_in) * RATE)].copy()
+        reps = int(math.ceil((bed_out - args.bed_in) / (len(loop) / RATE))) + 1
+        bed = np.tile(loop, (reps, 1))[: int((bed_out - args.bed_in) * RATE)].copy()
         bed *= 10 ** (args.bed_gain / 20)
         fade(bed, 0.5, True)
         fade(bed, args.bed_fade, False)
@@ -333,7 +396,6 @@ def music_and_mix(d, edl, dialogue, args, qc):
             buttons.append(round(din + it["out"], 3))
     add(mix, cues["outro"], outro_start)
 
-    mix_dir = d / "mix"
     full = mix_dir / (f"full-raw-{args.tag}.wav" if getattr(args, "tag", None) else "full-raw.wav")
     sf.write(full, mix.astype(np.float32), RATE, subtype="FLOAT")
     out = d / "out"
@@ -347,12 +409,30 @@ def music_and_mix(d, edl, dialogue, args, qc):
         "outro_start": round(outro_start, 3),
         "total": round(total, 3),
         "buttons": buttons,
-        "bed": None if args.no_bed else {"in": args.bed_in, "out": args.bed_out, "fade": args.bed_fade},
+        "bed": None if args.no_bed else {"in": args.bed_in, "out": bed_out, "fade": args.bed_fade},
     }
     print(
         f"  mix {meas['lufs']:.1f} LUFS, {meas['tp']:.1f} dBTP, {total:.1f}s "
         f"(dialogue in at {din}s, outro at {outro_start:.1f}s)"
     )
+    if laid:
+        # Measured where it ended up: each seam's stretch of the written file, beside the stretch the
+        # recording's own words take. The bed and a button are in the second and too quiet to move it.
+        src = [it for it in edl["items"] if it["type"] == "src"]
+        talk = measure(wav, span=(din + src[0]["out"], din + src[-1]["out"] + src[-1]["t1"] - src[-1]["t0"]))
+        for s in laid:
+            got = measure(wav, span=(s["starts"], s["starts"] + s["seconds"]))
+            s["lufs"] = got["lufs"] if got else None
+            s["tp"] = got["tp"] if got else None
+            s["dialogue_lufs"] = talk["lufs"] if talk else None
+            s["off"] = round(got["lufs"] - talk["lufs"], 2) if got and talk else None
+            print(
+                f"  seam at the {s['at']}: {s['made_lufs']:.1f} LUFS as made, {s['gain_db']:+.1f} dB; in the mix "
+                f"{s['lufs']:.1f} LUFS beside the dialogue's {s['dialogue_lufs']:.1f} ({s['off']:+.1f} LU)"
+                if s["off"] is not None
+                else f"  seam at the {s['at']}: could not be measured in the mix"
+            )
+    qc["seams"] = laid
     return wav, timings
 
 
@@ -523,7 +603,9 @@ def frame_plan(items, fps):
     return plan
 
 
-def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=None, limit=None, travel=None):
+def episode_video(
+    d, edl, twoup, audio, timings, chapters_path, args, m, out=None, limit=None, travel=None, pictures=None
+):
     """The whole picture in one encode: the kept stretches of the two-up
     trimmed frame-exact and joined, chapter cards held for their length,
     the title and end cards faded in and out, the mixed audio (encoded
@@ -535,7 +617,13 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
 
     `travel` is the guest's eye leaving each card for the corner of the
     picture (cards.travellers): {"title" or a card's name: (pattern, frames,
-    fit)}, laid over the talk from the frame the card ends on."""
+    fit)}, laid over the talk from the frame the card ends on.
+
+    `pictures` are the seams' ({(at, name): file}, seam.picture): each is
+    cut in whole where its item is, for exactly the frames the item has,
+    its last frame held if it is a frame short. At the start the title card
+    crossfades into it as it would into the talk; at the end its last frame
+    is what the end card fades in over."""
     cards = d / "cards"
     title, end = cards / "title.mp4", cards / "end.mp4"
     for p in (title, end):
@@ -579,7 +667,7 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
             if cur:
                 groups.append(("src", cur))
                 cur = []
-            groups.append(("card", (it, nf)))
+            groups.append((it["type"], (it, nf)))
     if cur:
         groups.append(("src", cur))
     # The eye that is still to play over the talk: (pattern, frames, the frame it has reached). A branch
@@ -587,6 +675,18 @@ def episode_video(d, edl, twoup, audio, timings, chapters_path, args, m, out=Non
     travel = travel or {}
     riding = (*travel["title"][:2], 0) if travel.get("title") else None
     for i, (kind, g) in enumerate(groups):
+        if kind == "seam":
+            # a made picture, whole; no eye rides out of it, nor over it from the card before
+            it, nf = g
+            riding = None
+            cmd += ["-i", pictures[(it["at"], it["name"])]]
+            filt.append(
+                f"[{k}:v]fps={fps},scale=1920:1080:flags=lanczos,format=yuv420p,setsar=1,"
+                f"tpad=stop_mode=clone:stop_duration=1,trim=start_frame=0:end_frame={nf},setpts=PTS-STARTPTS[s{i}]"
+            )
+            k += 1
+            labels.append(f"[s{i}]")
+            continue
         if kind == "src":
             first = g[0][0]
             last = g[-1][0] + g[-1][1] - 1
@@ -718,6 +818,43 @@ def picture_check(edl, video, twoup, din, fps, moments=24):
     return {"checked": checked, "wrong": wrong}
 
 
+def seam_picture_check(edl, video, pictures, din, moments=(0.3, 0.5, 0.8)):
+    """Is each seam's picture where the edit puts it? The frame of the finished video at three moments
+    inside the seam, set against the same moment of the seam's own picture: small grey frames, as
+    picture_check reads them. {(at, name): {"checked", "wrong": [seconds into the episode]}}. A moment in
+    the first second of a seam at the start is left out, where the title card is still fading."""
+    import subprocess
+
+    w, h = 160, 90
+
+    def frame(path, t):
+        r = subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{max(0.0, t):.3f}", "-i", str(path), "-frames:v", "1"]
+            + ["-vf", f"scale={w}:{h},format=gray", "-f", "rawvideo", "-"],
+            capture_output=True,
+        )
+        return np.frombuffer(r.stdout, dtype=np.uint8).astype(np.int16) if len(r.stdout) == w * h else None
+
+    out = {}
+    for it in edl["items"]:
+        if it["type"] != "seam":
+            continue
+        key = (it["at"], it["name"])
+        checked, wrong = 0, []
+        for f in moments:
+            t = f * it["dur"]
+            if it["at"] == "start" and t < XF_IN + 0.4:
+                continue
+            got, want = frame(video, din + it["out"] + t), frame(pictures[key], t)
+            if got is None or want is None:
+                continue
+            checked += 1
+            if float(np.abs(got - want).mean()) > 8.0:
+                wrong.append(round(din + it["out"] + t, 2))
+        out[key] = {"checked": checked, "wrong": wrong}
+    return out
+
+
 def src_to_out_safe(edl, t, shift):
     """The output second just before a cut at source second t."""
     last = max(
@@ -791,6 +928,8 @@ def main():
     words = load_json(d / "transcript" / "words.json")
     cfg = load_json(d / "episode.json") if (d / "episode.json").exists() else {}
     title = cfg.get("title") or a.slug
+    # the seams the edit holds, each with its record and its files as they were laid (seam.py)
+    seams = seam.checked(d, edl, strict=not a.edl)
     theme = "newsprint" if a.newsprint else "noir"
     for k, v in CUE.items():
         if not (CUES / v).exists():
@@ -815,8 +954,16 @@ def main():
 
     # audio
     if (a.video_only or a.text_only) and (out / "episode.wav").exists():
-        timings = load_json(out / "qc.json")["timings"]
+        was = load_json(out / "qc.json")
+        timings = was["timings"]
         wav = out / "episode.wav"
+        rendered = [(s["at"], s["name"], (s.get("sha256") or {}).get("audio")) for s in was.get("seams") or []]
+        if rendered != [(k[0], k[1], (r.get("sha256") or {}).get("audio")) for k, r in seams.items()]:
+            die(
+                "out/episode.wav was mixed with other seams than the edit has now: "
+                "render the sound again (assemble without --video-only or --text-only)"
+            )
+        qc["seams"] = was.get("seams") or []
     else:
         print("dialogue")
         norm = dialogue_bus(d, m, words["words"], a, qc)
@@ -840,16 +987,14 @@ def main():
             f"range {qc['dialogue']['lra']:.1f} LU"
         )
         print("mix")
-        wav, timings = music_and_mix(d, edl, dialogue, a, qc)
+        wav, timings = music_and_mix(d, edl, dialogue, a, qc, seams)
     din = timings["dialogue_in"]
 
     if a.tag:
         vdir = out / "variants"
         vdir.mkdir(exist_ok=True)
         mp3_path = vdir / f"{a.tag}.mp3"
-        chapters_v = [{"title": edl["chapters"][0]["title"] if edl["chapters"] else title, "t": 0.0}]
-        chapters_v += [{"title": c["title"], "t": round(din + c["out"], 3)} for c in edl["chapters"][1:]]
-        chapters_v.append({"title": "Outro", "t": timings["outro_start"]})
+        chapters_v = seam.chapter_marks(edl, title, din, timings["outro_start"])
         ffm = ffmetadata(chapters_v, timings["total"], d / "mix" / f"chapters-{a.tag}.ffmeta", f"{title} [{a.tag}]")
         cover = cover_jpeg(d / "mix" / "cover.jpg")
         run(
@@ -926,24 +1071,29 @@ def main():
         )
         return 0
 
-    # chapters, in output time: the title chapter at 0, cards at their time, outro last
-    chapters = [{"title": edl["chapters"][0]["title"] if edl["chapters"] else title, "t": 0.0}]
-    chapters += [{"title": c["title"], "t": round(din + c["out"], 3)} for c in edl["chapters"][1:]]
-    chapters.append({"title": "Outro", "t": timings["outro_start"]})
+    # chapters, in output time: the title chapter at 0, cards at their time, outro last; a marked seam is one
+    chapters = seam.chapter_marks(edl, title, din, timings["outro_start"])
     (out / "chapters.txt").write_text(
         "\n".join(f"{hms(c['t'], False)[3:] if c['t'] < 3600 else hms(c['t'], False)} {c['title']}" for c in chapters)
         + "\n"
     )
-    chapters_path = ffmetadata(chapters, timings["total"], d / "mix" / "chapters.ffmeta", title)
+    # One part of a split recording carries its mark in the files' own title, as it does wherever else
+    # the title is written (eplib.marked); the thumbnail below draws the mark beside the words instead.
+    from eplib import marked, part_mark
+
+    named = marked(title, cfg.get("split"))
+    chapters_path = ffmetadata(chapters, timings["total"], d / "mix" / "chapters.ffmeta", named)
 
     if a.text_only:
         qc = load_json(out / "qc.json")
     if not (a.video_only or a.text_only):
-        mp3(d, wav, {"title": title}, cfg, chapters_path, qc)
+        mp3(d, wav, {"title": named}, cfg, chapters_path, qc)
         print(f"  mp3 {qc['episode_mp3']['lufs']:.1f} LUFS, {qc['mp3_chapters']} chapters")
 
-    # text deliverables, in output time
+    # text deliverables, in output time; a seam's words among the recording's, under its speaker's name
     mapped = map_words(edl, words["words"], shift=din)
+    kept = len(mapped)
+    mapped = seam.with_words(mapped, edl, seams.values(), shift=din)
     write_srt(caption_cues(mapped), out / "captions.srt")
     turns, cur = [], None
     for w in tidy_words(mapped):
@@ -961,15 +1111,23 @@ def main():
         )
     )
     qc["captions"] = len(caption_cues(mapped))
-    qc["words_kept"] = len(mapped)
+    qc["words_kept"] = kept
     qc["words_total"] = len(words["words"])
+    for s in qc.get("seams") or []:
+        s["words"] = sum(1 for w in mapped if w.get("seam") == s["name"])
 
     # thumbnail
     from banner import render
     from show import build, face
 
     guest = face(cfg)  # the guest's Seymour, on a guest's episode (AGE-159)
-    html, w, h = build("thumbnail", theme, cfg.get("thumb") or title, guest["pose"] if guest else None)
+    html, w, h = build(
+        "thumbnail",
+        theme,
+        cfg.get("thumb") or title,
+        guest["pose"] if guest else None,
+        part=part_mark(cfg.get("split")),
+    )
     render(html, out / "thumbnail.png", w, h)
 
     # video
@@ -1012,7 +1170,9 @@ def main():
             # the guest's eye leaves each card for the corner and plays there, over the talk
             from cards import travellers
 
-            names = ["title"] + [it["name"] for it in edl["items"] if it["type"] == "card"]
+            # not from the title card of a part that opens on a seam: the seam's picture follows it, not the talk
+            names = [] if edl["items"][0]["type"] == "seam" else ["title"]
+            names += [it["name"] for it in edl["items"] if it["type"] == "card"]
             travel = travellers(d, guest, theme, m["fps"], names)
             secs = round(next(iter(travel.values()))[1] / m["fps"], 2) if travel else 0
             off = sorted(k for k, v in travel.items() if v[2] > 4.0)
@@ -1020,7 +1180,13 @@ def main():
             if off:
                 print(f"  warning: the eye does not leave from where these cards drew it: {', '.join(off)}")
             qc["travel"] = {"cards": len(travel), "seconds": secs, "off": off}
-        video = episode_video(d, edl, twoup, d / "mix" / "episode.m4a", timings, chapters_path, a, m, travel=travel)
+        pictures = {key: seam.picture(d, rec, m["fps"], theme, guest) for key, rec in seams.items()}
+        for key, rec in seams.items():
+            if not rec.get("video"):
+                print(f"  seam at the {key[0]}: no picture of its own, cards with its words ({pictures[key].name})")
+        video = episode_video(
+            d, edl, twoup, d / "mix" / "episode.m4a", timings, chapters_path, a, m, travel=travel, pictures=pictures
+        )
         qc["episode_mp4"] = measure(video)
         qc["episode_mp4_duration"] = float(
             run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video]).stdout.strip()
@@ -1032,6 +1198,14 @@ def main():
             f"  picture: the right frame at {qc['picture']['checked'] - len(qc['picture']['wrong'])} "
             f"of {qc['picture']['checked']} moments checked against the edit"
         )
+        seen = seam_picture_check(edl, video, pictures, timings["dialogue_in"])
+        for s in qc.get("seams") or []:
+            s["picture"] = {**seen[(s["at"], s["name"])], "cards": not seams[(s["at"], s["name"])].get("video")}
+            qc["picture"]["wrong"] += [{"t": t, "seam": s["name"]} for t in s["picture"]["wrong"]]
+            print(
+                f"  seam at the {s['at']}: its own picture at {s['picture']['checked'] - len(s['picture']['wrong'])} "
+                f"of {s['picture']['checked']} moments checked"
+            )
 
     qc["timings"] = timings
     qc["chapters"] = chapters
@@ -1050,6 +1224,10 @@ def main():
         if qc.get(k):
             flag = "" if abs(qc[k]["lufs"] - a.target) <= 1.0 and qc[k]["tp"] <= a.tp + 0.3 else "  OFF TARGET"
             print(f"  {k:<12} {qc[k]['lufs']:6.1f} LUFS  {qc[k]['tp']:5.1f} dBTP{flag}")
+    for s in qc.get("seams") or []:
+        if s.get("lufs") is not None and s["level"] == "speech":
+            flag = "" if abs(s["off"]) <= SEAM_LU else "  OFF THE DIALOGUE'S LEVEL"
+            print(f"  {'seam, ' + s['at']:<12} {s['lufs']:6.1f} LUFS  {s['tp']:5.1f} dBTP{flag}")
     return 0
 
 

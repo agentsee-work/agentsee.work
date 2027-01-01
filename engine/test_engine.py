@@ -10063,6 +10063,340 @@ class SeymourTest(unittest.TestCase):
         self.assertIn("the chain doubletake is free again", said[0][1])
 
 
+class PartsTest(unittest.TestCase):
+    """What a listener sees of one part of a split recording (AGE-171), on made-up records: no episode data,
+    no render."""
+
+    @classmethod
+    def setUpClass(cls):
+        # By file, as FaceTest does: tools/ is not on the engine's path, engine/ has a release.py of its own,
+        # and tools/site.py by name is the standard library's.
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+
+        def load(name, file=None):
+            spec = importlib.util.spec_from_file_location(name, tools / (file or f"{name}.py"))
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            cls.addClassCleanup(sys.modules.pop, name, None)
+            spec.loader.exec_module(module)
+            return module
+
+        for name in ("banner", "eye", "eyeanim", "eplib", "show"):
+            setattr(cls, name, load(name))
+        cls.release = load("tools_release", "release.py")
+        cls.site = load("tools_site", "site.py")
+
+    SHOW = {
+        "name": "The Show",
+        "site": "https://example.test",
+        "feed_url": "https://example.test/podcast/feed.xml",
+        "episode_url": "https://example.test/podcast/{slug}/",
+        "description": {"paragraph": "A show."},
+        "language": "en-GB",
+        "owner": {"name": "The Hosts", "email": "hosts@example.test"},
+        "categories": ["Technology"],
+        "guid": "show-guid",
+        "hashtags": ["TheShow"],
+        "footer": [],
+        "youtube": {"title": "{title} | {show}, episode {number}"},
+    }
+
+    def staged(self, root, slug, number, release, part=None, parts=2, title=None, before=None):
+        """One staged episode as the site reads it: its release record, its staging record and its folder.
+        With `part` it is that part of the recording "long", its record made as tools/release.py makes it."""
+        d = root / slug
+        (d / "out").mkdir(parents=True)
+        cfg = {"slug": slug, "title": title or slug, "notes": {"summary": "What it is about."}}
+        if part:
+            cfg["split"] = {"of": "long", "part": part, "parts": parts}
+            if before:
+                cfg["notes"]["before"] = before
+            (root / "long").mkdir(exist_ok=True)
+            (root / "long" / "episode.json").write_text(
+                json.dumps({"slug": "long", "parts": [f"long-{j}" for j in range(1, parts + 1)]})
+            )
+        (d / "episode.json").write_text(json.dumps(cfg))
+        ep = {
+            "slug": slug,
+            "number": str(number),
+            "title": self.eplib.marked(cfg["title"], cfg.get("split")),
+            "url": self.SHOW["episode_url"].format(slug=slug),
+            "guid": f"guid-{slug}",
+            "release": release,
+            "duration": 600.0,
+            "summary": "What it is about.",
+        }
+        r = {"episode": ep, "files": {"episode.mp3": {"bytes": 1}}, "notes": {"html": "description.html"}, "people": []}
+        said = ""
+        if part:
+            r["split"] = self.release.part_words(d, cfg, ep, self.SHOW, cfg["notes"])
+            said = r["split"]["said"]["html"] + "\n"
+        (d / "out" / "description.html").write_text(
+            f"<p>What it is about.</p>\n{said}<p>Chapters:</p><ul><li>00:00 Start</li></ul>\n"
+        )
+        names = ("episode.mp3", "episode-art.jpg", "transcript.vtt", "transcript.json", "chapters.json")
+        return r, {"media": {n: {"url": f"https://media.test/{slug}/{n}"} for n in names}}, d
+
+    def test_a_part_is_marked_in_one_form_and_once(self):
+        eplib = self.eplib
+        self.assertIsNone(eplib.part_mark(None))
+        self.assertIsNone(eplib.part_mark({}))
+        self.assertEqual(eplib.part_mark({"part": 1, "parts": 2}), "Part 1 of 2")
+        self.assertEqual(eplib.part_mark({"part": "10", "parts": "12"}), "Part 10 of 12", "any number of parts")
+        self.assertEqual(eplib.marked("Keys, old and new", {"part": 2, "parts": 3}), "Keys, old and new (Part 2 of 3)")
+        self.assertEqual(eplib.marked("Keys", None), "Keys", "an episode that is not a part goes out as it was typed")
+        once = eplib.marked("Keys", {"part": 2, "parts": 3})
+        self.assertEqual(eplib.marked(once, {"part": 2, "parts": 3}), once, "marked twice is marked once")
+
+    def test_the_cards_draw_the_part_and_are_untouched_without_one(self):
+        show = self.show
+        title = "Keys, old and new: what a key costs to break"
+        for kind in ("titlecard", "thumbnail", "episodeart"):
+            plain, w, h = show.build(kind, "noir", title, None, number=11)
+            self.assertEqual(show.build(kind, "noir", title, None, number=11, part=None)[0], plain)
+            self.assertEqual(show.build(kind, "noir", title, None, number=11, part="")[0], plain)
+            self.assertNotIn("part", re.findall(r'class="([^"]*)"', plain), f"{kind}: nothing of a part is drawn")
+            self.assertNotIn("{signal}", plain)
+            drawn = show.build(kind, "noir", title, None, number=11, part="Part 1 of 2")[0]
+            self.assertIn('<p class="part">Part 1 of 2</p>', drawn, kind)
+            self.assertNotIn("{signal}", drawn, "the mark's colour is the theme's")
+            self.assertIn(show.THEMES["noir"]["signal"], drawn)
+            # a guest's pose or none: the part is drawn the same on the hosts' own recording and on a guest's
+            self.assertIn(
+                '<p class="part">Part 1 of 2</p>', show.build(kind, "noir", title, "wry", part="Part 1 of 2")[0]
+            )
+        hosts_own = show.build("titlecard", "noir", title, None, number=11, part="Part 1 of 2")[0]
+        self.assertIn(f'<p class="part">Part 1 of 2</p>\n<p class="hosts">{show._esc(show.HOSTS)}</p>', hosts_own)
+        for kind in ("chapter", "endcard", "clip"):  # these name no episode, so they say nothing of its part
+            self.assertEqual(
+                show.build(kind, "noir", "Keys", None, number=2, part="Part 1 of 2")[0],
+                show.build(kind, "noir", "Keys", None, number=2)[0],
+                kind,
+            )
+
+    def test_a_long_title_gives_way_to_the_part_under_it(self):
+        room = self.show._room
+        self.assertEqual(room("Keys", (23, 39), (119, 71, 16), 335), 1.0)
+        self.assertEqual(room("", (23, 39), (119, 71, 16), 335), 1.0)
+        long = "The last five percent of the work is where all of the value is: and why nobody wants to pay for it"
+        k = room(long, (23, 39), (119, 71, 16), 335)
+        self.assertLess(k, 1.0)
+        self.assertGreater(k, 0.4)
+        plain = self.show.build("titlecard", "noir", "Keys", None, number=1, part="Part 1 of 2")[0]
+        small = self.show.build("titlecard", "noir", long, None, number=1, part="Part 10 of 12")[0]
+        size = r"\.title\s*\{[^}]*?font-size:\s*([0-9.]+)px"  # the last rule for it is the one that holds
+        self.assertLess(float(re.findall(size, small)[-1]), float(re.findall(size, plain)[-1]))
+        self.assertEqual(len(re.findall(size, plain)), 1, "a title that fits is set as on any other card")
+
+    def test_the_notes_that_cannot_be_written_again_link_only_what_is_out(self):
+        release = self.release
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            one = self.staged(root, "long-1", 11, "2027-01-05", 1, 3, "Keys")
+            two = self.staged(root, "long-2", 13, "2027-01-19", 2, 3, "Agents & keys", "In part one: keys.")
+            three = self.staged(root, "long-3", 14, "2027-01-26", 3, 3, "Basics", "In parts one and two: keys.")
+        page = "This episode's page links each part once it is out: https://example.test/podcast/long-"
+        self.assertEqual(
+            one[0]["split"],
+            {
+                "of": "long",
+                "part": 1,
+                "parts": 3,
+                "mark": "Part 1 of 3",
+                "title": "Keys",
+                "before": None,
+                "said": {
+                    "text": f"This is part 1 of 3 of one conversation.\nParts 2 and 3 are coming. {page}1/",
+                    "html": "<p>This is part 1 of 3 of one conversation. Parts 2 and 3 are coming. "
+                    '<a href="https://example.test/podcast/long-1/">This episode\'s page</a> links each part once it '
+                    "is out.</p>",
+                },
+            },
+        )
+        self.assertEqual(one[0]["episode"]["title"], "Keys (Part 1 of 3)")
+        self.assertEqual(
+            two[0]["split"]["said"]["text"],
+            "This is part 2 of 3 of one conversation.\n"
+            f"Part 1: “Keys” https://example.test/podcast/long-1/\nPart 3 is coming. {page}2/",
+        )
+        self.assertEqual(
+            three[0]["split"]["said"],
+            {
+                "text": "This is part 3 of 3 of one conversation.\nPart 1: “Keys” https://example.test/podcast/long-1/\n"
+                "Part 2: “Agents & keys” https://example.test/podcast/long-2/",
+                "html": "<p>This is part 3 of 3 of one conversation. "
+                'Part 1: <a href="https://example.test/podcast/long-1/">Keys</a>. '
+                'Part 2: <a href="https://example.test/podcast/long-2/">Agents &amp; keys</a>.</p>',
+            },
+            "the parts ahead by the titles they were typed with; no day for a later one, which may move",
+        )
+        ep = {**two[0]["episode"], "date": "2026-12-29", "duration_hms": "10:00"}
+        chapters = [{"hms": f"0{i}:00", "title": f"C{i}", "start": i * 60} for i in range(3)]
+        warned = []
+        notes = release.build_notes(ep, self.SHOW, chapters, [], [], [], warned.append, part=two[0]["split"])
+        plain = release.build_notes(ep, self.SHOW, chapters, [], [], [], warned.append)
+        self.assertEqual(warned, [])
+        said = two[0]["split"]["said"]
+        self.assertTrue(notes["markdown"].startswith("# Agents & keys (Part 2 of 3)\n"))
+        self.assertIn("\n\nIn part one: keys.\n\nWhat it is about.\n\nThis is part 2 of 3", notes["markdown"])
+        self.assertTrue(
+            notes["text"].startswith(f"In part one: keys.\n\nWhat it is about.\n\n{said['text']}\n\nChapters:")
+        )
+        self.assertTrue(
+            notes["html"].startswith(
+                f"<p>In part one: keys.</p>\n<p>What it is about.</p>\n{said['html']}\n<p>Chapters:"
+            )
+        )
+        self.assertTrue(
+            notes["youtube"]["description"].startswith("In part one: keys.\n\nWhat it is about.\n\nThis is")
+        )
+        self.assertEqual(notes["youtube"]["title"], "Agents & keys (Part 2 of 3) | The Show, episode 13")
+        for form in ("markdown", "text", "html"):
+            self.assertNotIn("part one", plain[form])
+            self.assertNotIn("one conversation", plain[form], "an episode that is not a part says nothing of parts")
+
+    def test_the_site_finds_the_parts_by_their_split_and_says_where_each_stands(self):
+        site = self.site
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            one = self.staged(root, "long-1", 11, "2027-01-05", 1, 2, "Keys")
+            between = self.staged(root, "other", 12, "2027-01-12")
+            two = self.staged(root, "long-2", 13, "2027-01-19", 2, 2, "Agents", "In part one: keys.")
+            lead = "This is part 1 of 2 of one conversation."
+
+            # the first part out, and nothing known of the second
+            self.assertIsNone(site.parts_of(between[0], [one, between], []))
+            self.assertEqual(site.parts_of(one[0], [one, between], []), {})
+            self.assertEqual(site.parts_said(one[0]["split"], {})[0], f"{lead}\nPart 2 is coming.")
+            self.assertEqual(
+                site.part_status(one[0], {}),
+                '\n    <p class="status">\n      <b>Part 1 of 2</b>\n      <span class="sep">/</span> '
+                "Part 2 is coming\n    </p>",
+            )
+            feed = site.feed([one, between], self.SHOW, [], [])
+            self.assertEqual(feed.count(f"<p>{lead} Part 2 is coming.</p>\n<p>Chapters:"), 2, "both descriptions")
+            self.assertNotIn("This episode", feed, "the feed is written again, so it needs no pointer to the page")
+            self.assertIn("<title>Keys (Part 1 of 2)</title>", feed)
+            self.assertIn('<podcast:episode display="11: Part 1 of 2">11</podcast:episode>', feed)
+            self.assertEqual(feed.count("<podcast:episode "), 1, "an episode that is not a part carries no such tag")
+
+            # the second staged with its day still to come
+            others = site.parts_of(one[0], [one, between], [two])
+            self.assertEqual(
+                others,
+                {
+                    2: {
+                        "title": "Agents",
+                        "url": "https://example.test/podcast/long-2/",
+                        "slug": "long-2",
+                        "release": "2027-01-19",
+                        "out": False,
+                    }
+                },
+                "found by the split it names: its number is not the next one",
+            )
+            dated = "Part 2, “Agents”, comes out on Tuesday 19 January 2027."
+            self.assertEqual(site.parts_said(one[0]["split"], others), (f"{lead}\n{dated}", f"<p>{lead} {dated}</p>"))
+            self.assertIn("Part 2 on Tuesday 19 January 2027\n", site.part_status(one[0], others))
+            feed = site.feed([one, between], self.SHOW, [], [two])
+            self.assertIn(f"<p>{lead} {dated}</p>", feed)
+            self.assertNotIn("long-2", feed, "nothing of a part that is not out but its title and its day")
+            frozen = site.parts_said(one[0]["split"], others, page="https://example.test/podcast/long-1/")[0]
+            self.assertNotIn("19 January", frozen, "words that cannot be changed name no day")
+            self.assertIn("Part 2 is coming. This episode's page links each part once it is out", frozen)
+
+            # both out
+            due = [one, between, two]
+            linked = 'Part 2: <a href="https://example.test/podcast/long-2/">Agents</a>.'
+            feed = site.feed(due, self.SHOW, [], [])
+            self.assertIn(f"<p>{lead} {linked}</p>", feed)
+            self.assertIn(
+                "<p>This is part 2 of 2 of one conversation. "
+                'Part 1: <a href="https://example.test/podcast/long-1/">Keys</a>.</p>',
+                feed,
+            )
+            self.assertIn('<podcast:episode display="13: Part 2 of 2">13</podcast:episode>', feed)
+            titles = re.findall(r"<item>\s*<title>([^<]*)</title>", feed)
+            self.assertEqual(titles, ["Agents (Part 2 of 2)", "other", "Keys (Part 1 of 2)"], "in release order")
+            self.assertEqual(len(set(re.findall(r'<guid isPermaLink="false">([^<]*)</guid>', feed))), 3)
+            self.assertEqual(
+                site.part_status(two[0], site.parts_of(two[0], due, [])),
+                '\n    <p class="status">\n      <a href="/podcast/long-1/">Part 1: Keys</a>\n      '
+                '<span class="sep">/</span> <b>Part 2 of 2</b>\n    </p>',
+            )
+            self.assertIn("<h3>What came before</h3>\n      <p>In part one: keys.</p>", site.page_notes(two[0], two[2]))
+            self.assertNotIn("What came before", site.page_notes(one[0], one[2]))
+            self.assertNotIn("What came before", site.page_notes(between[0], between[2]))
+
+            # notes staged before they said anything of the parts: the paragraph goes above the chapters
+            (one[2] / "out" / "description.html").write_text("<p>Sum.</p>\n<p>Chapters:</p><ul></ul>\n")
+            self.assertEqual(
+                site.part_notes(one[0], one[2], {}),
+                f"<p>Sum.</p>\n<p>{lead} Part 2 is coming.</p>\n<p>Chapters:</p><ul></ul>",
+            )
+            self.assertEqual(site.part_notes(between[0], between[2], None), site.notes_html(between[0], between[2]))
+
+    def test_every_post_names_the_part_and_links_to_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r, _, _ = self.staged(pathlib.Path(tmp), "long-2", 13, "2027-01-19", 2, 2, "Agents", "In part one: keys.")
+        url = r["episode"]["url"]
+        r["show"] = self.SHOW
+        r["files"]["episode-art.jpg"] = {"bytes": 1}
+        r["youtube"] = {"title": "Agents (Part 2 of 2) | The Show, episode 13", "description": f"Sum.\n\n{url}\n"}
+        r["clips"] = [
+            {
+                "index": 1,
+                "file": "clips/01-never-tired.mp4",
+                "title": "Agents never get tired",
+                "post": {
+                    "text": f"Agents never get tired.\n\nFrom The Show episode 13, “{r['episode']['title']}”.\n\n{url}",
+                    "link": url,
+                    "link_at": f"{url}?t=61",
+                },
+            }
+        ]
+        for account, a in plan.ACCOUNTS.items():
+            lid = plan.link_id(13, account, "episode", r)
+            title, text, _ = plan.compose(r, "episode", account, lid)
+            self.assertIn("(Part 2 of 2)", title, account)
+            self.assertIn(plan.short(lid), text, account)
+            if a["platform"] != "youtube":
+                self.assertTrue(text.startswith("Agents (Part 2 of 2)"), account)
+            if "clip" in a["assets"]:
+                lid = plan.link_id(13, account, "clip:01-never-tired", r)
+                _, text, _ = plan.compose(r, "clip:01-never-tired", account, lid)
+                self.assertIn(plan.short(lid), text, account)
+                if a.get("limit", 5000) >= 300:
+                    self.assertIn("“Agents (Part 2 of 2)”", text, f"{account}: the clip says which part it is from")
+        self.assertEqual(plan.link_url(r, "episode"), url, "the short link goes to the part's own page")
+        self.assertEqual(plan.link_url(r, "clip:01-never-tired"), f"{url}?t=61", "and a clip's to its moment in it")
+
+    def test_the_guests_issue_is_told_which_part(self):
+        import review
+
+        rows = {
+            "long-2": [{"release": json.dumps({"episode": {"title": "Agents (Part 2 of 2)"}, "split": {"mark": "x"}})}],
+            "ep9": [{"release": json.dumps({"episode": {"title": "Whole, as staged"}})}],
+            "unstaged": [{"release": None}],
+        }
+        said = []
+        args = {"by": "James", "round": 1, "when": "1 January", "notes": [{"text": "Good."}], "issue": "AGE-1"}
+        with (
+            unittest.mock.patch.object(review, "of_episode", lambda c, slug: rows.get(slug, [])),
+            unittest.mock.patch.object(linear, "comment", lambda env, i, text: said.append(text) or {"url": "u"}),
+        ):
+            part = {"slug": "long-2", "title": "Agents"}
+            self.assertEqual(linear._part_named(part, object()), {"slug": "long-2", "title": "Agents (Part 2 of 2)"})
+            self.assertEqual(part["title"], "Agents", "the job's own arguments are left as they were")
+            for whole in ({"slug": "ep9", "title": "Whole"}, {"slug": "unstaged", "title": "T"}, {"title": "T"}):
+                self.assertIs(linear._part_named(whole, object()), whole)
+            self.assertIs(linear._part_named(part, None), part)
+            linear.JOBS["noted"]({}, {**args, **part}, object())
+            linear.JOBS["noted"]({}, {**args, "slug": "ep9", "title": "Whole"}, object())
+        self.assertIn('review round 1 of "Agents (Part 2 of 2)" (long-2)', said[0])
+        self.assertIn('review round 1 of "Whole" (ep9)', said[1])
+
+
 class FaceTest(unittest.TestCase):
     """The pipeline's end of a guest's Seymour (AGE-159), on made-up records: no episode data, no render."""
 
@@ -10645,9 +10979,13 @@ class SplitTest(unittest.TestCase):
                     "pad": 0.0,
                 },
             )
-            self.assertEqual([key for key, _ in split.unwritten(two)], ["title", "thumb", "notes.summary", "clips"])
+            self.assertEqual(
+                [key for key, _ in split.unwritten(two)], ["title", "thumb", "notes.summary", "notes.before", "clips"]
+            )
+            self.assertNotIn("notes.before", [key for key, _ in split.unwritten(one)], "nothing came before part 1")
             cfg["title"], cfg["thumb"] = "Agents never tire", "Agents"
             cfg["notes"]["summary"] = "The second half."
+            cfg["notes"]["before"] = "In part one: keys, old and new."
             (two / "episode.json").write_text(json.dumps(cfg))
             clips = json.loads((two / "clips.json").read_text()) + [{"t0": 81.0, "t1": 82.5, "title": "The basics"}]
             (two / "clips.json").write_text(json.dumps(clips))
@@ -11604,6 +11942,420 @@ class SplitTest(unittest.TestCase):
             eplib.find_quote(words, ["a", "b"], "one thing", None, "x", more="quote more")
         self.assertEqual(eplib.find_phrase(words, "i did"), (3, 4))
         self.assertEqual(eplib.tok("Thing,"), "thing")
+
+
+class SeamTest(unittest.TestCase):
+    """A made seam laid into a part of a split recording (AGE-169), on SplitTest's made-up recording: what
+    the edit, the proof, the words, the chapters and the notes make of one. No media: laying the files and
+    rendering them need ffmpeg, and are checked on a real part."""
+
+    LINES, STRETCHES, CARDS = SplitTest.LINES, SplitTest.STRETCHES, SplitTest.CARDS
+    recording, review, make = SplitTest.recording, SplitTest.review, SplitTest.make
+
+    @classmethod
+    def setUpClass(cls):
+        # By file, as SplitTest does. seam.py goes in under its own name, which is the name split.py asks for.
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+
+        def load(file, name):
+            spec = importlib.util.spec_from_file_location(name, tools / file)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            cls.addClassCleanup(sys.modules.pop, name, None)
+            spec.loader.exec_module(module)
+            return module
+
+        cls.eplib = load("eplib.py", "eplib")
+        cls.split = load("split.py", "tools_split")
+        cls.seam = load("seam.py", "seam")
+        cls.release = load("release.py", "tools_release")
+
+    OPEN = {
+        "at": "start",
+        "name": "seymour-open",
+        "audio": "seams/seymour-open.wav",
+        "video": None,
+        "dur": 12.5,
+        "sound": [0.5, 10.5],
+        "words": "This is part two. Here is Ann.",
+        "cues": None,
+        "speaker": "Seymour",
+        "generated": True,
+        "voice": "A model, a voice",
+        "chapter": "Previously",
+        "level": "speech",
+        "sha256": {"audio": "aa", "video": None},
+    }
+    CLOSE = {
+        "at": "end",
+        "name": "seymour-close",
+        "audio": "seams/seymour-close.wav",
+        "video": "seams/seymour-close.mp4",
+        "dur": 8.5,
+        "words": "That is part one.",
+        "cues": [
+            {"w": "That", "t0": 1.0, "t1": 1.2},
+            {"w": "is part", "t0": 1.2, "t1": 2.0},
+            {"w": "one.", "t0": 2.0, "t1": 2.5},
+        ],
+        "speaker": "Seymour",
+        "generated": True,
+        "voice": "A model, a voice",
+        "chapter": None,
+        "level": "speech",
+        "sha256": {"audio": "bb", "video": "cc"},
+    }
+
+    def lay(self, part, *records):
+        """What `episode.py seam` leaves in a part, without the files: the records, and the edit with them in."""
+        edl = json.loads((part / "edl.json").read_text())
+        (part / "seams.json").write_text(json.dumps(list(records)))
+        (part / "edl.json").write_text(json.dumps(self.seam.into_edl(edl, list(records)), indent=2))
+        return json.loads((part / "edl.json").read_text())
+
+    def test_a_seam_goes_only_where_two_parts_join(self):
+        """The end of a part that is not the last and the start of one that is not the first, and nowhere
+        else: the proof's own rule, asked before anything is copied."""
+        refusal = self.seam.refusal
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            whole = json.loads((d / "episode.json").read_text())
+            parts, _ = self.make(d, "first tell us about keys", "now something else entirely")
+            one, two, three = (json.loads((p / "episode.json").read_text()) for p in parts)
+        self.assertIn("long is not a part of a split recording", refusal("long", whole, "end"))
+        self.assertIn("long-1 is part 1 of 3: its start is the start of the recording", refusal("long-1", one, "start"))
+        self.assertIn("An opening goes into long-2", refusal("long-1", one, "start"))
+        self.assertIn(
+            "long-3 is the last part of 3: its end is the end of the recording", refusal("long-3", three, "end")
+        )
+        for slug, cfg, at in (
+            ("long-1", one, "end"),
+            ("long-2", two, "start"),
+            ("long-2", two, "end"),
+            ("long-3", three, "start"),
+        ):
+            self.assertIsNone(refusal(slug, cfg, at))
+
+    def test_a_seam_is_in_the_edit_first_or_last_and_the_recording_is_as_it_was(self):
+        """A seam at the start goes before the first words and one at the end after the last. Every time
+        after a seam at the start moves by its length, the chapters with them; the recording's own
+        stretches are not touched, so the part is the slice it was, with the seams listed. Laid twice it
+        is laid once, and taken out again the edit is the one the split made."""
+        seam, split = self.seam, self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two, three), _ = self.make(d, "first tell us about keys", "last question where to start")
+            was = json.loads((two / "edl.json").read_text())
+            now = self.lay(two, self.OPEN, self.CLOSE)
+            self.assertEqual([it["type"] for it in now["items"]][:2], ["seam", "src"])
+            self.assertEqual([it["type"] for it in now["items"]][-2:], ["src", "seam"])
+            first, last = now["items"][0], now["items"][-1]
+            self.assertEqual(
+                (first["at"], first["out"], first["dur"], first["chapter"]), ("start", 0.0, 12.5, "Previously")
+            )
+            self.assertEqual((last["at"], last["out"]), ("end", round(was["duration"] + 12.5, 4)))
+            self.assertEqual(now["duration"], round(was["duration"] + 12.5 + 8.5, 4))
+            self.assertEqual(
+                (first["speaker"], first["generated"], first["voice"]), ("Seymour", True, "A model, a voice")
+            )
+            self.assertEqual(first["sha256"], {"audio": "aa", "video": None})
+            self.assertNotIn("cues", last, "the timing stays in seams.json: the edit says what is said, not when")
+            body = [it for it in now["items"] if it["type"] != "seam"]
+            self.assertEqual(len(body), len(was["items"]))
+            for a, b in zip(was["items"], body):
+                self.assertEqual({k: v for k, v in a.items() if k != "out"}, {k: v for k, v in b.items() if k != "out"})
+                self.assertAlmostEqual(b["out"], a["out"] + 12.5, places=3)
+            self.assertEqual(now["chapters"][0]["out"], 0.0)
+            for a, b in zip(was["chapters"][1:], now["chapters"][1:]):
+                self.assertAlmostEqual(b["out"], a["out"] + 12.5, places=3)
+            card = next(it for it in now["items"] if it["type"] == "card")
+            self.assertEqual(now["chapters"][1]["out"], card["out"], "a chapter with a card starts where its card does")
+            self.assertEqual(split.spans(now["items"]), split.spans(was["items"]))
+            p = split.proof(two)
+            self.assertEqual((p["verdict"], p["carries"], p["whole"]["complete"]), ("slice", True, True))
+            self.assertIsNone(p["differs"], "its fades and its cards are the round's, with a seam at either end")
+            self.assertEqual(
+                {k: p["pinned"][k] for k in ("links", "manifest", "tracks", "transcript")},
+                dict.fromkeys(("links", "manifest", "tracks", "transcript"), True),
+            )
+            self.assertEqual(
+                p["additions"],
+                [
+                    {
+                        "at": "start",
+                        "type": "seam",
+                        "name": "seymour-open",
+                        "seconds": 12.5,
+                        "allowed": True,
+                        "words": "This is part two. Here is Ann.",
+                        "speaker": "Seymour",
+                        "generated": True,
+                        "voice": "A model, a voice",
+                    },
+                    {
+                        "at": "end",
+                        "type": "seam",
+                        "name": "seymour-close",
+                        "seconds": 8.5,
+                        "allowed": True,
+                        "words": "That is part one.",
+                        "speaker": "Seymour",
+                        "generated": True,
+                        "voice": "A model, a voice",
+                    },
+                ],
+            )
+            self.assertEqual(seam.into_edl(json.loads(json.dumps(now)), [self.OPEN, self.CLOSE]), now)
+            # a cut writes the part's edit afresh, with no seam in it, and lays them in again
+            self.assertEqual(seam.into_edl(json.loads(json.dumps(was)), seam.load(two)), now)
+            only = seam.into_edl(json.loads(json.dumps(now)), [self.CLOSE])
+            self.assertEqual(only["items"][0]["type"], "src")
+            self.assertEqual(only["chapters"], was["chapters"])
+            self.assertEqual(seam.into_edl(json.loads(json.dumps(now)), []), was)
+            self.assertEqual(seam.into_edl(json.loads(json.dumps(was)), []), was, "an edit with no seam is left alone")
+
+    def test_the_proof_says_where_in_the_render_a_seam_begins_and_refuses_one_out_of_place(self):
+        """`starts` is the second of the part's finished render at which the seam begins, from the
+        render's own record, and only while that record holds this very seam. A seam anywhere but where
+        two parts join makes the part a fresh edit."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            now = self.lay(one, self.CLOSE)
+            self.assertNotIn("starts", split.proof(one)["additions"][0], "not rendered yet")
+            (one / "out").mkdir()
+            held = {"at": "end", "name": "seymour-close", "seconds": 8.5, "starts": 6.0 + now["items"][-1]["out"]}
+            (one / "out" / "qc.json").write_text(json.dumps({"seams": [{**held, "sha256": self.CLOSE["sha256"]}]}))
+            got = split.proof(one)["additions"][0]
+            self.assertEqual(got["starts"], 6.0 + now["items"][-1]["out"])
+            self.assertEqual(list(got)[:5], ["at", "type", "name", "seconds", "allowed"])
+            (one / "out" / "qc.json").write_text(json.dumps({"seams": [{**held, "sha256": {"audio": "other"}}]}))
+            self.assertNotIn("starts", split.proof(one)["additions"][0], "the render holds another file")
+            lines = split.describe(one)
+            self.assertIn(
+                "seam at the end: Seymour, 8.5 s, a generated voice (A model, a voice), not in a render yet: "
+                "“That is part one.”",
+                lines,
+            )
+            # forced into the middle, or to the start of part one
+            items = now["items"]
+            (one / "edl.json").write_text(json.dumps(dict(now, items=[*items[:2], items[-1], *items[2:-1]])))
+            p = split.proof(one)
+            self.assertEqual(
+                (p["verdict"], p["additions"][0]["at"], p["additions"][0]["allowed"]), ("fresh", "inside", False)
+            )
+            self.assertIn("an addition (seam seymour-close) sits at the middle of part 1", p["reason"])
+            (one / "edl.json").write_text(json.dumps(dict(now, items=[items[-1], *items[:-1]])))
+            p = split.proof(one)
+            self.assertEqual(
+                (p["verdict"], p["additions"][0]["at"]), ("fresh", "start"), "where it stands, not what it says"
+            )
+            self.assertIn("NOT at a seam", self.seam.describe(p["additions"][0]))
+            # and after the last words of the last part, where the recording itself ends
+            self.assertEqual(split.proof(two)["verdict"], "slice")
+            self.lay(two, self.CLOSE)
+            p = split.proof(two)
+            self.assertEqual(
+                (p["verdict"], p["additions"][0]["at"], p["additions"][0]["allowed"]), ("fresh", "end", False)
+            )
+            self.lay(two, self.OPEN)
+            self.assertEqual((split.proof(two)["verdict"], split.proof(two)["differs"]), ("slice", None))
+
+    def test_a_seams_words_are_heard_where_it_is_under_its_speakers_name(self):
+        """The words of a seam go among the recording's in the time of the render: at their cues when it
+        has them, spread over the stretch that has sound when it has not, and named for who says them.
+        Every word of the recording after a seam at the start is later by the seam's length, and no other."""
+        seam, eplib = self.seam, self.eplib
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            words = json.loads((d / "transcript" / "words.json").read_text())["words"]
+            plain = eplib.map_words(json.loads((two / "edl.json").read_text()), words, shift=6.0)
+            edl = self.lay(two, self.OPEN)
+            mapped = eplib.map_words(edl, words, shift=6.0)
+            self.assertEqual([w["w"] for w in mapped], [w["w"] for w in plain])
+            for a, b in zip(plain, mapped):
+                self.assertAlmostEqual(b["t0"], a["t0"] + 12.5, places=3)
+            said = seam.with_words(mapped, edl, seam.load(two), shift=6.0)
+            mine = [w for w in said if w.get("seam") == "seymour-open"]
+            self.assertEqual(" ".join(w["w"] for w in mine), "This is part two. Here is Ann.")
+            self.assertEqual(said[: len(mine)], mine, "before the first word of the recording")
+            self.assertEqual({w["spk"] for w in mine}, {"Seymour"})
+            self.assertEqual(mine[0]["t0"], 6.5, "from where the sound starts in the file")
+            self.assertLessEqual(mine[-1]["t1"], 6.0 + 10.5 + 0.001)
+            self.assertTrue(all(a["t1"] <= b["t0"] + 0.001 for a, b in zip(mine, mine[1:])))
+            self.assertGreater(mine[4]["t0"] - mine[3]["t1"], 0.1, "a stop leaves a pause the word does not fill")
+            self.assertLess(mine[-1]["t1"], said[len(mine)]["t0"])
+            # with cues, at the cues; a cue of two words shares its own stretch
+            edl = self.lay(one, self.CLOSE)
+            at = 6.0 + edl["items"][-1]["out"]
+            got = seam.heard(edl, seam.load(one), shift=6.0)
+            self.assertEqual([w["w"] for w in got], ["That", "is", "part", "one."])
+            self.assertEqual((got[0]["t0"], got[0]["t1"]), (round(at + 1.0, 3), round(at + 1.2, 3)))
+            self.assertEqual((got[1]["t0"], got[2]["t1"]), (round(at + 1.2, 3), round(at + 2.0, 3)))
+            self.assertEqual(got[3]["t1"], round(at + 2.5, 3))
+            # a seam whose record is gone is still said, from the edit, across its length
+            self.assertEqual([w["w"] for w in seam.heard(edl, [], shift=6.0)], ["That", "is", "part", "one."])
+            # the transcripts name the speaker
+            out = pathlib.Path(tmp)
+            mapped = eplib.tidy_words(seam.with_words(eplib.map_words(edl, words, shift=6.0), edl, seam.load(one), 6.0))
+            self.release.transcript_files(out, mapped, {"ann": "Ann", "bo": "Bo"}, "Show")
+            segs = json.loads((out / "transcript.json").read_text())["segments"]
+            self.assertEqual((segs[-1]["speaker"], segs[-1]["body"]), ("Seymour", "That is part one."))
+            self.assertEqual(segs[-1]["startTime"], round(at + 1.0, 3))
+            self.assertIn("<v Seymour>That is part one.", (out / "transcript.vtt").read_text())
+            self.assertEqual(segs[0]["speaker"], "Ann")
+
+    def test_a_marked_seam_is_a_chapter_and_the_part_still_counts_from_nought(self):
+        """With no seam the chapters are what they always were. A seam at the start that is marked takes
+        nought, and the part's first chapter begins at its first words; one at the end is marked only when
+        it is given a title."""
+        marks = self.seam.chapter_marks
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "first tell us about keys")
+            was = json.loads((two / "edl.json").read_text())
+            old = [{"title": was["chapters"][0]["title"], "t": 0.0}]
+            old += [{"title": c["title"], "t": round(6.0 + c["out"], 3)} for c in was["chapters"][1:]]
+            old.append({"title": "Outro", "t": 99.0})
+            self.assertEqual(marks(was, "T", 6.0, 99.0), old)
+            self.assertEqual(
+                marks({"items": [], "chapters": []}, "T", 6.0, 9.0),
+                [{"title": "T", "t": 0.0}, {"title": "Outro", "t": 9.0}],
+            )
+            edl = self.lay(two, self.OPEN, {**self.CLOSE, "chapter": "Next time"})
+            got = marks(edl, "T", 6.0, 199.0)
+            self.assertEqual(got[0], {"title": "Previously", "t": 0.0})
+            self.assertEqual(got[1], {"title": "Keys", "t": 18.5})
+            self.assertEqual(got[1]["t"], 6.0 + next(it for it in edl["items"] if it["type"] == "src")["out"])
+            self.assertEqual(
+                [c["title"] for c in got], ["Previously", "Keys", "Agents", "Starting", "Next time", "Outro"]
+            )
+            self.assertEqual(got[-2]["t"], round(6.0 + edl["items"][-1]["out"], 3))
+            self.assertEqual([c["t"] for c in got], sorted(c["t"] for c in got))
+            edl = self.lay(two, {**self.OPEN, "chapter": None}, self.CLOSE)
+            got = marks(edl, "T", 6.0, 199.0)
+            self.assertEqual([c["title"] for c in got], ["Keys", "Agents", "Starting", "Outro"])
+            self.assertEqual(got[0]["t"], 0.0)
+
+    def test_a_clip_is_cut_from_the_recording_alone_and_is_placed_after_the_seam(self):
+        """A clip is the recording between two of its seconds, so a seam is never in one; and where its
+        first word lands in the episode moves with a seam at the start, by the seam's length."""
+        eplib = self.eplib
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "first tell us about keys")
+            words = json.loads((d / "transcript" / "words.json").read_text())["words"]
+            was = json.loads((two / "edl.json").read_text())
+            edl = self.lay(two, self.OPEN, self.CLOSE)
+            src = [it for it in edl["items"] if it["type"] == "src"]
+            for t0, t1 in ((31.0, 35.3), (src[0]["t0"], src[0]["t1"] + 12.0), (src[-1]["t0"] - 15.0, src[-1]["t1"])):
+                local = eplib.sub_edl(edl, t0, t1)
+                self.assertEqual({it["type"] for it in local["items"]}, {"src"})
+                self.assertEqual(local, eplib.sub_edl(was, t0, t1), "the clip is the one it was")
+            cw = [w for w in words if 31.0 <= w["t0"] < 35.3]
+            before = eplib.map_words(was, cw, shift=6.0)
+            after = eplib.map_words(edl, cw, shift=6.0)
+            self.assertEqual((after[0]["w"], after[-1]["w"]), ("keys", "newer"))
+            self.assertAlmostEqual(after[0]["t0"], before[0]["t0"] + 12.5, places=3)
+            self.assertAlmostEqual(eplib.src_to_out(edl, cw[0]["t0"]) + 6.0, after[0]["t0"], places=3)
+
+    def test_cues_are_read_from_three_kinds_of_file_and_must_say_the_words(self):
+        """Timed words as JSON, or captions as SubRip or WebVTT; and cues that say something other than
+        the words the guest is shown are refused, with the place."""
+        seam = self.seam
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "a.json").write_text(
+                json.dumps([{"w": "Part", "t0": 0.0, "t1": 0.4}, {"word": "two.", "start": 0.4, "end": 0.9}])
+            )
+            (root / "b.json").write_text(
+                json.dumps({"words": [{"text": "Part two.", "t0": 0.25, "t1": 1.0, "guessed": True}]})
+            )
+            (root / "c.srt").write_text(
+                "1\n00:00:00,250 --> 00:00:01,500\nPart\ntwo.\n\n2\n00:00:02,000 --> 00:00:03,000\nHere is Ann.\n"
+            )
+            (root / "d.vtt").write_text(
+                "WEBVTT\n\n00:00.250 --> 00:01.500\n<v Seymour>Part two.\n\n01:02:03.000 --> 01:02:04.5\nHere.\n"
+            )
+            (root / "e.json").write_text(
+                json.dumps([{"w": "two", "t0": 1.0, "t1": 1.5}, {"w": "Part", "t0": 0.0, "t1": 0.4}])
+            )
+            (root / "f.json").write_text(json.dumps([{"w": "Part", "t0": 1.0}]))
+            self.assertEqual(
+                seam.read_cues(root / "a.json"),
+                [{"w": "Part", "t0": 0.0, "t1": 0.4}, {"w": "two.", "t0": 0.4, "t1": 0.9}],
+            )
+            self.assertEqual(seam.read_cues(root / "b.json"), [{"w": "Part two.", "t0": 0.25, "t1": 1.0}])
+            self.assertEqual(
+                seam.read_cues(root / "c.srt"),
+                [{"w": "Part two.", "t0": 0.25, "t1": 1.5}, {"w": "Here is Ann.", "t0": 2.0, "t1": 3.0}],
+            )
+            self.assertEqual(
+                seam.read_cues(root / "d.vtt"),
+                [{"w": "Part two.", "t0": 0.25, "t1": 1.5}, {"w": "Here.", "t0": 3723.0, "t1": 3724.5}],
+            )
+            with self.assertRaisesRegex(SystemExit, "e.json: the cue 'Part' .* comes out of order"):
+                seam.read_cues(root / "e.json")
+            with self.assertRaisesRegex(SystemExit, "f.json: a cue has no times"):
+                seam.read_cues(root / "f.json")
+            cues = seam.read_cues(root / "c.srt")
+        self.assertIsNone(seam.same_words("part two: here is Ann", cues), "case and punctuation aside")
+        self.assertEqual(
+            seam.same_words("Part two. Here was Ann.", cues),
+            "the cues do not say what --words says: at word 4 the words have 'was ann' and the cues 'is ann'",
+        )
+        self.assertIn("the words have 'nothing more'", seam.same_words("Part two.", cues))
+        self.assertEqual(seam.spread("", 0.0, 5.0), [])
+        one = seam.spread("Hello", 1.0, 2.0)
+        self.assertEqual((one[0]["t0"], one[0]["t1"]), (1.0, 2.0))
+
+    def test_listeners_are_told_when_a_voice_at_a_seam_is_generated(self):
+        """One plain sentence, from the seams as the release lists them, in every form of the notes; none
+        when no voice is generated."""
+        note = self.seam.note
+        a, b = (
+            {"at": "start", "speaker": "Seymour", "generated": True},
+            {"at": "end", "speaker": "Seymour", "generated": True},
+        )
+        self.assertIsNone(note([]))
+        self.assertIsNone(
+            note([{"at": "end", "speaker": "James", "generated": False}, {"at": "start", "type": "seam"}])
+        )
+        self.assertEqual(note([a]), "Seymour's voice at the start of this episode is computer-generated.")
+        self.assertEqual(
+            note([b, {"at": "start", "generated": False}]),
+            "Seymour's voice at the end of this episode is computer-generated.",
+        )
+        self.assertEqual(
+            note([a, b]), "Seymour's voice at the start and the end of this episode is computer-generated."
+        )
+        show = {
+            "name": "Show",
+            "site": "https://s",
+            "feed_url": "https://s/f",
+            "footer": [],
+            "youtube": {"title": "{title}"},
+        }
+        ep = {
+            "title": "T",
+            "number": None,
+            "date": "2027-01-05",
+            "duration_hms": "1:00",
+            "url": "https://s/t/",
+            "summary": "What happened.",
+        }
+        chapters = [{"hms": f"{i}:00", "title": f"C{i}", "start": i * 60} for i in range(3)]
+        plain = self.release.build_notes(ep, show, chapters, [], [], [], lambda msg: None)
+        told = self.release.build_notes({**ep, "seam_note": note([b])}, show, chapters, [], [], [], lambda msg: None)
+        said = "Seymour's voice at the end of this episode is computer-generated."
+        self.assertIn(f"What happened.\n\n{said}\n\n## Chapters", told["markdown"])
+        self.assertIn(f"What happened.\n\n{said}\n\nChapters:", told["text"])
+        self.assertIn("<p>What happened.</p>\n<p>Seymour&#x27;s voice at the end of this episode is", told["html"])
+        self.assertIn(f"What happened.\n\n{said}\n", told["youtube"]["description"])
+        for form in ("markdown", "text", "html"):
+            self.assertNotIn("generated", plain[form])
 
 
 class TidyTest(unittest.TestCase):

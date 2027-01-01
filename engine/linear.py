@@ -531,11 +531,28 @@ def _schedule(name):  # the booking's turns (schedule.py): asked, answered, decl
 JOBS.update({k: _schedule(k) for k in ("asked", "answered", "declined", "moved", "booked", "unbooked", "withdrawn")})
 
 
+def _part_named(a, c):
+    """A review job's arguments, with the title as it goes out when the episode is one part of a split
+    recording: "The title (Part 1 of 2)", as the round's own release.json has it (tools/release.py puts the
+    mark on; nothing here composes it). The review's record holds the title as it was typed, so without this
+    a comment on the guest's issue would say which part was noted or approved by its slug alone. The
+    arguments for any other episode come back as they were."""
+    if c is None or not a.get("slug"):
+        return a
+    import review
+
+    for row in review.of_episode(c, a["slug"]):
+        rel = review.release_of(row)
+        if (rel.get("split") or {}).get("mark") and (rel.get("episode") or {}).get("title"):
+            return {**a, "title": rel["episode"]["title"]}
+    return a
+
+
 def _review(name):  # the review's turns (review.py): noted, cut, approved, host_approved
     def job(env, a, c=None):
         import review
 
-        return getattr(review, f"job_{name}")(env, a, c)
+        return getattr(review, f"job_{name}")(env, _part_named(a, c), c)
 
     return job
 
