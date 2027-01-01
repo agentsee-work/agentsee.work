@@ -121,14 +121,15 @@ def may_pick(c, g):
     host has already given them one, which is theirs to swap."""
     if of_guest(c, g["id"]):
         return True
-    return bool(c.execute("SELECT 1 FROM review WHERE guest=?", (g["id"],)).fetchone())
+    return bool(c.execute("SELECT 1 FROM episode_review WHERE guest=?", (g["id"],)).fetchone())
 
 
-def take(c, kind, name, by, guest=None, host=None, how="claimed", client=None):
+def take(c, kind, name, by, guest=None, host=None, how="claimed", client=None, slug=None):
     """A claim, or a swap when the person holds one already: the pose or chain is theirs if it is free, and the
     one they held is free again. `guest` is a guest's row, `host` a host's first name; `by` is who did it (the
     guest's address, or the engine identity of a host), and `how` is "assigned" when a host does it for a
-    guest. The table's two constraints decide a race: the loser is told whose it is.
+    guest. `slug` is the episode whose review the guest picked it on, when they have more than one. The
+    table's two constraints decide a race: the loser is told whose it is.
 
     Returns what the guest's issue is told (guests.tell), or None for a host's own."""
     if kind not in KINDS or name not in data()[kind]:
@@ -141,7 +142,12 @@ def take(c, kind, name, by, guest=None, host=None, how="claimed", client=None):
         raise SeymourError(f"This engine's hosts are {' and '.join(hosts())}")
     owner = f"guest:{guest['id']}" if guest else f"host:{host}"
     name_shown = (guest["shown_name"] or guest["name"]) if guest else host
-    rnd = c.execute("SELECT slug, round FROM review WHERE guest=?", (guest["id"],)).fetchone() if guest else None
+    rnd = None
+    if guest:  # the round it was made on: of the episode named, or of the one the guest was sent last
+        q, args = "SELECT slug, round FROM episode_review WHERE guest=?", [guest["id"]]
+        if slug:
+            q, args = q + " AND slug=?", [*args, slug]
+        rnd = c.execute(q + " ORDER BY seen_at DESC, slug DESC LIMIT 1", args).fetchone()
     at = ledger.now()
     c.execute("BEGIN IMMEDIATE")
     try:
@@ -394,11 +400,14 @@ ABOUT = (
 )
 
 
-def guest_section(c, g, word="", back="review"):
+def guest_section(c, g, word="", back="review", slug=None):
     """The office's section for a guest: theirs, if they hold one, and the board to pick or swap from. On the
-    review it sits under the clips and above the approval; `back` says which page the form returns to."""
+    review it sits under the clips and above the approval; `back` says which page the form returns to, and
+    `slug` which episode's review that is."""
     mine = of_guest(c, g["id"])
     hidden = f'<input type="hidden" name="back" value="{esc(back)}">'
+    if slug:
+        hidden += f'<input type="hidden" name="e" value="{esc(slug)}">'
     if not may_pick(c, g):
         body = (
             f"<p>{esc(ABOUT)}</p>"

@@ -266,8 +266,9 @@ def nudge(c, g, who):
     return f"Sent to {g['address']}: {what}"
 
 
-def round_letter(g, row):
-    """The subject and text of the mail that says a round is there to watch: the first, or one after their notes."""
+def round_letter(c, g, row):
+    """The subject and text of the mail that says a round is there to watch: the first, or one after their notes.
+    The link names the episode when the guest has more than one under review."""
     title, n = review.title_of(row), row["round"]
     if n <= 1:
         subject = "Your AgentSee episode is ready to watch"
@@ -285,7 +286,7 @@ def round_letter(g, row):
         [
             f"Hello {g['name'].split()[0]},",
             lead,
-            f"    https://{HOST}/review",
+            f"    https://{HOST}{review.address(c, g['id'], row['slug'])}",
             "Nobody outside AgentSee has seen it, and nothing goes out until you have approved it. If something "
             "should come out, leave a note at the moment it happens; James and Abrar make the cut and a new round "
             "comes here for you.",
@@ -321,7 +322,7 @@ def announce(c, g, row, who="worker"):
         why = "they have not signed the release, and the office shows them no episode until they have"
     mailed = False
     if not why:
-        subject, text = round_letter(g, row)
+        subject, text = round_letter(c, g, row)
         mailed = _mail(c, who, g, subject, key, text)
         if not mailed:
             failed = c.execute(
@@ -331,7 +332,7 @@ def announce(c, g, row, who="worker"):
             if failed < review.TRIES:
                 return False
             why = f"the mail failed {failed} times; Health has the last failure"
-    title, page = review.title_of(row), f"https://{ENGINE}/guests/{gid}/review"
+    title, page = review.title_of(row), f"https://{ENGINE}{review.address(c, gid, row['slug'], host=True)}"
     doc = review.record(row)
     ledger.event(c, "review:announced", who, detail={"key": key, "mailed": mailed, "why": why}, guest=gid)
     told = f"{g['name']} was written to at {g['address']}." if mailed else f"{g['name']} was not written to: {why}."
@@ -365,24 +366,25 @@ def announce(c, g, row, who="worker"):
 
 
 def rounds(c, who="worker", log=None, client=None):
-    """The worker's look for review rounds (review.py): each guest's `guests/<id>/review.json` read from the
-    archive into the ledger, and a round nobody has been told about announced (`announce`). `episode.py review`
-    writes only to the archive, so this is what makes the round appear on the office and in the guest's mail.
-    The first archive failure ends the pass, which Health shows; the next pass tries again."""
+    """The worker's look for review rounds (review.py): each guest's records under `guests/<id>/episodes/`
+    read from the archive into the ledger, one review to an episode, and a round nobody has been told about
+    announced (`announce`). `episode.py review` writes only to the archive, so this is what makes the round
+    appear on the office and in the guest's mail. The first archive failure ends the pass, which Health
+    shows; the next pass tries again."""
     log = log or (lambda s: None)
     found = {"at": ledger.now(), "rounds": 0, "told": []}
     try:
         client = client or archive.Client()
         for g in c.execute("SELECT * FROM guest WHERE state!='revoked' ORDER BY created_at").fetchall():
-            row = review.fetch(c, g, client, strict=True)
-            if not row or review.approval(c, g["id"], row):
-                continue
-            found["rounds"] += 1
-            if found["told"]:
-                time.sleep(mail.PACE)
-            if announce(c, g, row, who):
-                found["told"].append(g["name"])
-                log(f"review: round {row['round']} of {row['slug']} announced for {g['name']}")
+            for row in review.fetch(c, g, client, strict=True):
+                if review.approval(c, g["id"], row):
+                    continue
+                found["rounds"] += 1
+                if found["told"]:
+                    time.sleep(mail.PACE)
+                if announce(c, g, row, who):
+                    found["told"].append(g["name"])
+                    log(f"review: round {row['round']} of {row['slug']} announced for {g['name']}")
     except archive.ArchiveError as e:
         found["error"] = str(e)[:200]
         log(f"review: the archive said no: {found['error']}")
@@ -900,14 +902,14 @@ def get(h, c, path, q):
     if path == "/review":
         if not g:
             return h.redirect("/")
-        return step_page(h, c, g, "review", review.review_page(c, g))
+        return step_page(h, c, g, "review", review.review_page(c, g, slug=q.get("e")))  # one episode's, or theirs
     if path == "/review/captions.vtt":  # the round's captions, for the player's track (review.captions_vtt)
-        vtt = review.captions_vtt(review.current(c, g["id"])) if g else None
+        vtt = review.captions_vtt(review.the_one(c, g["id"], q.get("e"))) if g else None
         return h.send(200, vtt, "text/vtt; charset=utf-8", "private, no-store") if vtt else not_found(h)
-    if path == "/review/approval.html":
-        a = review.approval(c, g["id"]) if g else None
+    if path == "/review/approval.html":  # their copy: of the episode named, or the latest they signed
+        a = review.approval(c, g["id"], slug=q.get("e")) if g else None
         if not a:
-            return h.redirect("/review" if g else "/")
+            return h.redirect(review.address(c, g["id"], q.get("e")) if g else "/")
         name = f'attachment; filename="agentsee-approval-round-{a["round"]}.html"'
         return h.send(
             200,
@@ -1208,56 +1210,60 @@ def post(h, c, path, form, files=None):
         g, s = current(c, h)
         if not g:
             return h.redirect("/")
+        slug = form.get("slug")  # the episode the form was on; none from a page made when a guest had one
         try:  # a note is sent as it is made: to the archive, to the hosts by mail, to the issue
-            tell(c, g, "noted", s["address"], **review.add_note(c, g, form.get("text"), form.get("at")))
+            told = review.add_note(c, g, slug, form.get("text"), form.get("at"))
+            tell(c, g, "noted", s["address"], **told)
         except review.ReviewError as e:
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
-            return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400))
+            return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400, slug=slug))
         mirror(c, g["id"])
         if live(h):
-            row = review.current(c, g["id"])
+            row = review.current(c, g["id"], told["slug"])
             return answer(
                 h, 200, ok=True, sections=[{"id": "notes", "html": review.notes_body(c, g, row, idea.word("Sent."))}]
             )
-        return h.redirect("/review#notes")
+        return h.redirect(review.address(c, g["id"], told["slug"], anchor="notes"))
     if path == "/review/cut":
         g, s = current(c, h)
         if not g:
             return h.redirect("/")
         try:
             nid = int(form.get("id") or 0)
-            tell(c, g, "cut", s["address"], **review.answer_cut(c, g, nid, form.get("answer") == "yes"))
+            told = review.answer_cut(c, g, nid, form.get("answer") == "yes")  # the note says which episode
+            tell(c, g, "cut", s["address"], **told)
         except review.ReviewError as e:
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
             return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400))
         mirror(c, g["id"])
         if live(h):
-            row = review.current(c, g["id"])
+            row = review.current(c, g["id"], told["slug"])
             return answer(h, 200, ok=True, sections=[{"id": "notes", "html": review.notes_body(c, g, row)}])
-        return h.redirect("/review#notes")
+        return h.redirect(review.address(c, g["id"], told["slug"], anchor="notes"))
     if path == "/seymour/claim":  # a claim, or a swap when they hold one: from the review's section or their page
         g, s = current(c, h)
         if not g:
             return h.redirect("/")
         back = "review" if form.get("back") == "review" else "seymour"
+        slug = form.get("e") if back == "review" else None  # the episode whose review the board was on
         try:
             if not seymour.may_pick(c, g):
                 raise seymour.SeymourError("You pick yours once your episode is here to watch")
             kind, name = seymour.parse(form.get("pick"))
-            tell(c, g, "seymour", s["address"], **seymour.take(c, kind, name, s["address"], guest=g))
+            tell(c, g, "seymour", s["address"], **seymour.take(c, kind, name, s["address"], guest=g, slug=slug))
         except seymour.SeymourError as e:
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
             if back == "review":
-                return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400))
+                return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400, slug=slug))
             return page(h, *seymour.office_page(c, g, str(e), 400))
         mirror(c, g["id"])
         if live(h):
-            html = seymour.guest_section(c, g, idea.word(f"The {kind} {name} is yours."), back)
+            html = seymour.guest_section(c, g, idea.word(f"The {kind} {name} is yours."), back, slug)
             return answer(h, 200, ok=True, sections=[{"id": "seymour", "html": html}])
-        return h.redirect("/review#seymour" if back == "review" else "/seymour")
+        return h.redirect(review.address(c, g["id"], slug, anchor="seymour") if back == "review" else "/seymour")
     if path == "/review/approve":
         g, s = current(c, h)
         if not g:
@@ -1266,14 +1272,14 @@ def post(h, c, path, form, files=None):
             why = "Draw your signature in the box, or choose a photo of it"
             if live(h):
                 return answer(h, 400, ok=False, error=why)
-            return step_page(h, c, g, "review", review.review_page(c, g, why, 400))
+            return step_page(h, c, g, "review", review.review_page(c, g, why, 400, slug=form.get("slug")))
         try:
-            a, keys, sent = review.approve(c, g, form, ip, ua)
+            a, keys, sent = review.approve(c, g, form, ip, ua)  # of the episode the form names
         except review.ReviewError as e:
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
-            return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400))
-        row = review.current(c, g["id"])
+            return step_page(h, c, g, "review", review.review_page(c, g, str(e), 400, slug=form.get("slug")))
+        row = review.current(c, g["id"], a["slug"])
         tell(
             c,
             g,
@@ -1287,9 +1293,10 @@ def post(h, c, path, form, files=None):
             copy=keys.get("json"),
         )
         mirror(c, g["id"])
+        back = review.address(c, g["id"], a["slug"], anchor="approve")
         if live(h):
-            return answer(h, 200, ok=True, go="/review#approve")
-        return h.redirect("/review#approve")
+            return answer(h, 200, ok=True, go=back)
+        return h.redirect(back)
     return not_found(h)
 
 

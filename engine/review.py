@@ -3,10 +3,18 @@ The review (AGE-111): the guest watches the episode and the clips before
 anyone else, says what should change, and approves what may go out. Nothing
 is published before that: the pipeline refuses (tools/office.py, stage.py).
 
+A review is a guest's and an episode's (AGE-166): the ledger's
+episode_review table holds the round in hand of each episode a guest has to
+watch, and everything here that means "the review" takes the guest and the
+episode's slug. So the parts of one recording (ep11-1, ep11-2) are under
+review side by side, and so is a second episode with a guest who came back;
+approving one leaves the others as they were. The office shows the one
+review when a guest has one, and lists them when there are more.
+
 What the pipeline writes for this module (`episode.py review`, stage.py
 --review): the render as it stands under `episodes/<slug>/review/`, and the
-round's record at `guests/<id>/review.json`, which `fetch` reads into the
-ledger's review table whenever the guest or a host looks, and the worker
+round's record at `guests/<id>/episodes/<slug>/review.json`, which `fetch`
+reads into the ledger whenever the guest or a host looks, and the worker
 every few minutes without anyone looking (`guests.rounds`): a round nobody
 has been told of is said once, by mail to the guest ("ready to watch", with
 the link), by a note to the hosts with their own page, and on the guest's
@@ -18,13 +26,22 @@ YouTube gets, is read from the archive and served from this host as WebVTT
 (`/review/captions.vtt`), a track on the player that is on by default,
 because Safari takes no track from another origin.
 
-What this module writes for the pipeline, under `guests/<id>/`: `notes.json`,
-every note of every round with the moment in the episode it is about where
-there is one; `approval.json`, the approval with its signature's record; and
-`approval.html`, the signed copy with the image in it, which goes to the guest
-by mail as well. The hosts hear of each note as it is made, and of the
-approval, by mail and on the guest's issue (linear.py's jobs `noted` and
-`approved`, the label `episode-approved`).
+What this module writes for the pipeline, under
+`guests/<id>/episodes/<slug>/`: `notes.json`, every note of every round of
+that episode with the moment it is about where there is one; `approval.json`,
+the approval with its signature's record; and `approval.html`, the signed
+copy with the image in it, which goes to the guest by mail as well. The hosts
+hear of each note as it is made, and of the approval, by mail and on the
+guest's issue (linear.py's jobs `noted` and `approved`, the label
+`episode-approved`).
+
+Before AGE-166 there was one of each to a guest, straight under
+`guests/<id>/` (`review.json`, `notes.json`, `approval.json`,
+`approval.html`), and a newer one replaced the older. Those files are still
+read where an episode has none under its own folder, and never written again:
+an approval made then is the bytes `episode.py approve` hashed, and stays
+where it was for the arrival's check. `carry` copies them, byte for byte, to
+the folder of the episode each is about (`engine.py reviews --carry`).
 
 The second signature is made and kept the way the release's is (release.py):
 a PNG from the pad, the name as typed, the address the code verified, the
@@ -45,6 +62,7 @@ import hashlib
 import json
 import os
 import re
+import urllib.parse
 
 import archive
 import idea
@@ -53,13 +71,15 @@ import linear
 import mail
 import release
 import seymour
-from pages import esc, go, link, section, when
+from pages import esc, go, link, section, table, when
 
 LINK_TTL = 3600  # a signed link's life
 REFRESH = 60  # seconds before the office looks in the archive again for a new round
 NOTE_MAX = 2000
 WANT = ("episode.mp4", "episode.mp3", "thumbnail.png", "episode-art.png")
 CUT_WINDOW = 240  # seconds of transcript either side of a note's moment that the model reads
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")  # an episode's slug, as the arrival knows one (arrive.SLUG)
+GUEST = re.compile(r"[0-9a-f]{8}")
 
 CUT_SYSTEM = """You help edit an episode of a podcast. You are given a guest's review note and the episode's transcript, with
 speakers and times. Decide whether the note asks for words to be removed from the episode. If it does, find the
@@ -76,8 +96,8 @@ NOTES_MAIL = """Hello,
 
 {notes}
 
-It is on the issue as well, and in the archive at guests/{gid}/notes.json; `episode.py notes {slug}` brings the
-confirmed cuts in."""
+It is on the issue as well, and in the archive at guests/{gid}/episodes/{slug}/notes.json;
+`episode.py notes {slug}` brings the confirmed cuts in."""
 
 APPROVAL_MAIL = """Hello {first},
 
@@ -131,42 +151,124 @@ def _age(iso):
     return (dt.datetime.now(ledger.ZONE) - t).total_seconds()
 
 
-# ─── the round, from the archive ─────────────────────────────────────────────
-def current(c, gid):
-    return c.execute("SELECT * FROM review WHERE guest=?", (gid,)).fetchone()
+# ─── where the records are ───────────────────────────────────────────────────
+def key(gid, slug, name):
+    """A guest's record of one episode in the archive: review.json, notes.json, approval.json, approval.html."""
+    return f"guests/{gid}/episodes/{slug}/{name}"
+
+
+def old_key(gid, name):
+    """The same record where it sat before AGE-166, one to a guest: read where an episode's folder has none."""
+    return f"guests/{gid}/{name}"
+
+
+# ─── the reviews, by guest and episode ───────────────────────────────────────
+def _order(row):
+    """Slugs in the order people count them: ep9 before ep11, ep11 before its parts ep11-1 and ep11-2."""
+    return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", row["slug"])]
+
+
+def current(c, gid, slug):
+    """The round in hand of one episode for one guest, or None."""
+    return c.execute("SELECT * FROM episode_review WHERE guest=? AND slug=?", (gid, slug)).fetchone()
+
+
+def of_guest(c, gid):
+    """Every review of a guest's, one to an episode, in the episodes' order."""
+    return sorted(c.execute("SELECT * FROM episode_review WHERE guest=?", (gid,)).fetchall(), key=_order)
+
+
+def of_episode(c, slug):
+    """Every guest's review of one episode, the guest longest in the ledger first."""
+    return c.execute(
+        "SELECT r.* FROM episode_review r JOIN guest g ON g.id = r.guest WHERE r.slug=? ORDER BY g.created_at, g.id",
+        (slug,),
+    ).fetchall()
+
+
+def the_one(c, gid, slug=None):
+    """The review a request means: the one of the episode it names, or the guest's only one when it names none
+    (a link from before a guest could have two, a form on a page made then). None when it names one that is
+    not theirs, or names none and there are several to choose from."""
+    if slug:
+        return current(c, gid, str(slug))
+    rows = of_guest(c, gid)
+    return rows[0] if len(rows) == 1 else None
+
+
+def waiting(c, gid):
+    """The guest's reviews whose round in hand they have not approved: what is theirs to look at."""
+    return [r for r in of_guest(c, gid) if not approval(c, gid, r)]
+
+
+def address(c, gid, slug=None, host=False, anchor=None):
+    """Where a review is: on the office, or on the engine for a host. The episode is named only when the guest
+    has more than one, so a guest with one keeps the address they have always had, and an address without
+    one goes on working: it shows the one, or the list."""
+    url = f"/guests/{gid}/review" if host else "/review"
+    if slug and len(of_guest(c, gid)) > 1:
+        url += "?" + urllib.parse.urlencode({"e": slug})
+    return url + (f"#{anchor}" if anchor else "")
+
+
+# ─── the rounds, from the archive ────────────────────────────────────────────
+def in_archive(client, gid):
+    """The review records the archive holds for a guest, by slug: one in each episode's folder under
+    `guests/<id>/episodes/`, and the one at `guests/<id>/review.json` from before AGE-166, which counts for
+    the episode it names when that episode's folder has none, or an earlier round (a workstation that has
+    not pulled yet writes there)."""
+    docs = {}
+    prefix = f"guests/{gid}/episodes/"
+    folders, _ = client.list(prefix)
+    for folder in sorted(folders):
+        slug = folder[len(prefix) :].rstrip("/")
+        if not SLUG.fullmatch(slug):
+            continue
+        doc = client.get_json(key(gid, slug, "review.json"))  # a folder may hold notes or an approval alone
+        if doc and str(doc.get("slug") or "") == slug:
+            docs[slug] = doc
+    old = client.get_json(old_key(gid, "review.json"))
+    if old and SLUG.fullmatch(str(old.get("slug") or "")):
+        slug = str(old["slug"])
+        if slug not in docs or int(old.get("round") or 0) > int(docs[slug].get("round") or 0):
+            docs[slug] = old
+    return docs
 
 
 def fetch(c, g, client=None, force=True, strict=False):
-    """`guests/<id>/review.json` and the round's release.json from the archive
-    into the ledger: the row, or None while there is nothing. A look inside
-    REFRESH seconds of the last is skipped unless forced; an archive failure
-    is an event and the ledger's copy stands. `strict` raises the failure
-    instead, for the worker's pass, which stops at the first and says so once."""
+    """The guest's review records and each round's release.json from the archive into the ledger (`in_archive`
+    says where they are): the guest's reviews as the ledger then has them, none while there is nothing. A
+    look inside REFRESH seconds of the last is skipped unless forced; an archive failure is an event and
+    the ledger's copy stands. `strict` raises the failure instead, for the worker's pass, which stops at
+    the first and says so once. A review the archive no longer names stays in the ledger as it was."""
     gid = g["id"]
-    row = current(c, gid)
-    if row and not force and _age(row["fetched_at"]) < REFRESH:
-        return row
+    rows = of_guest(c, gid)
+    if rows and not force and min(_age(r["fetched_at"]) for r in rows) < REFRESH:
+        return rows
     try:
         client = client or archive.Client()
-        doc = client.get_json(f"guests/{gid}/review.json")
-        rel = client.get_json(f"episodes/{doc['slug']}/review/release.json") if doc and doc.get("slug") else None
+        docs = in_archive(client, gid)
+        rels = {slug: client.get_json(f"episodes/{slug}/review/release.json") for slug in docs}
     except archive.ArchiveError as e:
         if strict:
             raise
         ledger.event(c, "review:fetch:failed", "engine", detail=str(e)[:300], guest=gid)
-        return row
-    if not doc or not doc.get("slug"):
-        return row
+        return rows
     now = ledger.now()
-    slug, rnd, rec = str(doc["slug"]), int(doc.get("round") or 0), json.dumps(doc, sort_keys=True)
-    release_json = json.dumps(rel) if rel else (row["release"] if row else None)
-    if row and (row["slug"], row["round"], row["record"]) == (slug, rnd, rec):
-        c.execute("UPDATE review SET fetched_at=?, release=? WHERE guest=?", (now, release_json, gid))
-    else:
+    for slug, doc in docs.items():
+        row, rel = current(c, gid, slug), rels[slug]
+        rnd, rec = int(doc.get("round") or 0), json.dumps(doc, sort_keys=True)
+        release_json = json.dumps(rel) if rel else (row["release"] if row else None)
+        if row and (row["round"], row["record"]) == (rnd, rec):
+            c.execute(
+                "UPDATE episode_review SET fetched_at=?, release=? WHERE guest=? AND slug=?",
+                (now, release_json, gid, slug),
+            )
+            continue
         c.execute(
-            "INSERT INTO review (guest, slug, round, record, release, seen_at, fetched_at) VALUES (?,?,?,?,?,?,?) "
-            "ON CONFLICT(guest) DO UPDATE SET slug=excluded.slug, round=excluded.round, record=excluded.record, "
-            "release=excluded.release, seen_at=excluded.seen_at, fetched_at=excluded.fetched_at",
+            "INSERT INTO episode_review (guest, slug, round, record, release, seen_at, fetched_at) "
+            "VALUES (?,?,?,?,?,?,?) ON CONFLICT(guest, slug) DO UPDATE SET round=excluded.round, "
+            "record=excluded.record, release=excluded.release, seen_at=excluded.seen_at, fetched_at=excluded.fetched_at",
             (gid, slug, rnd, rec, release_json, now, now),
         )
         ledger.event(
@@ -176,12 +278,97 @@ def fetch(c, g, client=None, force=True, strict=False):
             detail={"slug": slug, "round": rnd, "changed": doc.get("changed") or []},
             guest=gid,
         )
-    return current(c, gid)
+    return of_guest(c, gid)
+
+
+# ─── the records from before, carried over ───────────────────────────────────
+def _carry(client, src, dest, data, ctype, dry_run, what=""):
+    """One record to its episode's folder, unless that folder has one: (what was done, the line to print)."""
+    there = client.get_bytes(dest)
+    if there == data:
+        done = "there"
+    elif there is not None:
+        done = "left"
+    else:
+        done = "copied"
+        if not dry_run:
+            client.put_bytes(dest, data, ctype)
+    said = {
+        "there": "already there, the same bytes",
+        "left": "left alone: the episode's folder holds another, which stands",
+        "copied": ("would be copied" if dry_run else "copied") + (f" ({what})" if what else ""),
+    }[done]
+    return done, f"  {src} -> {dest}: {said}"
+
+
+def carry(c, client=None, dry_run=False, who="engine"):
+    """The records from before AGE-166, one to a guest under `guests/<id>/`, copied to the folder of the
+    episode each is about (`engine.py reviews --carry`). A copy, byte for byte: an approval's hash is of its
+    bytes, and the old file stays where it was, since an episode approved before this names it there. A
+    folder that already holds the record is left as it is, so a second run changes nothing, and a newer
+    record is never written over. `review.json` and `approval.json` say which episode they are of;
+    `approval.html` goes with the approval it is the signed copy of (it carries the same hash);
+    `notes.json` held every episode's rounds and is divided by episode. Returns (lines to print, counts)."""
+    client = client or archive.Client()
+    lines, n = [], {"copied": 0, "there": 0, "left": 0}
+
+    def one(*a, **kw):
+        done, line = _carry(client, *a, dry_run=dry_run, **kw)
+        n[done] += 1
+        lines.append(line)
+
+    folders, _ = client.list("guests/")
+    for folder in sorted(folders):
+        gid = folder[len("guests/") :].rstrip("/")
+        if not GUEST.fullmatch(gid):
+            continue
+        for name in ("review.json", "approval.json", "notes.json"):
+            src = old_key(gid, name)
+            data = client.get_bytes(src)
+            if data is None:
+                continue
+            try:
+                doc = json.loads(data)
+            except ValueError:
+                lines.append(f"  {src}: not JSON, left where it is")
+                continue
+            if name == "notes.json":  # every episode's rounds in one file: each episode gets its own
+                slugs = sorted({str(r.get("slug") or "") for r in doc.get("rounds") or []})
+                for slug in slugs:
+                    if not SLUG.fullmatch(slug):
+                        continue
+                    rounds = [r for r in doc["rounds"] if r.get("slug") == slug]
+                    part = json.dumps({"guest": gid, "slug": slug, "rounds": rounds}, indent=1).encode("utf-8")
+                    dest = key(gid, slug, name)
+                    if client.get_bytes(dest) is None:
+                        one(src, dest, part, "application/json", what=f"{len(rounds)} round(s) of notes")
+                    else:  # the engine writes this one afresh at every note, so one that is there is newer
+                        n["there"] += 1
+                        lines.append(f"  {src} -> {dest}: already there")
+                continue
+            about = (doc.get("review") or {}) if name == "approval.json" else doc  # an approval names its review
+            slug = str(about.get("slug") or "")
+            if not SLUG.fullmatch(slug):
+                lines.append(f"  {src}: names no episode, left where it is")
+                continue
+            one(src, key(gid, slug, name), data, "application/json", what=f"round {about.get('round')}")
+            if name == "approval.json":
+                src, page = old_key(gid, "approval.html"), client.get_bytes(old_key(gid, "approval.html"))
+                signed = str((doc.get("signature") or {}).get("sha256") or "")
+                if page is None:
+                    continue
+                if not signed or signed.encode() not in page:
+                    lines.append(f"  {src}: not the signed copy of that approval, left where it is")
+                    continue
+                one(src, key(gid, slug, "approval.html"), page, "text/html; charset=utf-8", what="the signed copy")
+    if n["copied"] and not dry_run:
+        ledger.event(c, "review:carried", who, detail=n)
+    return lines, n
 
 
 # ─── the worker's look ───────────────────────────────────────────────────────
-# `episode.py review <slug>` only writes to the archive, so the worker looks there for each guest's round every
-# few minutes (guests.rounds, which owns the mail): the round reaches the ledger, the guest is written to and
+# `episode.py review <slug>` only writes to the archive, so the worker looks there for each guest's rounds every
+# few minutes (guests.rounds, which owns the mail): each round reaches the ledger, the guest is written to and
 # the hosts are told, without anyone opening a page first.
 LAST = {}  # the last pass in this process, for Health
 RECENT = dt.timedelta(days=14)  # a round first seen longer ago than this is not announced: it is no news
@@ -271,14 +458,15 @@ def notes(c, gid, slug=None, rnd=None):
     ).fetchall()
 
 
-def add_note(c, g, text, at_text, env=None, client=None, by=None):
-    """A note, sent as it is made: kept, read for a cut, mirrored to the
-    archive, the hosts told by mail when it is the guest's. `by` is a host's
-    name when a host leaves it from the engine; the guest's notes carry none.
-    Returns what the issue's job needs (guests.tell)."""
-    row = current(c, g["id"])
+def add_note(c, g, slug, text, at_text, env=None, client=None, by=None):
+    """A note on the round in hand of one episode (`slug`; None means the
+    guest's only one), sent as it is made: kept, read for a cut, mirrored to
+    the archive, the hosts told by mail when it is the guest's. `by` is a
+    host's name when a host leaves it from the engine; the guest's notes
+    carry none. Returns what the issue's job needs (guests.tell)."""
+    row = the_one(c, g["id"], slug)
     if not row:
-        raise ReviewError("Nothing to note yet")
+        raise ReviewError("Say which episode the note is about" if of_guest(c, g["id"]) else "Nothing to note yet")
     text = "\n".join(" ".join(ln.split()) for ln in (text or "").strip().splitlines()).strip()[:NOTE_MAX]
     if len(text) < 2:
         raise ReviewError("Write the note first")
@@ -302,7 +490,7 @@ def add_note(c, g, text, at_text, env=None, client=None, by=None):
             "UPDATE review_note SET remove=? WHERE id=?",
             (json.dumps({"phrase": cut["phrase"], "why": cut.get("why")}), nid),
         )
-    mirror_notes(c, g, client)
+    mirror_notes(c, g, row["slug"], client)
     title = title_of(row)
     mailed = False
     if not by:
@@ -431,8 +619,8 @@ def answer_cut(c, g, nid, yes, client=None, by=None):
         detail={"slug": n["slug"], "round": n["round"], "phrase": phrase[:200]},
         guest=g["id"],
     )
-    mirror_notes(c, g, client)
-    row = current(c, g["id"])
+    mirror_notes(c, g, n["slug"], client)
+    row = current(c, g["id"], n["slug"])
     title = title_of(row) if row else n["slug"]
     what = "confirmed the cut" if yes else "decided against the cut"
     if not by:
@@ -442,8 +630,8 @@ def answer_cut(c, g, nid, yes, client=None, by=None):
             f"{g['name']} {what} on round {n['round']} of {title}",
             f'Hello,\n\n{g["name"]} {what} on round {n["round"]} of "{title}" through {office()}:\n\n"{phrase}"\n\n'
             + (
-                f"guests/{g['id']}/notes.json carries it as confirmed; `episode.py notes {n['slug']}` takes it into "
-                "removals.json."
+                f"{key(g['id'], n['slug'], 'notes.json')} carries it as confirmed; `episode.py notes {n['slug']}` "
+                "takes it into removals.json."
                 if yes
                 else "The words stay; the note itself stands."
             ),
@@ -470,14 +658,14 @@ def host_approvals(c, gid, row):
     ).fetchall()
 
 
-def approve_as_host(c, g, host, who, ip, ua, client=None):
-    """One host's approval of the round in hand, from the engine: recorded
-    like the release's host signatures (who, when, from where, the hash of
-    the round's record), mirrored for the pipeline. Returns what the issue's
-    job needs."""
-    row = current(c, g["id"])
+def approve_as_host(c, g, slug, host, who, ip, ua, client=None):
+    """One host's approval of the round in hand of one episode (`slug`; None
+    means the guest's only one), from the engine: recorded like the release's
+    host signatures (who, when, from where, the hash of the round's record),
+    mirrored for the pipeline. Returns what the issue's job needs."""
+    row = the_one(c, g["id"], slug)
     if not row:
-        raise ReviewError("Nothing to approve yet")
+        raise ReviewError("Say which episode you approve" if of_guest(c, g["id"]) else "Nothing to approve yet")
     if host not in hosts():
         raise ReviewError(f"This engine's hosts are {' and '.join(hosts())}; you are {who}")
     if any(r["host"] == host for r in host_approvals(c, g["id"], row)):
@@ -528,13 +716,13 @@ def went_ahead(rows):
     return (by, [h for h in hosts() if h not in done]) if by else None
 
 
-def force_as_host(c, g, host, who, ip, client=None):
+def force_as_host(c, g, slug, host, who, ip, client=None):
     """A host who has approved the round goes ahead without the hosts who have not: theirs then stands
-    for the hosts', for the weeks one of them is away. Asked for each round, never a setting; recorded
-    on the host's own approval and in the mirror, where the pipeline reads it."""
-    row = current(c, g["id"])
+    for the hosts', for the weeks one of them is away. Asked for each round of each episode, never a
+    setting; recorded on the host's own approval and in the mirror, where the pipeline reads it."""
+    row = the_one(c, g["id"], slug)
     if not row:
-        raise ReviewError("Nothing to approve yet")
+        raise ReviewError("Say which episode you approve" if of_guest(c, g["id"]) else "Nothing to approve yet")
     rows = host_approvals(c, g["id"], row)
     if not any(r["host"] == host for r in rows):
         raise ReviewError(f"Approve round {row['round']} yourself first")
@@ -572,21 +760,24 @@ def hosts_record(c, g, row):
 
 
 def mirror_hosts(c, g, row, client=None):
-    key = f"episodes/{row['slug']}/review/hosts.json"
+    k = f"episodes/{row['slug']}/review/hosts.json"
     try:
         (client or archive.Client()).put_bytes(
-            key, json.dumps(hosts_record(c, g, row), indent=1).encode("utf-8"), "application/json"
+            k, json.dumps(hosts_record(c, g, row), indent=1).encode("utf-8"), "application/json"
         )
     except archive.ArchiveError as e:
-        ledger.event(c, "review:mirror:failed", "engine", detail={"key": key, "error": str(e)[:300]}, guest=g["id"])
+        ledger.event(c, "review:mirror:failed", "engine", detail={"key": k, "error": str(e)[:300]}, guest=g["id"])
         return None
-    return key
+    return k
 
 
-def notes_record(c, gid):
-    """Every round's notes, the way `guests/<id>/notes.json` holds them for the pipeline (tools/office.py)."""
+def notes_record(c, gid, slug):
+    """Every round's notes on one episode, the way `guests/<id>/episodes/<slug>/notes.json` holds them for the
+    pipeline (tools/office.py)."""
     rounds = {}
     for n in notes(c, gid):
+        if n["slug"] != slug:
+            continue
         r = rounds.setdefault(
             (n["slug"], n["round"]), {"n": n["round"], "slug": n["slug"], "at": n["at"], "notes": [], "sent": None}
         )
@@ -599,19 +790,19 @@ def notes_record(c, gid):
         r["notes"].append(entry)
         if n["sent_at"] and (not r["sent"] or n["sent_at"] > r["sent"]):
             r["sent"] = n["sent_at"]
-    return {"guest": gid, "rounds": list(rounds.values())}
+    return {"guest": gid, "slug": slug, "rounds": list(rounds.values())}
 
 
-def mirror_notes(c, g, client=None):
-    key = f"guests/{g['id']}/notes.json"
+def mirror_notes(c, g, slug, client=None):
+    k = key(g["id"], slug, "notes.json")
     try:
         (client or archive.Client()).put_bytes(
-            key, json.dumps(notes_record(c, g["id"]), indent=1).encode("utf-8"), "application/json"
+            k, json.dumps(notes_record(c, g["id"], slug), indent=1).encode("utf-8"), "application/json"
         )
     except archive.ArchiveError as e:
-        ledger.event(c, "review:mirror:failed", "engine", detail={"key": key, "error": str(e)[:300]}, guest=g["id"])
+        ledger.event(c, "review:mirror:failed", "engine", detail={"key": k, "error": str(e)[:300]}, guest=g["id"])
         return None
-    return key
+    return k
 
 
 def _mail_hosts(c, g, subject, text):
@@ -628,22 +819,28 @@ def _mail_hosts(c, g, subject, text):
 
 
 # ─── the approval ────────────────────────────────────────────────────────────
-def approval(c, gid, row=None):
-    """The approval of the round in hand, or the latest one."""
+def approval(c, gid, row=None, slug=None):
+    """The guest's approval of the round in hand (`row`), or their latest of one episode (`slug`), or their
+    latest of any."""
     if row:
         return c.execute(
             "SELECT * FROM approval WHERE guest=? AND slug=? AND round=?", (gid, row["slug"], row["round"])
+        ).fetchone()
+    if slug:
+        return c.execute(
+            "SELECT * FROM approval WHERE guest=? AND slug=? ORDER BY id DESC LIMIT 1", (gid, slug)
         ).fetchone()
     return c.execute("SELECT * FROM approval WHERE guest=? ORDER BY id DESC LIMIT 1", (gid,)).fetchone()
 
 
 def approve(c, g, form, ip, ua, client=None):
-    """The guest's approval of the round in hand, with the clips they vetoed and
-    their signature; then the copies and the mail. Returns the approval row,
-    the archive keys the copies got, and whether the mail went."""
-    row = current(c, g["id"])
+    """The guest's approval of the round in hand of the episode the form names
+    (`slug`; their only one when it names none), with the clips they vetoed
+    and their signature; then the copies and the mail. Returns the approval
+    row, the archive keys the copies got, and whether the mail went."""
+    row = the_one(c, g["id"], form.get("slug"))
     if not row:
-        raise ReviewError("Nothing to approve yet")
+        raise ReviewError("Say which episode you approve" if of_guest(c, g["id"]) else "Nothing to approve yet")
     if str(form.get("round") or "") != str(row["round"]):
         raise ReviewError(f"Round {row['round']} is the one here now; look at it, then approve")
     if approval(c, g["id"], row):
@@ -717,7 +914,7 @@ def approval_record(c, g, row, a):
             "sha256": a["sha256"],
         },
         "office": office(),
-        "copies": {k: f"guests/{g['id']}/approval.{k}" for k in ("json", "html")},
+        "copies": {k: key(g["id"], row["slug"], f"approval.{k}") for k in ("json", "html")},
     }
 
 
@@ -742,7 +939,7 @@ def record_rows(c, g, row, a):
         ("Signed at", release.stamp(a["at"])),
         ("From", a["ip"] or ""),
         ("Device", (a["ua"] or "")[:200]),
-        ("Copies", f"guests/{g['id']}/approval.json and .html in AgentSee's archive"),
+        ("Copies", f"{key(g['id'], row['slug'], 'approval.json')} and .html in AgentSee's archive"),
     ]
     return rows
 
@@ -779,12 +976,13 @@ def html_copy(c, g, row, a):
 
 
 def copies(c, g, row, a, client=None):
-    """The two copies into the archive; `approval.json` is the one the pipeline reads."""
-    keys = {}
+    """The two copies into the episode's folder in the archive; `approval.json` is the one the pipeline reads.
+    An approval of another episode by the same guest is in that episode's folder and is not touched."""
+    keys, gid, slug = {}, g["id"], row["slug"]
     rec = json.dumps(approval_record(c, g, row, a), indent=1).encode("utf-8")
-    keys["json"] = release._put(c, client, f"guests/{g['id']}/approval.json", rec, "application/json", g["id"])
+    keys["json"] = release._put(c, client, key(gid, slug, "approval.json"), rec, "application/json", gid)
     page = (a["html"] or html_copy(c, g, row, a)).encode("utf-8")
-    keys["html"] = release._put(c, client, f"guests/{g['id']}/approval.html", page, "text/html; charset=utf-8", g["id"])
+    keys["html"] = release._put(c, client, key(gid, slug, "approval.html"), page, "text/html; charset=utf-8", gid)
     return keys
 
 
@@ -915,7 +1113,7 @@ def said(text, bad=False):
 
 def job_approved(env, a, c=None):
     """The approval on the guest's issue: which round, when, from where, the clips vetoed; and the label."""
-    key = a["issue"]
+    issue = a["issue"]
     text = (
         f'{a["name"]} approved review round {a["round"]} of "{a["title"]}" ({a["slug"]}) through {office()} '
         f"on {a['when']}, from {a['address']}."
@@ -924,37 +1122,42 @@ def job_approved(env, a, c=None):
         text += f" Clips vetoed: {', '.join(a['vetoed'])}."
     else:
         text += " Every clip may be used."
-    text += f" The record: guests/{a['gid']}/approval.json in the archive; `episode.py approve {a['slug']}` reads it."
-    cm = linear.comment(env, key, text)
-    return {"issue": key, "comment": cm["url"], "label": linear.label_softly(env, key, "episode-approved")}
+    where = a.get("copy") or key(a["gid"], a["slug"], "approval.json")
+    text += f" The record: {where} in the archive; `episode.py approve {a['slug']}` reads it."
+    cm = linear.comment(env, issue, text)
+    return {"issue": issue, "comment": cm["url"], "label": linear.label_softly(env, issue, "episode-approved")}
 
 
 # ─── the pages ───────────────────────────────────────────────────────────────
 def host_line(c, gid):
-    """The review's state on the hosts' page for the guest."""
-    row = current(c, gid)
-    if not row:
+    """The reviews' state on the hosts' page for the guest: a line to each episode under review."""
+    rows = of_guest(c, gid)
+    if not rows:
         return '<span class="muted">nothing for review yet</span>'
-    ns = notes(c, gid, row["slug"], row["round"])
-    a = approval(c, gid, row)
-    line = f"{esc(row['slug'])} round {row['round']}, seen {esc(when(row['seen_at']))}; {len(ns)} note{'s' if len(ns) != 1 else ''}"
-    if a:
-        vetoed = json.loads(a["vetoed"])
-        line += f"; approved on {esc(when(a['at']))}" + (
-            f", vetoed {', '.join(esc(v) for v in vetoed)}" if vetoed else ""
+    lines = []
+    for row in rows:
+        ns = notes(c, gid, row["slug"], row["round"])
+        a = approval(c, gid, row)
+        line = f"{esc(row['slug'])} round {row['round']}, seen {esc(when(row['seen_at']))}; {len(ns)} note{'s' if len(ns) != 1 else ''}"
+        if a:
+            vetoed = json.loads(a["vetoed"])
+            line += f"; approved on {esc(when(a['at']))}" + (
+                f", vetoed {', '.join(esc(v) for v in vetoed)}" if vetoed else ""
+            )
+        else:
+            line += "; not approved yet"
+        hrows = host_approvals(c, gid, row)
+        done, ahead = [r["host"] for r in hrows], went_ahead(hrows)
+        line += f"; hosts approved: {esc(', '.join(done))}" if done else "; no host has approved yet"
+        if ahead:
+            line += f" ({esc(ahead[0])} went ahead without {esc(' and '.join(ahead[1]))})"
+        folder = esc(key(gid, row["slug"], ""))
+        lines.append(
+            line
+            + f". {link(address(c, gid, row['slug'], host=True), 'Watch, note, approve')} "
+            + f'<span class="mono">{folder}notes.json, approval.json; episodes/{esc(row["slug"])}/review/hosts.json</span>'
         )
-    else:
-        line += "; not approved yet"
-    rows = host_approvals(c, gid, row)
-    done, ahead = [r["host"] for r in rows], went_ahead(rows)
-    line += f"; hosts approved: {esc(', '.join(done))}" if done else "; no host has approved yet"
-    if ahead:
-        line += f" ({esc(ahead[0])} went ahead without {esc(' and '.join(ahead[1]))})"
-    return (
-        line
-        + f". {link(f'/guests/{gid}/review', 'Watch, note, approve')} "
-        + f'<span class="mono">guests/{esc(gid)}/notes.json, approval.json; episodes/{esc(row["slug"])}/review/hosts.json</span>'
-    )
+    return "<br>".join(lines)
 
 
 def note_item(n, ask=True, action="/review/cut", csrf=None, label=None):
@@ -1030,6 +1233,7 @@ def notes_body(c, g, row, word="", host=None, csrf=None):
     )
     form = (
         f'<form method="post" action="{base}/note" class="block note-form" data-note data-live>{token}'
+        f'<input type="hidden" name="slug" value="{esc(row["slug"])}">'
         '<label for="note-text">A note</label>'
         f'<textarea id="note-text" name="text" rows="3" maxlength="{NOTE_MAX}" required '
         'placeholder="What should change, or what you liked"></textarea>'
@@ -1067,11 +1271,12 @@ def hosts_body(c, g, row, host, csrf, word=""):
         for h in hosts()
     )
     form = ""
+    which = f'<input type="hidden" name="slug" value="{esc(row["slug"])}">'
     if host in done and left:
         names = esc(" and ".join(left))
         form = (
             f'<form method="post" action="/guests/{g["id"]}/review/force" class="block confirm" data-live>'
-            f'<input type="hidden" name="_t" value="{esc(csrf)}">'
+            f'<input type="hidden" name="_t" value="{esc(csrf)}">{which}'
             f'<p><button type="submit">Go ahead without {names}</button></p>'
             f'<p class="muted">For when {names} cannot get to it: your approval of round {row["round"]} then stands '
             "for the hosts', and `episode.py approve` asks for no other. Recorded as yours, for this round only; "
@@ -1080,7 +1285,7 @@ def hosts_body(c, g, row, host, csrf, word=""):
     if host not in done:
         form = (
             f'<form method="post" action="/guests/{g["id"]}/review/approve" class="block" data-live>'
-            f'<input type="hidden" name="_t" value="{esc(csrf)}">'
+            f'<input type="hidden" name="_t" value="{esc(csrf)}">{which}'
             f'<p><button type="submit" class="signal">Approve round {row["round"]} as {esc(host)}</button></p>'
             '<p class="muted">Recorded: you, the time, your address and device, and the hash of this round\'s record, '
             f"to episodes/{esc(row['slug'])}/review/hosts.json. `episode.py approve` refuses a guest's episode until the "
@@ -1104,11 +1309,11 @@ def approve_body(c, g, row, word=""):
             + (f", with {len(kept)} clip{'s' if len(kept) != 1 else ''} to use" if clips else "")
             + (f" and {len(out)} not to ({esc(', '.join(out))})" if out else "")
             + f". A copy with your signature and the record went to {esc(a['address'])}. "
-            f"{link('/review/approval.html', 'Your copy')}</p>"
+            f"{link('/review/approval.html?' + urllib.parse.urlencode({'e': row['slug']}), 'Your copy')}</p>"
             "<p>James and Abrar take it from here; the published episode carries the number they give it.</p>"
         )
         return section("Approval", "Done", text, anchor="approve")
-    earlier = approval(c, g["id"])
+    earlier = approval(c, g["id"], slug=row["slug"])  # of an earlier round of this episode
     head = ""
     if earlier:
         head = (
@@ -1120,6 +1325,7 @@ def approve_body(c, g, row, word=""):
         for i, cl in enumerate(clips, 1)
     )
     fields = (
+        f'<input type="hidden" name="slug" value="{esc(row["slug"])}">'
         f'<input type="hidden" name="round" value="{row["round"]}">'
         + (
             f'<p><b>The clips.</b> Untick one and it is dropped, not re-cut.</p><div class="uses">{uses}</div>'
@@ -1160,23 +1366,96 @@ def not_yet(c, g, note):
     return "The review", body
 
 
-def review_page(c, g, msg=None, status=200, client=None):
-    """The guest's page: the round to watch, the notes, the clips, the approval."""
+def _mark(n, done):
+    return f'<span class="dot" aria-hidden="true">{"&#10003;" if done else n}</span>'
+
+
+def list_body(c, g, rows, note=""):
+    """The guest's page when more than one episode is theirs to look at: each with where it stands and the way
+    in, the ones that wait for them with weight, in the office's own list (progress.hub's)."""
+    left = [r for r in rows if not approval(c, g["id"], r)]
+    if left:
+        n = len(left)
+        deck = (
+            f"{len(rows)} are here, and {'one waits' if n == 1 else f'{n} wait'} for you. Each is watched, noted and "
+            "approved on its own, and nothing of one goes out until you have approved it."
+        )
+    else:
+        deck = f"{len(rows)} are here, and you have approved each. James and Abrar take them from here."
+    lead = f'<article class="lead"><p class="kicker">The review</p><h1>Your episodes</h1><p class="deck">{deck}</p></article>'
+    items = []
+    for n, row in enumerate(rows, 1):
+        a = approval(c, g["id"], row)
+        href = address(c, g["id"], row["slug"])
+        head = f'<p class="head">{_mark(n, a)}<b>{esc(title_of(row))}</b></p>'
+        if a:
+            body = (
+                f"<p>Round {row['round']} approved {esc(when(a['at'], '%-d %B'))}. "
+                f"{link(href, 'The episode, and your approval')}</p>"
+            )
+            items.append(f'<li data-state="done">{head}{body}</li>')
+        else:
+            body = (
+                f"<p>Round {row['round']}, from {esc(when(record(row).get('at'), '%-d %B'))}, is ready to watch.</p>"
+                f"<p>{go(href, 'Watch, note, approve', 'signal')}</p>"
+            )
+            items.append(f'<li data-state="current" data-next>{head}{body}</li>')
+    return lead + note + f'<ol class="journey">{"".join(items)}</ol>'
+
+
+def review_page(c, g, msg=None, status=200, client=None, slug=None):
+    """The guest's page: the round to watch, the notes, the clips, the approval. Of the episode named (`slug`),
+    or of their only one; with more than one and none named, the list of them."""
     note = f'<p class="honesty"><b>{esc(msg)}</b></p>' if msg else ""
-    row = fetch(c, g, client) if g["signed_version"] else None
-    if not row:
+    rows = fetch(c, g, client) if g["signed_version"] else []
+    if not rows:
         title, body = not_yet(c, g, note)
         return title, body, status
+    row = the_one(c, g["id"], slug)
+    if not row and len(rows) == 1:  # an address that names an episode that is not theirs: the one that is
+        row = rows[0]
+        if not msg:
+            note, status = '<p class="honesty"><b>That episode is not here; this one is.</b></p>', 404
+    if not row:
+        if slug and not msg:
+            note, status = '<p class="honesty"><b>That episode is not here; these are.</b></p>', 404
+        return "The review", list_body(c, g, rows, note), status
     # The guest's own Seymour is offered in the approval step: under the episode and the clips, above the signature.
-    body = round_body(c, g, row, note, client) + seymour.guest_section(c, g) + approve_body(c, g, row)
+    body = round_body(c, g, row, note, client) + seymour.guest_section(c, g, slug=row["slug"]) + approve_body(c, g, row)
     return "The review", body, status
 
 
-def host_review_page(c, g, host, csrf, msg=None, client=None):
-    """A host's page for the guest's round, on the engine: the same round, their notes, the hosts' approvals."""
+def host_list_body(c, g, rows, note=""):
+    """A host's page for a guest with more than one episode under review: each with where it stands."""
+    out = []
+    for row in rows:
+        a = approval(c, g["id"], row)
+        hrows = host_approvals(c, g["id"], row)
+        left = waiting_hosts(hrows)
+        out.append(
+            [
+                link(address(c, g["id"], row["slug"], host=True), title_of(row)),
+                f'<span class="mono">{esc(row["slug"])}</span>',
+                f"round {row['round']}, seen {esc(when(row['seen_at']))}",
+                f"approved {esc(when(a['at']))}" if a else "not approved yet",
+                esc(", ".join(r["host"] for r in hrows) or "nobody yet")
+                + (f"; waiting for {esc(', '.join(left))}" if left else ""),
+            ]
+        )
+    lead = (
+        f'<article class="lead"><p class="kicker">The review</p><h1>{esc(g["name"])}: {len(rows)} episodes</h1>'
+        '<p class="deck">Each is reviewed and approved on its own, by them and by you; approving one leaves the '
+        "others as they are.</p></article>"
+    )
+    return lead + note + table(["Episode", "Slug", "Round", esc(g["name"].split()[0]), "Hosts"], out)
+
+
+def host_review_page(c, g, host, csrf, msg=None, client=None, slug=None):
+    """A host's page for a guest's round, on the engine: the same round, their notes, the hosts' approvals. Of
+    the episode named, or of the guest's only one; with more than one and none named, the list of them."""
     note = f'<p class="honesty"><b>{esc(msg)}</b></p>' if msg else ""
-    row = fetch(c, g, client)
-    if not row:
+    rows = fetch(c, g, client)
+    if not rows:
         body = (
             f'<article class="lead"><p class="kicker">The review</p><h1>{esc(g["name"])}: nothing for review yet</h1>'
             '<p class="deck">`episode.py review &lt;slug&gt;` puts a round in the archive for this guest '
@@ -1184,6 +1463,15 @@ def host_review_page(c, g, host, csrf, msg=None, client=None):
             f"{note}<p>{go(f'/guests/{g["id"]}', 'Back to the guest', 'signal')}</p>"
         )
         return f"{g['name']}: the review", body
+    row = the_one(c, g["id"], slug)
+    if not row and len(rows) == 1:
+        row = rows[0]
+        if not msg:
+            note = '<p class="honesty"><b>That episode is not under review for this guest; this one is.</b></p>'
+    if not row:
+        if slug and not msg:
+            note = '<p class="honesty"><b>That episode is not under review for this guest; these are.</b></p>'
+        return f"{g['name']}: the review", host_list_body(c, g, rows, note)
     body = round_body(c, g, row, note, client, host=host, csrf=csrf) + hosts_body(c, g, row, host, csrf)
     return f"{g['name']}: the review", body
 
@@ -1230,11 +1518,12 @@ def round_body(c, g, row, note="", client=None, host=None, csrf=None):
     lead = f'<article class="lead"><p class="kicker">The review</p><h1>{esc(title)}</h1><p class="deck">{deck}</p></article>'
     poster = urls.get("thumbnail.png") or urls.get("episode-art.png")
     if urls.get("episode.mp4"):
-        # The captions are a track from this host, on unless the viewer turns them off; the round in the
-        # address keeps a browser from showing the last round's over this one.
+        # The captions are a track from this host, on unless the viewer turns them off; the episode in the
+        # address says whose they are, and the round keeps a browser from showing the last round's over this one.
         base = f"/guests/{g['id']}/review" if host else "/review"
+        which = esc(urllib.parse.urlencode({"e": row["slug"], "r": row["round"]}))
         track = (
-            f'<track kind="captions" srclang="en" label="English" default src="{base}/captions.vtt?r={row["round"]}">'
+            f'<track kind="captions" srclang="en" label="English" default src="{base}/captions.vtt?{which}">'
             if CAPTIONS in (doc.get("files") or {})
             else ""
         )

@@ -12,6 +12,7 @@ line; the screens are `serve`. The design is on AGE-69.
     op run --env-file=engine/engine.env -- ./engine/engine.py publish --due
     op run --env-file=engine/engine.env -- ./engine/engine.py serve
     ./engine/engine.py remind --dry-run        who the office would write to today, and why
+    ./engine/engine.py reviews                 the reviews the ledger holds, by guest and episode
 
 `ingest` and `plan` need no credentials; `links` (which `plan` tries) wants
 the Cloudflare token, `publish` and the worker in `serve` want each
@@ -81,6 +82,38 @@ def cmd_seymour(a):
     if a.mirror:
         done = seymour.mirror_all(c)
         print(f"mirrored: {', '.join(done) if done else 'nothing (is the archive credential in the environment?)'}")
+
+
+def cmd_reviews(a):
+    """The reviews the ledger holds, one to a guest and an episode; or the archive's records from before a
+    review was an episode's, copied to each episode's folder (review.carry)."""
+    import archive
+    import review
+
+    c = ledger.connect(a.ledger)
+    if a.carry:
+        try:
+            lines, n = review.carry(c, dry_run=a.dry_run, who=who())
+        except archive.ArchiveError as e:
+            sys.exit(f"error: {e}")
+        for line in lines:
+            print(line)
+        print(
+            f"{n['copied']} {'would be ' if a.dry_run else ''}copied, {n['there']} already there, {n['left']} left "
+            "alone; the old files stay where they were" + ("; dry run, nothing written" if a.dry_run else "")
+        )
+        return
+    rows = c.execute(
+        "SELECT r.*, g.name FROM episode_review r JOIN guest g ON g.id = r.guest ORDER BY g.created_at, g.id, r.slug"
+    ).fetchall()
+    for r in rows:
+        ok = review.approval(c, r["guest"], r)
+        hosts = ", ".join(h["host"] for h in review.host_approvals(c, r["guest"], r)) or "no host"
+        print(
+            f"  {r['guest']}  {r['name']:<24} {r['slug']:<14} round {r['round']}  seen {r['seen_at'][:16]}  "
+            f"{'approved ' + ok['at'][:16] if ok else 'not approved':<25} hosts: {hosts}"
+        )
+    print(f"{len(rows)} review(s), one to a guest and an episode")
 
 
 def cmd_snapshot(a):
@@ -526,6 +559,18 @@ def main():
         "--mirror", action="store_true", help="write the board and each guest's claim.json to the archive again"
     )
     p.set_defaults(fn=cmd_seymour)
+    p = sub.add_parser(
+        "reviews",
+        help="the reviews the ledger holds, by guest and episode; --carry copies the archive's older records across",
+    )
+    p.add_argument(
+        "--carry",
+        action="store_true",
+        help="copy each guest's review.json, approval.json, approval.html and notes.json from guests/<id>/ to "
+        "guests/<id>/episodes/<slug>/, where they are kept since AGE-166; the old files stay, a second run changes nothing",
+    )
+    p.add_argument("--dry-run", action="store_true", help="with --carry: say what would be copied, write nothing")
+    p.set_defaults(fn=cmd_reviews)
     p = sub.add_parser("snapshot", help="a copy of the ledger to the archive bucket, now (the worker does it nightly)")
     p.set_defaults(fn=cmd_snapshot)
     p = sub.add_parser("restore", help="the ledger back from the archive, for a rebuilt box")

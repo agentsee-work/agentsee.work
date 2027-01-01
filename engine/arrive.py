@@ -60,6 +60,7 @@ import mail
 import media
 import plan
 import publish
+import review
 from pages import button, esc, link, section, table, when
 
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")
@@ -354,14 +355,32 @@ def judge(c, client, cand):
     cand["state"] = "ok"
 
 
+def approval_bytes(client, gid, slug, want):
+    """The guest's approval of this episode as the archive holds it: (key, bytes), or (key, None) when it is
+    not there. It is in the episode's own folder, `guests/<id>/episodes/<slug>/approval.json` (AGE-166), or,
+    for one signed before then and not carried over, at `guests/<id>/approval.json`, where there was one to a
+    guest. Of the two, the one whose bytes are the ones the episode was approved with (`want`, their sha256)
+    is the one; when neither is, the first that is there comes back for the caller to refuse."""
+    found = None
+    for key in (review.key(gid, slug, "approval.json"), review.old_key(gid, "approval.json")):
+        data = client.get_bytes(key, timeout=20)
+        if data is None:
+            continue
+        if sha(data) == want:
+            return key, data
+        found = found or (key, data)
+    return found or (review.key(gid, slug, "approval.json"), None)
+
+
 def check_guest(c, client, slug, g):
     """The approval the episode was approved with is the file in the archive,
-    and that file is the approval this engine took from the guest."""
+    and that file is the approval this engine took from the guest, of this
+    episode. Another episode of the same guest's, under review or approved
+    since, has its own folder and its own row and changes nothing here."""
     gid, name = str(g.get("id") or ""), g.get("name") or "a guest"
     if not GUEST.fullmatch(gid):
         raise Verdict(f"the approved record names a guest this engine cannot know ({gid!r})")
-    key = f"guests/{gid}/approval.json"
-    data = client.get_bytes(key, timeout=20)
+    key, data = approval_bytes(client, gid, slug, g.get("sha256"))
     if data is None:
         raise Verdict(f"{name}'s approval ({key}) is not in the archive")
     if sha(data) != g.get("sha256"):
@@ -380,7 +399,7 @@ def check_guest(c, client, slug, g):
         or mine["name"] != sig.get("name")
     ):
         raise Verdict(f"{name}'s approval in the archive does not match the one this engine recorded")
-    later = c.execute("SELECT round FROM review WHERE guest=? AND slug=?", (gid, slug)).fetchone()
+    later = review.current(c, gid, slug)
     if later and later["round"] > mine["round"]:
         raise Verdict(f"{name} approved round {mine['round']}, and the review is at round {later['round']} now")
 

@@ -169,7 +169,8 @@ def letter(c, g, stage_, since, n, w, host, inviter=None, by=None):
     opener is theirs, where the office's own second note says it is the last."""
     name = g["name"].split()[0]
     date = when(since, DAY).replace(" ", NBSP)
-    url = f"    https://{host}/{stage_}"
+    step = (w or {}).get("by", {}).get(stage_)  # the step's own way in: one episode's review among several
+    url = f"    https://{host}{step['href'] if step else '/' + stage_}"
     if stage_ == "door":
         return SUBJECTS["door"], compose(
             [
@@ -229,11 +230,20 @@ def letter(c, g, stage_, since, n, w, host, inviter=None, by=None):
             "Both hosts say which they can do, your highest that suits both is booked, and you get a link that opens the studio when it is time.",
         ]
     else:
-        row = review.current(c, g["id"])
-        body = [
-            f"Round {row['round'] if row else 1} of your episode has been ready since {date}: the episode and the "
-            "clips, to watch, note and approve. Nothing goes out until you have approved it, so it waits on you.",
-            url,
-        ]
+        left = review.waiting(c, g["id"])
+        if len(left) > 1:
+            body = [
+                f"{progress.number(len(left)).capitalize()} episodes of yours are ready, the first since {date}: "
+                "each with its clips, to watch, note and approve. Nothing of one goes out until you have approved "
+                "it, so they wait on you.",
+                url,
+            ]
+        else:
+            body = [
+                f"Round {left[0]['round'] if left else 1} of your episode has been ready since {date}: the episode "
+                "and the clips, to watch, note and approve. Nothing goes out until you have approved it, so it "
+                "waits on you.",
+                url,
+            ]
     opener = f"A note from {by}, in case it helps." if by else SECOND if n >= 2 else FIRST
     return SUBJECTS[stage_], compose([f"Hello {name},", opener, *body, HELP, FOOT.format(host=host)])
