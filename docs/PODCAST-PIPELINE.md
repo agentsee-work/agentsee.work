@@ -461,17 +461,17 @@ approved would otherwise leave a hole or force a re-render of everything
 after. `episode.py review <slug>` puts the render as it stands in the
 archive, under `episodes/<slug>/review/`, with a `review.json` that says
 which round it is and which files changed since the last, and a copy of
-that record at `guests/<id>/review.json` for each guest `episode.json`
+that record at `guests/<id>/episodes/<slug>/review.json` for each guest `episode.json`
 names (`"guests"`: their ids on the engine's Guests screen), which is where
 the office finds it to show them (AGE-111). No further command is needed:
 the engine's worker looks there every five minutes, and writes to the guest
 that the round is ready and to the hosts with their page. Nothing goes to the media host,
 whose paths are guessable by slug. The guest's notes come back the same
-way: `episode.py notes <slug>` reads `guests/<id>/notes.json`, puts each
+way: `episode.py notes <slug>` reads `guests/<id>/episodes/<slug>/notes.json`, puts each
 confirmed cut into `removals.json` as the phrase `cut.py` takes, and fills
 `notes.guests` with the name, line and link they gave the office; re-cut,
 and review again. `episode.py approve <slug> --release YYYY-MM-DD`
-(`office.py`) then reads each guest's `guests/<id>/approval.json` and
+(`office.py`) then reads each guest's `guests/<id>/episodes/<slug>/approval.json` and
 refuses an episode whose guest has not approved, approved another round,
 or whose `edl.json` is not the one that round reviewed (`--despite-guests`
 waives that, and the record says so); drops a clip the guest vetoed; mints
@@ -502,8 +502,11 @@ OpenTofu root of its own with its own token and state.
 
 What the office writes and the pipeline reads, under `guests/<id>/` in the
 archive: `guest.json`, the engine's record of the guest (`name`,
-`shown_name`, `bio`, `link`, `tz`); `notes.json`, their review notes,
-`{"rounds": [{"n", "slug", "at", "sent", "notes": [{"at", "t", "text",
+`shown_name`, `bio`, `link`, `tz`); and, for each episode of theirs, under
+`guests/<id>/episodes/<slug>/` (AGE-166: a review, its notes and its approval
+are a guest's and an episode's, so two episodes, or the parts of one
+recording, do not write over each other): `notes.json`, their review notes,
+`{"guest", "slug", "rounds": [{"n", "slug", "at", "sent", "notes": [{"at", "t", "text",
 "sent", "remove": {"phrase", "near"}, "confirmed"}]}]}` (`t` the moment in
 the episode the note is about, in seconds, when there is one; `sent` when
 the guest sent the round's notes to the hosts; a cut confirmed as the
@@ -513,6 +516,15 @@ words to remove); `approval.json`, their approval, `{"at", "review":
 "sha256"}}`, a vetoed clip named as the review's `release.json` names it
 (its file, slug, title or index), the hash that of the review record
 approved, and `approval.html` the signed copy beside it (`engine/review.py`).
+Until AGE-166 these three and `review.json` sat straight under `guests/<id>/`,
+one to a guest. `stage.py` (`guest_record`) reads the episode's folder and then
+the old address, where an approval counts only for the episode it names and of
+the notes only this episode's rounds, so an episode approved before still
+passes `approve` and `stage`; the approved record keeps the key the approval
+was read from (`approved.guests[].approval`) beside its hash, and the engine's
+arrival looks in both places for the bytes with that hash. `review` writes the
+round to the episode's folder only. `engine.py reviews --carry` on the engine
+copies the old records into place (`engine/README.md`).
 A note a host leaves from the engine carries `"by"` with the host's name
 and lands in the same `notes.json`. The hosts' own approvals of a round
 go beside the render, `episodes/<slug>/review/hosts.json`, `{"slug",
@@ -586,7 +598,8 @@ for `tools/site.py`: each owner's name under their pad on `/seymour/`
 site. A claim made or swapped after an episode is staged shows on the site
 after `episode.py claims` and a run of `site.py`.
 
-What the pipeline writes for the office: `review.json` as above, and the
+What the pipeline writes for the office: `review.json` as above, one for each
+guest and episode, and the
 render itself under `episodes/<slug>/review/`, which the office streams to
 the guest through signed links. The hosts' own episodes name no guest and
 go straight from `approve` to `stage`. A Worker on a route in front of

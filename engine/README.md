@@ -107,6 +107,8 @@ op run --env-file=engine/engine.env -- ./engine/engine.py serve              # h
 op run --env-file=engine/engine.env -- ./engine/engine.py mail you@example.com  # proves the mail credential
 op run --env-file=engine/engine.env -- ./engine/engine.py linear AGE-106       # a comment as AgentSee Engine
 op run --env-file=engine/engine.env -- ./engine/engine.py linear --retry       # outbox jobs that gave up, back in the queue and drained
+op run --env-file=engine/engine.env -- ./engine/engine.py reviews              # the reviews the ledger holds, one to a guest and an episode
+op run --env-file=engine/engine.env -- ./engine/engine.py reviews --carry --dry-run   # what one-to-a-guest records in the archive would be copied to their episode's folder
 op run --env-file=engine/engine.env -- ./engine/engine.py release sign Abrar --png sig.png  # a host's signature by command
 op run --env-file=engine/engine.env -- ./engine/engine.py release normalise    # every kept signature as one ink on transparent, once
 op run --env-file=engine/engine.env -- ./engine/engine.py threads              # the Threads token's upkeep now: Meta's dates, a refresh when due
@@ -548,8 +550,9 @@ apart from a host's), the pass is a `remind:run` event Health shows, and
 The review (`review.py`, AGE-111) is the last step of the office. The
 pipeline's `episode.py review <slug>` puts the render as it stands under
 `episodes/<slug>/review/` in the archive and the round's record at
-`guests/<id>/review.json`; the office reads that record whenever the guest
-looks (the ledger's `review` table keeps the copy and the round seen), the
+`guests/<id>/episodes/<slug>/review.json`; the office reads that record
+whenever the guest looks (the ledger's `episode_review` table keeps the
+copy and the round seen, one row to a guest and an episode), the
 worker reads it every five minutes besides (`"review": {"every_minutes"}`
 in `config.json`) and writes to the guest that the round is ready, to the
 hosts with their page and on the issue, once per round (Health's "Review
@@ -561,7 +564,8 @@ host's content security policy names the archive for that. Under the player
 are the words that go out with the episode, from the round's `release.json`:
 the summary, and the afterword when the notes have one. A note takes the
 moment in the player it is about (`static/review.js`) or one typed as
-`m:ss`; every note is sent as it is made, to `guests/<id>/notes.json`, to
+`m:ss`; every note is sent as it is made, to
+`guests/<id>/episodes/<slug>/notes.json`, to
 the hosts by mail and to the issue (the job `noted`); the page runs the
 episode, the notes under it, the clips, then the approval. A note that
 asks for a removal is read by the model (`idea.py`'s settings and key)
@@ -591,11 +595,40 @@ signature. The
 approval is a second signature made and kept like the release's: the name
 typed, the address, the time, the IP and device, and the hash of the
 round's record, with the clips vetoed named as the review's `release.json`
-names them; it goes to `guests/<id>/approval.json` and `.html` (the signed
-copy, with the image), to the guest by mail with a copy to hello@, and to
+names them; it goes to `guests/<id>/episodes/<slug>/approval.json` and
+`.html` (the signed copy, with the image), to the guest by mail with a copy to hello@, and to
 the issue with the label `episode-approved` (the job `approved`). A newer
 round asks to be approved again. The pipeline's `approve` and `stage` read
 those records and refuse without them (`docs/PODCAST-PIPELINE.md`).
+
+A review is a guest's and an episode's (AGE-166), so a guest with two
+episodes out for review, or a recording that goes out in parts, has a
+round, notes and an approval for each, and approving one leaves the
+others as they are. With one review the office is as it always was, at
+`/review`; with more, `/review` lists them (`review.list_body`) and each
+is at `/review?e=<slug>`, the hosts' at `/guests/<id>/review?e=<slug>`;
+every form on the pages carries its episode, the step on the office
+counts what waits (`progress._review`), and the round's mail carries the
+address of its own episode. `review.current(c, guest, slug)` is the one
+review, `review.of_guest` a guest's, `review.of_episode` an episode's
+across its guests.
+
+Before AGE-166 there was one review to a guest: the ledger's `review`
+table, and `review.json`, `notes.json`, `approval.json` and
+`approval.html` straight under `guests/<id>/`. Nothing is asked of a
+host for those to go on working. The ledger carries the old table's
+rows into `episode_review` as it is opened and drops the table
+(`ledger.rekey_reviews`, the event `ledger:reviews:rekeyed`), which
+also covers a ledger restored from an older snapshot and a deploy
+rolled back and made again. The archive is read in both places: a
+round at the old address counts for the episode it names, an approval
+there is found by the arrival (`arrive.approval_bytes`) and by the
+pipeline's `approve` and `stage`, and the engine writes only to the
+episode's folder. `engine.py reviews` lists the reviews the ledger
+holds; `engine.py reviews --carry` copies what is at the old addresses
+into each episode's folder, byte for byte so a signature's hash still
+holds, leaves the old files where they are, and changes nothing on a
+second run; `--dry-run` says what it would copy.
 
 ### A Seymour of their own
 
@@ -630,7 +663,8 @@ when, and a guest's is a comment on their issue (the job `seymour`).
 In the archive: `guests/<id>/claim.json`, what the guest holds today and
 how it came about, which the pipeline draws their episode with;
 `seymour/claims.json`, the whole board, for the site; and the guest's
-`approval.json` carries what they held when they signed. `engine.py
+`approval.json` of an episode carries what they held when they signed
+it (the claim itself is the guest's, one across their episodes). `engine.py
 seymour` lists the claims, and with `--mirror` writes those copies again.
 
 ## Mail
