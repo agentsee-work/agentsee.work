@@ -272,10 +272,15 @@ def main():
             else:
                 print(f"  {hms(it['out'])}  card {it['dur']}s  {it['title']}")
         s = edl["stats"]
+        # a part's edit was written by split.py, which counts the cuts it carried by their reason
+        if "cuts" in s:
+            counts = ", ".join(f"{n} {why}" for why, n in s["cuts"].items()) or "no cuts"
+        else:
+            counts = f"{s['fillers']} fillers, {s['stammers']} stammers, {s['pauses']} pauses"
         print(
             f"  {hms(edl['duration'])}  end  ({edl['duration']:.1f}s from "
-            f"{edl['source_seconds']:.1f}s: {s['fillers']} fillers, {s['stammers']} stammers, "
-            f"{s['pauses']} pauses, {edl['removed_seconds']:.1f}s removed in {len(edl['removed'])} cuts)"
+            f"{edl['source_seconds']:.1f}s: {counts}, "
+            f"{edl['removed_seconds']:.1f}s removed in {len(edl['removed'])} cuts)"
         )
         return 0
 
