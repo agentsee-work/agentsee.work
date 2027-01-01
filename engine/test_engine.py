@@ -8576,10 +8576,12 @@ class PartsTest(unittest.TestCase):
         form = {"slug": slug, "round": "1", "name": g["name"], "agree": "yes", "use-1": "yes", "signature": self.png}
         return self.review.approve(self.conn, g, form, "203.0.113.9", "a phone")[0]
 
-    def put_part(self, gs, of, k, n, rnd=1, verdict="slice", clips=(), parent_round=1):
+    def put_part(self, gs, of, k, n, rnd=1, verdict="slice", clips=(), parent_round=1, dropped=()):
         """One part's round as `episode.py split` and `episode.py review` leave it: the record with the proof
-        under "split" in the archive for each guest, the round's release.json, and out/review.json on the
-        workstation. `clips` are (slug, title, the whole recording's file it was carried from or None)."""
+        under "split" in the archive for each guest (none for the hosts' own episode), the round's
+        release.json, and out/review.json on the workstation. `clips` are (slug, title, the whole
+        recording's file it was carried from or None); `dropped` is the proof's list of what the recording
+        kept between two parts and no part has, which every part's record carries."""
         slug = f"{of}-{k}"
         d = self.episode(slug)
         whole = self.root / "episodes" / of / "edl.json"
@@ -8637,7 +8639,14 @@ class PartsTest(unittest.TestCase):
                 "heard": {"from": 6.0 + (k - 1) * 2403.0, "to": 6.0 + k * 2400.0},
                 "differs": [],
                 "additions": additions,
-                "whole": {"complete": True, "reason": None, "dropped_seconds": 0, "parts": [], "dropped": []},
+                "parent_round": parent_round,
+                "whole": {
+                    "complete": True,
+                    "reason": None,
+                    "dropped_seconds": round(sum(x["seconds"] for x in dropped), 3),
+                    "parts": [],
+                    "dropped": list(dropped),
+                },
                 "checked": "2027-01-02T09:59:00",
             },
         }
@@ -9489,6 +9498,105 @@ class PartsTest(unittest.TestCase):
         self.assertIsNone(seen["cites"]["approval"])
         title, body = parts.host_page(c, g, parts.the_split(c, gid, "ep66"), "James", "t")
         self.assertIn("Nothing is marked as approved before: the parts were split from round 1 of ep66", body)
+
+    # ── what was left out where the parts divide ──
+    def test_6_words_left_out_where_the_parts_divide_are_shown_and_approved_by_themselves(self):
+        """The recording kept a few words between two parts and neither part has them (the proof's
+        whole.dropped). The page no longer says every word is there: it shows the words, to the hosts and to
+        the guest, as a new thing with a tick of its own, and the approval records it. A boundary where
+        nothing was dropped shows nothing."""
+        c, review = self.conn, self.review
+        req, SEE = self.serve()
+        g = self.guest("Hedy Lamarr")
+        gid = g["id"]
+        me = self.cookie(g)
+        self.put_whole(g, "ep67")
+        review.fetch(c, g, self.client)
+        self.approve_whole(g, "ep67")
+        dropped = [
+            {
+                "before": "ep67-2",
+                "seconds": 7.4,
+                "spans": [[2400.0, 2407.4]],
+                "words": "so anyway where were we".split(),
+            },
+            {"before": "ep67-3", "seconds": 0.0, "spans": [], "words": []},
+        ]
+        for k in (1, 2, 3):
+            self.put_part([g], "ep67", k, 3, dropped=dropped)
+        guests.rounds(c)
+        body = req("GET", f"/guests/{gid}/review?s=ep67")[2]
+        self.assertIn("7 seconds left out between part 1 and part 2</h3>", body)
+        self.assertIn("<blockquote>so anyway where were we</blockquote>", body)
+        guests.send_split(c, g, "ep67", "james@agentsee.work")
+        st, h, body = req("GET", "/review", host=SEE, cookies=me)
+        for want in (
+            "and 7 seconds left out where they divide, which are shown there for you to approve",
+            '<div class="seam" id="dropped-ep67-2">',
+            "<blockquote>so anyway where were we</blockquote>",
+            "These words were in the episode you approved, and are in no part",
+            'name="ok:dropped:ep67-2" value="yes" form="split-sign" required',
+            'name="no:dropped:ep67-2"',
+        ):
+            self.assertIn(want, body, want)
+        self.assertNotIn("Every word of the episode you approved", body)
+        self.assertNotIn("dropped:ep67-3", body, "nothing was dropped at the second dividing point")
+        self.assertNotIn("dropped:ep67-1", body)
+        st, h, body = req("POST", "/review/split/approve", self.answers(g, "ep67", skip=["dropped:ep67-2"]), SEE, me)
+        self.assertEqual(st, 400)
+        self.assertIn("Not ticked: 7 seconds left out between part 1 and part 2.", body)
+        st, h, _ = req("POST", "/review/split/approve", self.answers(g, "ep67"), SEE, me)
+        self.assertEqual(st, 303)
+        new = json.loads(review.approval(c, gid, slug="ep67-2")["split"])["new"]
+        self.assertEqual([x["kind"] for x in new], ["divide", "dropped", "title", "summary", "seam", "seam"])
+        self.assertEqual(
+            new[1],
+            {
+                "kind": "dropped",
+                "what": "7 seconds left out between part 1 and part 2: \u201cso anyway where were we\u201d",
+                "answer": "approved",
+            },
+        )
+        self.assertNotIn(
+            "dropped", [x["kind"] for x in json.loads(review.approval(c, gid, slug="ep67-3")["split"])["new"]]
+        )
+        self.assertIn("7 seconds left out between part 1 and part 2", review.approval(c, gid, slug="ep67-1")["html"])
+
+    # ── the hosts' own episode ──
+    def test_7_a_split_of_the_hosts_own_episode_has_no_guest_page_and_waits_for_nobody(self):
+        """An episode of the two hosts alone, in parts: `episode.py review` writes no guest's record for it,
+        so the engine has no review of it to hold, nobody to write to and no page to make; the workstation's
+        gate asks for no guest; and the hosts' screens are as they were."""
+        c, parts = self.conn, self.parts
+        req, SEE = self.serve()
+        other = self.guest("Emmy Noether")  # a guest of another episode, so the worker's pass has someone to read
+        sent, turns = len(FakeSMTP.sent), c.execute("SELECT COUNT(*) FROM split_turn").fetchone()[0]
+        for k in (1, 2):
+            self.put_part([], "ep68", k, 2, verdict="unreviewed", parent_round=None)
+        self.assertIn("episodes/ep68-1/review/release.json", FakeR2.state["objects"])
+        self.assertEqual([k for k in FakeR2.state["objects"] if k.startswith("guests/") and "ep68" in k], [])
+        found = guests.rounds(c)
+        self.assertNotIn("error", found)
+        self.assertEqual(self.mails(sent), [], "nobody is written to: no guest, and no hosts' note of a hold")
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM episode_review WHERE slug LIKE 'ep68%'").fetchone()[0], 0)
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM split_turn").fetchone()[0], turns, "nothing is held or sent")
+        every = [s["of"] for g in c.execute("SELECT * FROM guest").fetchall() for s in parts.splits(c, g["id"])]
+        self.assertNotIn("ep68", every)
+        self.assertNotIn("ep68", "\n".join(self.cli("split")))
+        for slug in ("ep68-1", "ep68-2"):  # what `episode.py approve` and `stage` decide on the workstation
+            cfg = {"slug": slug, "guests": []}
+            named = self.stage.guests_of(cfg, self.s3, "archive-test")
+            hosts = self.stage.hosts_of(cfg, self.s3, "archive-test")
+            self.assertEqual(named, [])
+            self.assertEqual(self.stage.unapproved(named, self.root / "episodes" / slug, cfg, hosts), [], slug)
+        for path in ("/guests", f"/guests/{other['id']}", f"/guests/{other['id']}/review", "/episodes"):
+            self.assertEqual(req("GET", path)[0], 200, path)
+        self.assertEqual(req("GET", f"/guests/{other['id']}/review?s=ep68")[0], 200, "a split that is nobody's here")
+        self.assertNotIn("ep68", req("GET", f"/guests/{other['id']}/review?s=ep68")[2].split("<main")[1])
+        me = self.cookie(other)
+        st, h, body = req("GET", "/review?s=ep68", host=SEE, cookies=me)
+        self.assertNotIn("going out", body)
+        self.assertIn("Nothing to watch yet", body)
 
 
 class SeymourTest(unittest.TestCase):

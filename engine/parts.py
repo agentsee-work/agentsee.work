@@ -486,6 +486,13 @@ def look(c, g, s, st=None):
     n = s["n"] or len(s["rows"])
     then = review.clips_of(s["parent"]) if a is not None else []
     vetoed = set(json.loads(a["vetoed"])) if a is not None else set()
+    # What the recording kept between two parts and no part has (the proof's whole.dropped, which every
+    # part's record carries): by the part it would have come before.
+    drops = {}
+    for row in s["rows"]:
+        for d in ((block(row) or {}).get("whole") or {}).get("dropped") or []:
+            if isinstance(d, dict) and d.get("before") and (float(d.get("seconds") or 0) > 0 or d.get("words")):
+                drops.setdefault(str(d["before"]), d)
     parts = []
     for row in s["rows"]:
         b = block(row) or {}
@@ -503,12 +510,6 @@ def look(c, g, s, st=None):
                 )
             else:
                 what += "begins and ends where it does"
-            for d in (b.get("whole") or {}).get("dropped") or []:
-                if d.get("before") == slug and (d.get("seconds") or 0) > 0:
-                    words = " ".join(str(w) for w in d.get("words") or [])
-                    what += f", and leaves out {d['seconds']:.0f} seconds before it" + (
-                        f": \u201c{words}\u201d" if words else ""
-                    )
             asks.append({"key": f"divide:{slug}", "kind": "divide", "what": what})
         else:
             asks.append(
@@ -516,6 +517,19 @@ def look(c, g, s, st=None):
                     "key": f"edit:{slug}",
                     "kind": "edit",
                     "what": f"Part {k} of {n}, the whole of it, as round {row['round']}",
+                }
+            )
+        gone = drops.get(slug) if type(k) is int else None
+        if gone:  # a thing to see and to approve by itself, whether or not the part is otherwise unchanged
+            words = " ".join(str(w) for w in gone.get("words") or [])
+            short = f"{float(gone.get('seconds') or 0):.0f} seconds left out between part {k - 1} and part {k}"
+            asks.append(
+                {
+                    "key": f"dropped:{slug}",
+                    "kind": "dropped",
+                    "what": short + (f": \u201c{words}\u201d" if words else ", with no words in them"),
+                    "short": short,
+                    "words": words,
                 }
             )
         asks.append({"key": f"title:{slug}", "kind": "title", "what": f"Part {k}\u2019s title, \u201c{title}\u201d"})
@@ -527,7 +541,11 @@ def look(c, g, s, st=None):
                 continue
             where = "start" if x.get("at") == "start" else "end" if x.get("at") == "end" else "middle"
             secs = float(x.get("seconds") or 0)
-            what = f"The join at the {where} of part {k}"
+            what = (
+                f"The join at the {where} of part {k}"
+                if x.get("allowed")
+                else f"An addition at the {where} of part {k}"
+            )
             if x.get("speaker"):
                 what += f", said by {x['speaker']}"
             if x.get("generated"):
@@ -561,6 +579,7 @@ def look(c, g, s, st=None):
                 "proof": b,
                 "carried": ok,
                 "why": whynot or why,
+                "reviewed": a is not None,
                 "approval": review.approval(c, gid, row),
                 "pending": any(r["slug"] == slug for r in st["pending"]),
                 "asks": asks,
@@ -577,7 +596,8 @@ def look(c, g, s, st=None):
         "review": a["sha256"] if a is not None else None,
         "at": a["at"] if a is not None else None,
     }
-    return {"parts": parts, "a": a, "why": why, "cites": cites, "n": n}
+    dropped = sum(float(d.get("seconds") or 0) for d in drops.values())
+    return {"parts": parts, "a": a, "why": why, "cites": cites, "n": n, "dropped": dropped}
 
 
 def consent_ask(c, g):
@@ -742,7 +762,7 @@ def sign(c, g, form, ip, ua, client=None):
         for x in p["asks"]:
             if form.get(f"ok:{x['key']}") != "yes":
                 raise PartsError(
-                    f"Not ticked: {x['what']}. Each new thing is ticked on its own; if one is not right, say so "
+                    f"Not ticked: {x.get('short') or x['what']}. Each new thing is ticked on its own; if one is not right, say so "
                     "under \u201cNot right?\u201d instead of signing."
                 )
         for cl in p["clips"]:
@@ -1201,7 +1221,21 @@ def part_section(c, g, p, urls, asking, host=None):
     asked = asking and p["pending"]
     own = f"/guests/{gid}/review?" if host else "/review?"
     own += urllib.parse.urlencode({"e": p["slug"]})
-    inner = f'<p class="deck">{esc(p["summary"])}</p>' if p["summary"] else ""
+    inner = ""
+    for x in p["asks"] if p["pending"] else []:
+        if x["kind"] != "dropped":
+            continue
+        was = "the episode you approved" if p["reviewed"] else "the episode as it was edited"
+        words = f"<blockquote>{esc(x['words'])}</blockquote>" if x["words"] else ""
+        inner += (
+            f'<div class="seam" id="dropped-{esc(p["slug"])}"><h3>{_new()}{esc(x["short"][0].upper() + x["short"][1:])}</h3>'
+            f"{words}<p>{'These words were' if x['words'] else 'This stretch, with no words in it, was'} in {was}, "
+            f"and {'are' if x['words'] else 'is'} in no part: the parts divide either side of "
+            f"{'them' if x['words'] else 'it'}.</p>"
+            + (_tick(x, "I approve leaving this out") if asked else "")
+            + "</div>"
+        )
+    inner += f'<p class="deck">{esc(p["summary"])}</p>' if p["summary"] else ""
     if p["afterword"]:
         inner += f'<p class="deck">{esc(p["afterword"])}</p>'
     facts = [length(p["seconds"]), f"review round {row['round']}, from {when(review.record(row).get('at'), '%-d %B')}"]
@@ -1225,7 +1259,7 @@ def part_section(c, g, p, urls, asking, host=None):
     if p["approval"] and not p["pending"]:
         inner += f"<p>Approved on {esc(when(p['approval']['at']))}.</p>"
     for x in p["asks"]:
-        if x["kind"] == "seam":
+        if x["kind"] in ("seam", "dropped"):  # each has its own block, with what it is about beside the tick
             continue
         inner += _tick(x) if asked else _stated(x) if p["pending"] else ""
     for x in p["seams"]:
@@ -1296,7 +1330,7 @@ def unchanged_section(g, s, seen, asking):
     if not held or a is None:
         return ""
     n, date = a["round"], when(a["at"], "%-d %B %Y")
-    dropped = sum(float((p["proof"].get("whole") or {}).get("dropped_seconds") or 0) for p in parts[:1])
+    dropped = seen["dropped"]
     whole = all((p["proof"].get("whole") or {}).get("complete") is True for p in parts)
     if len(held) == len(parts) and whole and not dropped:
         lead = (
@@ -1372,7 +1406,7 @@ def refuse_section(g, s, seen, word=""):
     nothing is signed by it."""
     waits = [p for p in seen["parts"] if p["pending"]]
     boxes = "".join(
-        f'<label><input type="checkbox" name="no:{esc(x["key"])}" value="yes"> {esc(x["what"])}</label>'
+        f'<label><input type="checkbox" name="no:{esc(x["key"])}" value="yes"> {esc(x.get("short") or x["what"])}</label>'
         for p in waits
         for x in p["asks"]
     )
