@@ -153,7 +153,26 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    date before then. Commit what it writes only when the user says, because
    the push publishes it.
 
-9. **Report** what was rendered, the measured numbers, the release's
+9. **A recording too long for one episode is split, after its review.**
+   `./tools/episode.py split <slug> --at "<first words of the new part>"`,
+   one `--at` per dividing point, quoted as a chapter's start is (`--dry-run`
+   first: it prints each part's length and chapters and writes nothing). The
+   parts are `<slug>-1`, `<slug>-2`, … beside the parent, which keeps its
+   folder as the record of what was reviewed and is never staged. A part
+   shares the parent's recording and transcript through links, so never
+   ingest, transcribe or align one; `./tools/episode.py run <part>` starts at
+   the cards. Each part then wants what `status <part>` lists under "to
+   write": its own `title`, `thumb`, `notes.summary` and clips (the parent's
+   clips are already in its `clips.json`, marked `carried`). Read the proof
+   in `status` or `./tools/episode.py split <slug> --check`: "slice" means
+   the part is an unbroken run of the round the guest reviewed; "fresh" means
+   it has been cut since and goes for a full review round, with the reason.
+   A cut a guest asks for in one part goes in that part's `removals.json`,
+   then `run <part> --from cut`; the other parts are not touched. To divide
+   somewhere else, remove the part folders and split again; once a part has
+   been reviewed or approved, ask first.
+
+10. **Report** what was rendered, the measured numbers, the release's
    warnings, and anything the transcript suggests should be re-cut. Do not
    publish anything.
 
@@ -166,6 +185,9 @@ Output goes to `build/episodes/<slug>/` and is never committed.
   write is `build/episodes/<slug>/chapters.json` (titles and quoted words).
 - The episode's `guid` in `episode.json` is minted once by release.py. Never
   change or remove it: directories key the episode on it.
+- A part of a split recording (`"split"` in its `episode.json`) has no
+  recording of its own: never copy the parent's `source/` or `transcript/`
+  into it, and never stage the parent. The slug is not the episode number.
 - Do not re-run an approved episode (`run`, `release`, `approve`) unless the user
   means to approve it again. A changed deliverable makes `stage` refuse, and by
   then `out/` is already overwritten.

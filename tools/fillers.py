@@ -32,7 +32,7 @@ import os
 import subprocess
 import sys
 
-from eplib import ROOT, die, ep_dir, load_json
+from eplib import ROOT, die, ep_dir, load_json, own_recording
 
 VENV = ROOT / "build" / "venv-erm"
 # erm with a fixed seed, for the reason given in verbatim_words.py: its command line offers none.
@@ -55,6 +55,7 @@ def main():
     if not erm.exists():
         die(f"{erm.relative_to(ROOT)} not found; see the docstring for the two commands that make it")
     d = ep_dir(a.slug)
+    own_recording(d, "fillers")
     m = load_json(d / "manifest.json")
     out_dir = d / "erm"
     out_dir.mkdir(exist_ok=True)

@@ -34,7 +34,7 @@ import re
 import subprocess
 import sys
 
-from eplib import ROOT, die, ep_dir, load_json, save_json
+from eplib import ROOT, die, ep_dir, load_json, own_recording, save_json
 
 # a venv of its own with the GPU build of torch; the CPU build in venv-erm is
 # the fallback, at about ten times the time
@@ -280,6 +280,7 @@ def main():
     from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor
 
     d = ep_dir(a.slug)
+    own_recording(d, "align")
     m = load_json(d / "manifest.json")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     proc = Wav2Vec2Processor.from_pretrained(MODEL)

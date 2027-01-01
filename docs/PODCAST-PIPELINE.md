@@ -140,6 +140,59 @@ edit each round was rendered from in `rounds/<n>.json`, and `notes` uses it
 to say where in the recording each time a note names is, with the words
 said around it, since the next cut overwrites `edl.json`.
 
+**One recording, several episodes.** A recording too long for one episode
+goes out as parts (AGE-164). `episode.py split <slug> --at "<words>"` takes
+one `--at` per dividing point, the first words of the new part quoted as a
+chapter's start is, so N-1 points make N parts. The episode that was cut and
+reviewed keeps its slug and its folder and becomes the record of what was
+approved: its `episode.json` lists its parts (`"parts"`), and it is never
+staged itself. Each part is an episode of its own beside it, `<slug>-<k>`,
+with `"split": {"of", "part", "parts", "round", "edit", ...}` in its
+`episode.json`. The slug says which part of which recording it is and
+nothing else: the number comes at approval like any episode's, and part two
+of `ep11` may well be episode 13.
+
+A part has no recording of its own. `source`, `transcript` and `erm` in its
+folder are links to the parent's, so `ingest`, `transcribe`, `fillers` and
+`align` refuse to run for one, and nothing a part's stages write lands in
+the parent's folder. Nor is a part cut when it is made: its `edl.json` is
+the parent's edit divided, each kept stretch exactly where the parent has
+it, with the chapter card that stood at the dividing point left out and the
+chapters counted from zero again. The chapters, the removals, the moves and
+the clips go to the part that holds them (a clip carries `"carried"`, naming
+the parent's file it was). `episode.py run <part>` therefore starts at the
+cards. The part's `cut` block holds the stretch of the recording it covers,
+so `run <part> --from cut` cuts that part alone, which is what a cut a guest
+asks for in one part needs; the other parts and the parent are not touched.
+A part begins and ends where a chapter's card stood, against speech and not
+in the quiet an episode's own ends are placed in, so `assemble` fades its
+first stretch in from nothing and its last out to nothing over 30 ms, inside
+the part's own length (`cut_with_crossfades(..., ends=0.03)`), and has the
+limiter make up its own 5 ms of look-ahead on each pass
+(`normalise(..., in_time=True)`), which otherwise pushes the last 10 or
+15 ms of the dialogue off the end of the file. Half a crossfade with nothing
+to cross into, and then the end of the fade lost to the limiter, ended one
+test part on a tick.
+
+What lets a guest's approval of the whole stand for the parts is a proof,
+not a promise. `split --check` (and `status`, and `split.proof()` for
+anything else) reads the files on disk: the edit the round was rendered from
+(`rounds/<n>.json` in the parent), and each part's `edl.json`. A part's kept
+stretches of the recording, in order, must be one unbroken run of the
+round's, and the parts' runs laid end to end must be the whole of it, save
+what is listed as dropped at a dividing point. Then a part is a `slice`:
+every word in it was in what the guest reviewed, in the same order, with
+nothing between taken out. Anything else (a removal added, a word put back,
+a passage moved, the parent's round no longer the one the split was made
+from) makes it `fresh`, with the reason and the seconds that differ, and a
+fresh part goes for a full review round like any new edit. A recording that
+never went for review has nothing to carry, and its parts are `unreviewed`.
+Anything in a part's edit that is neither the recording nor a card is an
+addition, listed with where it sits, and allowed only at a seam: the start
+of a part after the first or the end of a part before the last.
+`episode.py review <part>` writes the whole answer into the part's review
+record as `"split"`, which is what the office and `approve` read.
+
 What makes a cut inaudible is not where the transcript says the word ends.
 Whisper's word timing is good to about 50 ms and it stretches a word's end
 across the pause after it. So every cut is placed on a 2 ms energy envelope

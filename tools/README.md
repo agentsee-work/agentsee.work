@@ -21,13 +21,14 @@ The podcast pipeline, one tool per stage, driven by `episode.py`:
 
 | | |
 |---|---|
-| `episode.py` | One episode start to finish: `new` writes episode.json and ingests, `run` does the rest; `review`, `notes`, `approve` and `stage` take it through the guest's office to the archive, from where a host publishes its public files on the engine. |
+| `episode.py` | One episode start to finish: `new` writes episode.json and ingests, `run` does the rest, `split` makes several episodes of one recording; `review`, `notes`, `approve` and `stage` take it through the guest's office to the archive, from where a host publishes its public files on the engine. |
 | `ingest.py` | A folder of Riverside track downloads (or an old timeline package) → `manifest.json`: who is on which track, each WAV placed by its own video's audio, who sits where. |
 | `transcribe.py` | faster-whisper per track, on the GPU: every word timed, speaker known. |
 | `fillers.py` | erm per track: a verbatim transcript with every um as a timed token, and its acoustic cut list. Feeds `cut.py`. |
 | `verbatim_words.py` | Run by `fillers.py` inside venv-erm: the verbatim transcript, then a second look at any speech-level sound it has no word for. |
 | `align.py` | Forced alignment of the verbatim words to the whole track: boundaries to a frame, which Whisper's are not; words with no sound under them marked as ghosts, and segments Whisper itself doubted while the other speaker was talking marked the same. |
 | `cut.py` | The edit as data: fillers, stammers, pauses, chapter cards, review notes. Writes `edl.json`. |
+| `split.py` | One long recording as several episodes (`episode.py split <slug> --at "<first words of the new part>"`, once per dividing point): a folder per part, `<slug>-<k>`, with the parent's edit divided and only links to its recording and transcript, and the proof that each part is an unbroken slice of the round the guest reviewed (`--check`; `stage.py --review` writes it into the part's review record). A part that has been cut since is a fresh edit, reviewed in full. |
 | `cards.py` | Title and end cards animated through `eyeanim.py`'s chains; chapter cards. |
 | `frame.py` | Where each person's face is in their camera, and so where their panel looks: one place per section of the edit, a slow glide when someone settles elsewhere. `--sheet` to look at it. |
 | `assemble.py` | Gate, match and mix the voices, lay the cues, cut and compose the video. Every deliverable. |

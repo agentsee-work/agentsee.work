@@ -41,6 +41,27 @@ def load_json(path):
     return json.loads(pathlib.Path(path).read_text())
 
 
+def part_of(d):
+    """The "split" block of the episode at `d` when it is one part of a split recording (split.py), else
+    None: {"of": the parent's slug, "part": k, "parts": N, ...}."""
+    p = pathlib.Path(d) / "episode.json"
+    return (load_json(p).get("split") or None) if p.exists() else None
+
+
+def own_recording(d, stage):
+    """Refuse `stage` for a part. A part has no recording or transcript of its own: its source/, transcript/
+    and erm/ are links into its parent's folder, so ingest, transcribe, fillers and align would write there,
+    and the filler stage does not give the same words twice, which would leave the parts and the round the
+    guest approved on different transcripts."""
+    part = part_of(d)
+    if part:
+        die(
+            f"{pathlib.Path(d).name} is part {part.get('part')} of {part.get('of')} and shares its recording and "
+            f"transcript: {stage} never runs for a part. Run it on {part.get('of')}, which means cutting and "
+            "splitting it again"
+        )
+
+
 def save_json(path, data):
     path = pathlib.Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -185,7 +206,7 @@ def level_to(src, dst, target=-16.0):
     return measure(dst, target, -1.0)
 
 
-def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False):
+def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False, in_time=False):
     """Loudness-normalise a file to a file, then measure the file.
 
     loudnorm's linear mode is the one that leaves dynamics alone, and it
@@ -194,7 +215,13 @@ def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False):
     Raw dialogue needs ten or twenty dB and its peaks would. So with
     `limiter`, the gain is applied first and the peaks caught at a dB below
     the ceiling in a pass of their own, and only the small residual is left
-    for the linear pass, which then has the headroom to stay linear."""
+    for the linear pass, which then has the headroom to stay linear.
+
+    Each pass of the limiter hands the sound back 5 ms late (its attack is
+    its look-ahead) in a file of the same length, so the last 5 or 10 ms
+    fall off the end. An episode ends in quiet and loses nothing by it; a
+    part of a split recording ends against speech and loses the end of its
+    fade. `in_time` has the limiter make up its own delay."""
     m = measure(src, target, tp)
     if m is None:
         die(f"could not measure {src}")
@@ -214,7 +241,9 @@ def normalise(src, dst, target=-16.0, tp=-1.0, limiter=False, compress=False):
             chain = f"volume={gain:.2f}dB"
             if compress and i == 0:
                 chain += "," + COMPRESSOR
-            chain += f",alimiter=limit={lin:.4f}:level=false:attack=5:release=150"
+            chain += f",alimiter=limit={lin:.4f}:level=false:attack=5:release=150" + (
+                ":latency=true" if in_time else ""
+            )
             run(["ffmpeg", "-nostdin", "-y", "-i", work, "-af", chain, "-ar", RATE, "-c:a", "pcm_s24le", tmps[i]])
             m = measure(tmps[i], target, tp)
             work = tmps[i]
@@ -443,6 +472,54 @@ def speech_intervals(words, merge_gap=0.3, pad=0.0, limit=None):
         else:
             res.append([a, b])
     return res
+
+
+# ── quoted words ──────────────────────────────────────────────────────────────
+#
+# An editor points at a place in the recording by quoting what was said there: a chapter's first words
+# (chapters.json), a passage to move (moves.json), a phrase to remove (removals.json), the first words of a
+# part (split.py). One matcher for all of them, so the same quote always finds the same word.
+
+
+def tok(w):
+    return re.sub(r"[^a-z0-9']", "", w.lower())
+
+
+def find_phrase(words, phrase, from_end=False):
+    target = [tok(t) for t in phrase.split()]
+    toks = [tok(w["w"]) for w in words]
+    n = len(target)
+    rng = range(len(toks) - n, -1, -1) if from_end else range(0, len(toks) - n + 1)
+    for i in rng:
+        if toks[i : i + n] == target:
+            return i, i + n - 1
+    return None
+
+
+def find_quote(words, speakers, phrase, near, what, more="quote more of it, or add t0"):
+    """The word indexes (first, last) of a quoted phrase, matched on
+    one speaker's own run of words so a backchannel from the other
+    person in the middle of it does not break the match. `speakers` are the short names on the tracks; said
+    more than once, the quote is the one nearest source second `near`, and without `near` it is refused."""
+    want = [tok(x) for x in phrase.split() if tok(x)]
+    hits = []
+    for spk in speakers:
+        idx = [k for k, w in enumerate(words) if w["spk"] == spk]
+        toks_ = [tok(words[k]["w"]) for k in idx]
+        for k in range(len(toks_) - len(want) + 1):
+            if toks_[k : k + len(want)] == want:
+                hits.append((idx[k], idx[k + len(want) - 1]))
+    if not hits:
+        die(f"{what}: {phrase!r} is not in the transcript (check transcript/transcript.txt)")
+    if len(hits) > 1:
+        if near is None:
+            die(
+                f"{what}: {phrase!r} is said {len(hits)} times, at "
+                + ", ".join(hms(words[h[0]]["t0"]) for h in hits)
+                + f"; {more}"
+            )
+        hits.sort(key=lambda h: abs(words[h[0]]["t0"] - near))
+    return hits[0]
 
 
 # ── edit list ─────────────────────────────────────────────────────────────────
@@ -850,7 +927,7 @@ def snap_quiet(env, t, before, after, hop=ENV_HOP):
     return (i0 + int(np.argmin(env[i0 : i1 + 1]))) * hop / RATE
 
 
-def cut_with_crossfades(x, items, xf=0.02):
+def cut_with_crossfades(x, items, xf=0.02, ends=None):
     """Concatenate kept stretches of a mono track with a short equal-power
     crossfade at every join, so no cut clicks and none is heard as a cut.
 
@@ -860,7 +937,16 @@ def cut_with_crossfades(x, items, xf=0.02):
     expects. A `card` item is silence of its length, with the fades on
     either side of it. An item may name its own fades, `xf_in` and
     `xf_out`: cut.py gives a join across a pause or a chapter seam, where
-    both sides are quiet, a longer one than a join against a word."""
+    both sides are quiet, a longer one than a join against a word.
+
+    The first stretch has nothing before it to cross with and the last
+    nothing after, so half of each of those fades falls outside the result
+    and is lost: the sound starts and stops at half its level. An episode
+    begins and ends in the quiet cut.py looks for, where that is nothing. A
+    part of a split recording begins and ends at a chapter's seam, against
+    speech, where it is a tick. `ends` (seconds) is for that: the first
+    stretch fades in from nothing and the last out to nothing over this
+    long, inside their own length."""
     import math
 
     import numpy as np
@@ -871,12 +957,14 @@ def cut_with_crossfades(x, items, xf=0.02):
     total = sum((it["t1"] - it["t0"]) if it["type"] == "src" else it["dur"] for it in items)
     out = np.zeros(int(round(total * RATE)) + int(0.5 * RATE))
     pos = 0
-    for it in items:
+    for i, it in enumerate(items):
         if it["type"] == "src":
-            n_in = int(float(it.get("xf_in", xf)) * RATE)
-            n_out = int(float(it.get("xf_out", xf)) * RATE)
-            a = int(round(it["t0"] * RATE)) - n_in // 2
-            b = int(round(it["t1"] * RATE)) + n_out // 2
+            lead, trail = bool(ends) and i == 0, bool(ends) and i == len(items) - 1
+            n_in = int(float(ends if lead else it.get("xf_in", xf)) * RATE)
+            n_out = int(float(ends if trail else it.get("xf_out", xf)) * RATE)
+            before, after = (0 if lead else n_in // 2), (0 if trail else n_out // 2)
+            a = int(round(it["t0"] * RATE)) - before
+            b = int(round(it["t1"] * RATE)) + after
             seg = np.zeros(b - a)
             lo, hi = max(0, a), min(len(x), b)
             seg[lo - a : hi - a] = x[lo:hi]
@@ -888,7 +976,7 @@ def cut_with_crossfades(x, items, xf=0.02):
             if n_out:
                 k = min(n_out, len(seg))
                 seg[-k:] *= ramp(n_out)[::-1][-k:]
-            start = pos - n_in // 2
+            start = pos - before
             if start < 0:
                 seg, start = seg[-start:], 0
             out[start : start + len(seg)] += seg

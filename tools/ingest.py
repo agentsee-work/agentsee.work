@@ -49,7 +49,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from eplib import EPISODES, RATE, ROOT, die, ffprobe, load_json, need, run, save_json, video_offset
+from eplib import EPISODES, RATE, ROOT, die, ffprobe, load_json, need, own_recording, run, save_json, video_offset
 
 SHOW = ROOT / "tools" / "show.json"
 MEDIA = {".wav", ".mp4", ".mov", ".m4a", ".mp3", ".xml"}
@@ -441,6 +441,8 @@ def main():
     d = EPISODES / a.slug
     src = d / "source"
     manifest_path = d / "manifest.json"
+    if not a.show:
+        own_recording(d, "ingest")
 
     if a.show:
         m = load_json(manifest_path)

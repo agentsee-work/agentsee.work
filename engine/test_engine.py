@@ -18,6 +18,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import smtplib
 import socket
 import sqlite3
@@ -9221,6 +9222,667 @@ class FaceTest(unittest.TestCase):
         self.assertIn('id="sey-t"', svg)
         self.assertIn('transform="rotate(-1.000 120 100)"', svg)
         self.assertIn('transform="translate(5.000 0.000)"', svg)
+
+
+class SplitTest(unittest.TestCase):
+    """One recording into several episodes (AGE-165), on a made-up recording: no episode data, no media."""
+
+    @classmethod
+    def setUpClass(cls):
+        # By file, as TidyTest does: tools/ is not on the engine's path.
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+
+        def load(file, name):
+            spec = importlib.util.spec_from_file_location(name, tools / file)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            cls.addClassCleanup(sys.modules.pop, name, None)
+            spec.loader.exec_module(module)
+            return module
+
+        cls.eplib = load("eplib.py", "eplib")
+        cls.split = load("split.py", "tools_split")
+
+    # Eleven lines of talk, ten seconds apart, and one aside that the edit took out. The fourth and fifth
+    # run on with half a second between them, so the edit keeps them as one stretch.
+    LINES = [
+        ("ann", "welcome to the show today", 1.0),
+        ("bo", "thanks for having me on", 11.0),
+        ("ann", "first tell us about keys", 21.0),
+        ("bo", "keys are old and still good", 31.0),
+        ("bo", "and passkeys are newer", 33.8),
+        ("ann", "now something else entirely agents", 41.0),
+        ("bo", "agents never get tired", 51.0),
+        ("bo", "sorry my dog barked", 55.0),
+        ("bo", "which cuts both ways", 61.0),
+        ("ann", "last question where to start", 71.0),
+        ("bo", "start with the basics", 81.0),
+        ("ann", "thank you and goodbye", 91.0),
+    ]
+    STRETCHES = [[0], [1], [2], [3, 4], [5], [6], [8], [9], [10], [11]]  # lines 3 and 4 are one; line 7 was cut
+    CARDS = {2: "Keys", 5: "Agents", 9: "Starting"}  # the line a chapter card stands before
+
+    def recording(self, root, reviewed=True, slug="long"):
+        """A cut episode in `root`/<slug>: its words, its edit, and what goes with them. With `reviewed`,
+        round 1 went to the guest from this edit."""
+        d = root / slug
+        (d / "transcript").mkdir(parents=True)
+        (d / "source").mkdir()
+        (d / "erm").mkdir()
+        words, said = [], []
+        for spk, text, at in self.LINES:
+            line = []
+            for i, w in enumerate(text.split()):
+                line.append({"w": w, "t0": round(at + 0.4 * i, 3), "t1": round(at + 0.4 * i + 0.3, 3), "spk": spk})
+            said.append(line)
+            words += line
+        (d / "transcript" / "words.json").write_text(json.dumps({"words": words, "segments": [], "aligned": True}))
+        (d / "manifest.json").write_text(
+            json.dumps({"slug": slug, "duration": 100.0, "participants": [{"short": "ann"}, {"short": "bo"}]})
+        )
+        items = []
+        for group in self.STRETCHES:
+            if group[0] in self.CARDS:
+                items.append({"type": "card", "name": None, "number": None, "title": self.CARDS[group[0]], "dur": 2.7})
+            items.append(
+                {
+                    "type": "src",
+                    "t0": round(said[group[0]][0]["t0"] - 0.1, 3),
+                    "t1": round(said[group[-1]][-1]["t1"] + 0.1, 3),
+                    "xf_in": 0.06,
+                    "xf_out": 0.06,
+                }
+            )
+        items[0].pop("xf_in")
+        items[-1].pop("xf_out")
+        n = 1
+        for it in items:
+            if it["type"] == "card":
+                n += 1
+                it["number"], it["name"] = n, f"chapter-{n:02d}"
+        duration = self.eplib.edl_finalise(items)
+        src = [it for it in items if it["type"] == "src"]
+        removed = [{"t0": a["t1"], "t1": b["t0"], "why": "pause"} for a, b in zip(src, src[1:])]
+        chapters = [{"title": "Hello", "out": 0.0, "number": 1}]
+        chapters += [{"title": it["title"], "out": it["out"]} for it in items if it["type"] == "card"]
+        for i, c in enumerate(chapters, 1):
+            c["number"] = i
+        edl = {
+            "slug": slug,
+            "head": src[0]["t0"],
+            "tail": src[-1]["t1"],
+            "how": {"head": "first word", "tail": "last word"},
+            "params": {"pad": 0.25},
+            "items": items,
+            "duration": duration,
+            "chapters": chapters,
+            "removed": removed,
+            "removed_seconds": round(sum(r["t1"] - r["t0"] for r in removed), 3),
+            "source_seconds": round(src[-1]["t1"] - src[0]["t0"], 3),
+            "stats": {"threshold_db": -45.0},
+            "by_request": [{"t0": 54.9, "t1": 56.6, "what": "the dog"}],
+        }
+        (d / "edl.json").write_text(json.dumps(edl, indent=2))
+        (d / "chapters.json").write_text(
+            json.dumps(
+                [
+                    {"title": "Hello"},
+                    {"title": "Keys", "after": "having me on", "at": "first tell us about keys"},
+                    {"title": "Agents", "at": "now something else entirely"},
+                    {"title": "Starting", "at": "last question where to start"},
+                ]
+            )
+        )
+        (d / "removals.json").write_text(
+            json.dumps(
+                [{"phrase": "sorry my dog barked", "why": "the dog"}, {"t0": 15.0, "t1": 18.0, "why": "a cough"}]
+            )
+        )
+        (d / "clips.json").write_text(
+            json.dumps(
+                [
+                    {"slug": "old-keys", "t0": 31.0, "t1": 35.3, "title": "Keys are old and still good"},
+                    {"slug": "across", "t0": 33.8, "t1": 42.9, "title": "Across the divide"},
+                    {"t0": 51.0, "t1": 62.5, "title": "Agents never get tired"},
+                ]
+            )
+        )
+        cfg = {
+            "slug": slug,
+            "title": "Keys and agents",
+            "guests": ["bo12345"],
+            "thumb": "Keys",
+            "date": "2026-12-29",
+            "package": "/somewhere/package",
+            "names": "bo=Bo",
+            "fixes": ["pass keys=passkeys"],
+            "cut": {"max_pause": 0.45, "slate_in": "rolling"},
+            "guid": "be28d40e-0541-4788-9c90-4925759b51b2",
+            "seymour": {"kind": "pose", "name": "wry"},
+            "notes": {"summary": "The whole recording.", "guests": [{"name": "Bo"}], "tags": ["keys"]},
+        }
+        (d / "episode.json").write_text(json.dumps(cfg, indent=2))
+        if reviewed:
+            (d / "out").mkdir()
+            (d / "rounds").mkdir()
+            sha = hashlib.sha256((d / "edl.json").read_bytes()).hexdigest()
+            (d / "out" / "review.json").write_text(json.dumps({"slug": slug, "round": 1, "edit": {"edl.json": sha}}))
+            (d / "rounds" / "1.json").write_text(json.dumps({"round": 1, "dialogue_in": 6.0, "items": items}))
+        return d
+
+    def make(self, d, *ats, **kw):
+        lines = []
+        parts = self.split.make(d, list(ats), say=lines.append, **kw)
+        return parts, lines
+
+    def heard(self, d):
+        """The words an episode's edit keeps, in the order they are heard."""
+        words = json.loads((d / "transcript" / "words.json").read_text())["words"]
+        edl = json.loads((d / "edl.json").read_text())
+        return [w["w"] for w in self.eplib.map_words(edl, words)]
+
+    def kept(self, d):
+        return sum(
+            it["t1"] - it["t0"] for it in json.loads((d / "edl.json").read_text())["items"] if it["type"] == "src"
+        )
+
+    def remove(self, d, t0, t1):
+        """One more removal in a part's edit, as a cut asked for afterwards leaves it."""
+        edl = json.loads((d / "edl.json").read_text())
+        items = []
+        for it in edl["items"]:
+            if it["type"] == "src" and it["t0"] < t0 and t1 < it["t1"]:
+                items += [{**it, "t1": t0}, {**it, "t0": t1}]
+            else:
+                items.append(it)
+        edl["items"] = items
+        self.eplib.edl_finalise(items)
+        (d / "edl.json").write_text(json.dumps(edl))
+
+    def test_two_parts_and_three_are_the_recording_laid_end_to_end(self):
+        """N-1 dividing points give N parts named <slug>-<k>; what they say, joined, is what the parent
+        said, to the word and to the millisecond; and each part counts its chapters and its time from zero."""
+        split = self.split
+        for ats in (["now something else entirely"], ["now something else entirely", "last question where to start"]):
+            with self.subTest(parts=len(ats) + 1), tempfile.TemporaryDirectory() as tmp:
+                d = self.recording(pathlib.Path(tmp))
+                parts, lines = self.make(d, *ats)
+                n = len(ats) + 1
+                self.assertEqual([p.name for p in parts], [f"long-{k}" for k in range(1, n + 1)])
+                self.assertEqual(json.loads((d / "episode.json").read_text())["parts"], [p.name for p in parts])
+                self.assertEqual([w for p in parts for w in self.heard(p)], self.heard(d))
+                self.assertAlmostEqual(sum(self.kept(p) for p in parts), self.kept(d), places=6)
+                parent = split.spans(json.loads((d / "edl.json").read_text())["items"])
+                joined = [s for p in parts for s in split.spans(json.loads((p / "edl.json").read_text())["items"])]
+                self.assertEqual(joined, parent)
+                for k, p in enumerate(parts, 1):
+                    cfg, edl = json.loads((p / "episode.json").read_text()), json.loads((p / "edl.json").read_text())
+                    self.assertEqual(
+                        {key: cfg["split"][key] for key in ("of", "part", "parts", "round")},
+                        {"of": "long", "part": k, "parts": n, "round": 1},
+                    )
+                    self.assertRegex(cfg["split"]["edit"], r"^[0-9a-f]{64}$")
+                    self.assertEqual(edl["items"][0]["out"], 0.0)
+                    self.assertEqual((edl["items"][0]["type"], edl["items"][-1]["type"]), ("src", "src"))
+                    self.assertNotIn("xf_in", edl["items"][0])
+                    self.assertNotIn("xf_out", edl["items"][-1])
+                    self.assertEqual(edl["chapters"][0]["out"], 0.0)
+                    self.assertEqual([c["number"] for c in edl["chapters"]], list(range(1, len(edl["chapters"]) + 1)))
+                    cards = [it for it in edl["items"] if it["type"] == "card"]
+                    self.assertEqual(
+                        [it["name"] for it in cards], [f"chapter-{i:02d}" for i in range(2, len(cards) + 2)]
+                    )
+                    self.assertEqual(edl["split"], {"of": "long", "part": k, "parts": n})
+                titles = [[c["title"] for c in json.loads((p / "edl.json").read_text())["chapters"]] for p in parts]
+                want = (
+                    [["Hello", "Keys"], ["Agents", "Starting"]]
+                    if n == 2
+                    else [["Hello", "Keys"], ["Agents"], ["Starting"]]
+                )
+                self.assertEqual(titles, want, "the card at a dividing point goes, and its title opens the part")
+                self.assertTrue(any("begins at a join the edit already has" in line for line in lines))
+                self.assertTrue(split.check(d, say=lines.append))
+                self.assertIn("the parts end to end are the whole of round 1: nothing dropped between them", lines)
+
+    def test_a_part_has_its_parents_recording_and_none_of_its_own(self):
+        """A part's recording, transcript and fillers are its parent's, by link, and the stages that would
+        write them refuse; what is one episode's own (the guid, the number, the package) is not carried;
+        the title is, and is said to be the parent's until it is written."""
+        split, eplib = self.split, self.eplib
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            for name in ("source", "transcript", "erm"):
+                self.assertTrue((two / name).is_symlink())
+                self.assertEqual((two / name).resolve(), (d / name).resolve())
+                self.assertFalse(os.path.isabs(os.readlink(two / name)), "the link survives the folder being moved")
+            self.assertEqual(eplib.part_of(two)["of"], "long")
+            self.assertIsNone(eplib.part_of(d))
+            for stage in ("ingest", "transcribe", "fillers", "align"):
+                with self.assertRaisesRegex(SystemExit, f"part 2 of long .* {stage} never runs for a part"):
+                    eplib.own_recording(two, stage)
+            eplib.own_recording(d, "transcribe")  # the parent's own stages are the parent's still
+            cfg = json.loads((two / "episode.json").read_text())
+            for key in ("guid", "number", "approved", "release", "package", "names", "fixes", "parts"):
+                self.assertNotIn(key, cfg)
+            self.assertEqual((cfg["slug"], cfg["guests"], cfg["date"]), ("long-2", ["bo12345"], "2026-12-29"))
+            self.assertEqual(cfg["seymour"], {"kind": "pose", "name": "wry"})
+            self.assertEqual(cfg["notes"], {"guests": [{"name": "Bo"}]}, "a summary of the whole is nobody's summary")
+            self.assertEqual(cfg["split"]["carried"], {"title": "Keys and agents", "thumb": "Keys"})
+            self.assertEqual(cfg["split"]["at"], "now something else entirely")
+            self.assertIsNone(json.loads((one / "episode.json").read_text())["split"]["at"])
+            # the part's own stretch of the recording, for a cut asked for later: no slate, no padding
+            edl = json.loads((two / "edl.json").read_text())
+            self.assertEqual(
+                cfg["cut"],
+                {
+                    "max_pause": 0.45,
+                    "start": round(edl["head"] + 0.001, 3),
+                    "end": round(edl["tail"] + 0.001, 3),
+                    "pad": 0.0,
+                },
+            )
+            self.assertEqual([key for key, _ in split.unwritten(two)], ["title", "thumb", "notes.summary", "clips"])
+            cfg["title"], cfg["thumb"] = "Agents never tire", "Agents"
+            cfg["notes"]["summary"] = "The second half."
+            (two / "episode.json").write_text(json.dumps(cfg))
+            clips = json.loads((two / "clips.json").read_text()) + [{"t0": 81.0, "t1": 82.5, "title": "The basics"}]
+            (two / "clips.json").write_text(json.dumps(clips))
+            self.assertEqual(split.unwritten(two), [])
+            self.assertEqual(split.unwritten(d), [], "an episode that is not a part has nothing of a parent's")
+            self.assertTrue(any("part 2 of 2 of long" in line for line in split.describe(two)))
+            self.assertEqual(
+                split.describe(d), ["split into 2 parts, and never staged itself: long-1 (slice), long-2 (slice)"]
+            )
+
+    def test_chapters_clips_and_cuts_go_to_the_part_that_holds_them(self):
+        """Each part gets the chapters that start in it, its first by title alone as the cutter takes an
+        episode's first; the clips inside it, each marked with the name it had in the parent's render; and
+        the cuts asked for in its stretch. A clip across a dividing point goes to neither, and is said."""
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), lines = self.make(d, "now something else entirely")
+            self.assertEqual(
+                json.loads((one / "chapters.json").read_text()),
+                [{"title": "Hello"}, {"title": "Keys", "after": "having me on", "at": "first tell us about keys"}],
+            )
+            self.assertEqual(
+                json.loads((two / "chapters.json").read_text()),
+                [{"title": "Agents"}, {"title": "Starting", "at": "last question where to start"}],
+            )
+            self.assertEqual(
+                json.loads((one / "clips.json").read_text()),
+                [
+                    {
+                        "slug": "old-keys",
+                        "t0": 31.0,
+                        "t1": 35.3,
+                        "title": "Keys are old and still good",
+                        "carried": {"from": "long", "index": 1, "file": "clips/01-old-keys.mp4"},
+                    }
+                ],
+            )
+            self.assertEqual(
+                [c["carried"] for c in json.loads((two / "clips.json").read_text())],
+                [{"from": "long", "index": 3, "file": "clips/03-clip-03.mp4"}],
+            )
+            self.assertIn("  clip 'Across the divide' runs across a dividing point and goes to neither part", lines)
+            self.assertEqual([r["why"] for r in json.loads((one / "removals.json").read_text())], ["a cough"])
+            self.assertEqual([r["why"] for r in json.loads((two / "removals.json").read_text())], ["the dog"])
+            self.assertNotIn("by_request", json.loads((one / "edl.json").read_text()))
+            self.assertEqual(json.loads((two / "edl.json").read_text())["by_request"][0]["what"], "the dog")
+
+    def test_the_proof_holds_against_the_round_the_guest_reviewed(self):
+        """Each part is an unbroken slice of round 1, says where in that render it was heard, and the
+        parts together are the whole round; that is what `review` writes into the part's record."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            p1, p2 = split.proof(one), split.proof(two)
+            for k, p in ((1, p1), (2, p2)):
+                self.assertEqual((p["of"], p["part"], p["parts"], p["round"]), ("long", k, 2, 1))
+                self.assertEqual((p["verdict"], p["carries"], p["reason"]), ("slice", True, None))
+                self.assertEqual((p["against"], p["parent_cut_again"], p["additions"]), ("rounds/1.json", False, []))
+                self.assertEqual((p["whole"]["complete"], p["whole"]["dropped_seconds"]), (True, 0.0))
+            self.assertEqual(p1["run"]["from"], 0.0)
+            self.assertEqual(p1["run"]["to"], p2["run"]["from"], "nothing of the recording lies between them")
+            self.assertAlmostEqual(p2["run"]["to"], self.kept(d), places=3)
+            rnd = json.loads((d / "edl.json").read_text())["items"]
+            card = next(it for it in rnd if it.get("title") == "Agents")
+            self.assertEqual(p1["heard"], {"from": 6.0, "to": round(6.0 + card["out"], 3)})
+            self.assertEqual(p2["heard"]["from"], round(6.0 + card["out"] + 2.7, 3), "after the card that was dropped")
+            self.assertEqual(p2["heard"]["to"], round(6.0 + json.loads((d / "edl.json").read_text())["duration"], 3))
+            self.assertEqual([r["slug"] for r in p2["whole"]["parts"]], ["long-1", "long-2"])
+            block = split.review_block(two)
+            self.assertEqual(
+                {k: v for k, v in block.items() if k != "checked"}, {k: v for k, v in p2.items() if k != "checked"}
+            )
+            self.assertIsNone(split.review_block(d), "an episode that is not a part has no such record")
+            self.assertIsNone(split.proof(d))
+            json.dumps(block)  # it goes into review.json as it is
+
+    def test_one_more_removal_makes_a_part_a_fresh_edit(self):
+        """A cut added to a part after the split: that part is no longer a slice and says what is missing,
+        the other part still is, the parts are no longer the whole, and the gates have a line to say."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            was = split.proof(two)
+            self.remove(two, 51.5, 52.0)
+            p = split.proof(two)
+            self.assertEqual((p["verdict"], p["carries"]), ("fresh", False))
+            self.assertEqual(p["differs"]["missing"], [[51.5, 52.0]])
+            self.assertEqual(
+                (p["differs"]["missing_seconds"], p["differs"]["added_seconds"], p["differs"]["moved"]),
+                (0.5, 0.0, False),
+            )
+            self.assertIn("0.5 s that round 1 kept is not in this part, first at 00:00:51.500", p["reason"])
+            self.assertIn("a removal was added", p["reason"])
+            self.assertIn("a fresh edit, to be reviewed in full", p["reason"])
+            self.assertIsNone(p["run"])
+            self.assertEqual(split.proof(one)["verdict"], "slice", "the other part is what it was")
+            self.assertEqual(
+                (split.proof(one)["whole"]["complete"], split.proof(one)["whole"]["reason"]),
+                (False, "long-2 is not an unbroken run of round 1"),
+            )
+            lines = []
+            self.assertFalse(split.check(d, say=lines.append))
+            self.assertTrue(lines[1].startswith("long-2: 0.5 s that round 1 kept"))
+            # the gates: reviewed as a slice, and not one now
+            self.assertEqual(split.gate(two, rev=None), [], "never reviewed from here: the other gate says so")
+            why = split.gate(two, rev={"round": 1, "split": was})
+            self.assertEqual(len(why), 1)
+            self.assertIn("long-2 was reviewed as an unchanged slice of round 1 of long and is not one now", why[0])
+            self.assertEqual(split.gate(two, rev={"round": 1, "split": p}), [], "reviewed as the fresh edit it is")
+            self.assertIn("says nothing of the split", split.gate(two, rev={"round": 1})[0])
+            self.assertEqual(split.gate(one, rev={"round": 1, "split": split.proof(one)}), [])
+            self.assertEqual(split.gate(d), [], "not a part")
+
+    def test_a_move_or_something_put_back_is_a_fresh_edit_too(self):
+        """Not only a removal: the same recording in another order, and a stretch the round had cut."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            edl = json.loads((two / "edl.json").read_text())
+            moved = dict(edl, items=[*edl["items"][2:], *edl["items"][:2]])
+            (two / "edl.json").write_text(json.dumps(moved))
+            p = split.proof(two)
+            self.assertEqual((p["verdict"], p["differs"]["moved"]), ("fresh", True))
+            self.assertIn("heard in another order than in round 1 (a passage was moved)", p["reason"])
+            back = dict(edl, items=[*edl["items"][:2], {"type": "src", "t0": 54.9, "t1": 56.6}, *edl["items"][2:]])
+            (two / "edl.json").write_text(json.dumps(back))
+            p = split.proof(two)
+            self.assertEqual((p["verdict"], p["differs"]["added"]), ("fresh", [[54.9, 56.6]]))
+            self.assertIn("1.7 s is in this part that round 1 did not keep, first at 00:00:54.900", p["reason"])
+            (two / "edl.json").unlink()
+            self.assertEqual(
+                (split.proof(two)["verdict"], split.proof(two)["reason"]), ("fresh", "long-2 has no edl.json")
+            )
+
+    def test_the_round_is_the_one_kept_whatever_the_parent_does_next(self):
+        """The parent cut again: the parts are still slices of the round, from the copy `review` kept, and
+        the record says the parent moved on. Without that copy nothing can be shown; with another edit in
+        its place, that is said."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            self.remove(d, 21.5, 22.0)
+            p = split.proof(one)
+            self.assertEqual((p["verdict"], p["against"], p["parent_cut_again"]), ("slice", "rounds/1.json", True))
+            self.assertEqual(
+                split.gate(one, rev={"round": 1, "split": p}),
+                ["long has been cut again since round 1, which this part was split from"],
+            )
+            kept = (d / "rounds" / "1.json").read_text()
+            (d / "rounds" / "1.json").write_text(
+                json.dumps({"round": 1, "items": json.loads((d / "edl.json").read_text())["items"]})
+            )
+            p = split.proof(one)
+            self.assertEqual(
+                (p["verdict"], p["reason"]), ("fresh", "rounds/1.json of long is not the edit long-1 was split from")
+            )
+            (d / "rounds" / "1.json").unlink()
+            p = split.proof(one)
+            self.assertEqual((p["verdict"], p["against"]), ("fresh", None))
+            self.assertIn("the edit of round 1 of long is not on this machine", p["reason"])
+            (d / "rounds" / "1.json").write_text(kept)
+            self.assertEqual(split.proof(one)["verdict"], "slice")
+        with tempfile.TemporaryDirectory() as tmp:
+            # no copy kept, and the parent's edit still the round's: that is the round
+            d = self.recording(pathlib.Path(tmp))
+            (d / "rounds" / "1.json").unlink()
+            (one, two), _ = self.make(d, "now something else entirely")
+            p = split.proof(two)
+            self.assertEqual((p["verdict"], p["against"], p["heard"]), ("slice", "edl.json", None))
+
+    def test_a_recording_never_reviewed_has_nothing_to_carry(self):
+        """The split works before any review: no round, no approval to carry, every part reviewed in full;
+        the parts are still shown to be the parent's edit, whole."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp), reviewed=False)
+            (one, two), lines = self.make(d, "now something else entirely")
+            self.assertEqual(lines[0], "long into 2 parts, which has not been reviewed")
+            cfg = json.loads((one / "episode.json").read_text())
+            self.assertEqual((cfg["split"]["round"], cfg["split"]["edit"], cfg["split"]["spans"]), (None, None, None))
+            p = split.proof(one)
+            self.assertEqual((p["verdict"], p["carries"], p["round"]), ("unreviewed", False, None))
+            self.assertIn("long has never gone for review: there is no approval to carry", p["reason"])
+            self.assertEqual((p["against"], p["whole"]["complete"], p["heard"]), ("edl.json", True, None))
+            self.assertIsNotNone(p["run"])
+            self.assertEqual([w for part in (one, two) for w in self.heard(part)], self.heard(d))
+            out = []
+            self.assertTrue(split.check(d, say=out.append))
+            self.assertEqual(out[-1], "the parts end to end are the whole of long's edit: nothing dropped between them")
+
+    def test_an_addition_is_listed_and_allowed_only_at_a_seam(self):
+        """What is neither the recording nor a chapter card is an addition. After the last words of a part
+        that is not the last, or before the first of one that is not the first, it is a seam: listed, and
+        the part is still a slice. Anywhere else the part is a fresh edit."""
+        split = self.split
+        seam = {"type": "seam", "name": "seymour-close", "dur": 8.5}
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            edl = json.loads((one / "edl.json").read_text())
+
+            def with_items(part, items):
+                (part / "edl.json").write_text(json.dumps(dict(edl, items=items)))
+                return split.proof(part)
+
+            p = with_items(one, [*edl["items"], seam])
+            self.assertEqual((p["verdict"], p["carries"]), ("slice", True))
+            self.assertEqual(
+                p["additions"],
+                [{"at": "end", "type": "seam", "name": "seymour-close", "seconds": 8.5, "allowed": True}],
+            )
+            self.assertTrue(p["whole"]["complete"], "a seam drops nothing of the round")
+            p = with_items(one, [seam, *edl["items"]])
+            self.assertEqual(
+                (p["verdict"], p["additions"][0]["at"], p["additions"][0]["allowed"]), ("fresh", "start", False)
+            )
+            self.assertIn(
+                "an addition (seam seymour-close) sits at the start of part 1, which is not a seam", p["reason"]
+            )
+            p = with_items(one, [*edl["items"][:2], seam, *edl["items"][2:]])
+            self.assertEqual((p["verdict"], p["additions"][0]["at"]), ("fresh", "inside"))
+            self.assertIn("sits at the middle of part 1", p["reason"])
+            two_edl = json.loads((two / "edl.json").read_text())
+            (two / "edl.json").write_text(json.dumps(dict(two_edl, items=[seam, *two_edl["items"]])))
+            self.assertEqual(
+                (split.proof(two)["verdict"], split.proof(two)["additions"][0]["allowed"]), ("slice", True)
+            )
+            (two / "edl.json").write_text(json.dumps(dict(two_edl, items=[*two_edl["items"], seam])))
+            self.assertEqual(split.proof(two)["verdict"], "fresh", "the end of the last part is the end, not a seam")
+
+    def test_a_part_may_begin_in_the_middle_of_a_kept_stretch(self):
+        """Words that do not start a stretch divide it just before the word, on the cutter's 2 ms grid;
+        nothing is dropped, the chapter in progress carries on as the part's first, and the proof holds."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), lines = self.make(d, "and passkeys are newer")
+            self.assertTrue(
+                any("part 2 begins inside a kept stretch, 00:00:33.550 in the recording" in x for x in lines)
+            )
+            a, b = json.loads((one / "edl.json").read_text()), json.loads((two / "edl.json").read_text())
+            self.assertEqual(
+                (a["items"][-1]["t1"], b["items"][0]["t0"]), (33.55, 33.55), "halfway between the two words"
+            )
+            self.assertEqual(
+                self.heard(one)[-3:] + self.heard(two)[:4], "and still good and passkeys are newer".split()
+            )
+            self.assertEqual([c["title"] for c in b["chapters"]], ["Keys", "Agents", "Starting"])
+            self.assertEqual(json.loads((two / "chapters.json").read_text())[0], {"title": "Keys"})
+            p = split.proof(two)
+            self.assertEqual(
+                (p["verdict"], p["whole"]["complete"], p["whole"]["dropped_seconds"]), ("slice", True, 0.0)
+            )
+            self.assertEqual(split.proof(one)["run"]["to"], p["run"]["from"])
+
+    def test_what_is_dropped_between_two_parts_is_listed_with_its_words(self):
+        """A part trimmed at a dividing point: each is still an unbroken run, the parts are the round save
+        what lies between them, and that is listed with what was said in it."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self.recording(pathlib.Path(tmp))
+            (one, two), _ = self.make(d, "now something else entirely")
+            edl = json.loads((one / "edl.json").read_text())
+            last = edl["items"].pop()
+            self.assertEqual(last["type"], "src")
+            while edl["items"][-1]["type"] != "src":
+                edl["items"].pop()
+            (one / "edl.json").write_text(json.dumps(edl))
+            p = split.proof(one)
+            self.assertEqual(p["verdict"], "slice")
+            w = p["whole"]
+            self.assertEqual((w["complete"], w["dropped_seconds"]), (True, round(last["t1"] - last["t0"], 3)))
+            self.assertEqual(w["dropped"][0]["before"], "long-2")
+            self.assertEqual(w["dropped"][0]["spans"], [[last["t0"], last["t1"]]])
+            self.assertEqual(w["dropped"][0]["words"], "keys are old and still good and passkeys are newer".split())
+            lines = []
+            self.assertTrue(split.check(d, say=lines.append))
+            self.assertIn("4.5 s dropped between them", lines[-1])
+            # trimmed at its start, the first part no longer begins where the round does
+            first = json.loads((one / "edl.json").read_text())
+            first["items"] = first["items"][1:]
+            (one / "edl.json").write_text(json.dumps(first))
+            w = split.proof(one)["whole"]
+            self.assertEqual((w["complete"], w["reason"]), (False, "long-1 starts 2.1 s into round 1"))
+
+    def test_what_split_refuses(self):
+        """A folder of a part's name, a part, an approved or staged parent, an episode not yet cut, words
+        nobody said, words said twice, words the edit cut, and points out of order; and a refusal leaves
+        nothing behind."""
+        split = self.split
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            d = self.recording(root)
+            at = "now something else entirely"
+
+            def refused(why, *ats, folder=d):
+                with self.assertRaisesRegex(SystemExit, why):
+                    split.make(folder, list(ats), say=lambda line: None)
+                self.assertEqual(sorted(p.name for p in root.iterdir()), ["long"], "nothing was written")
+                self.assertNotIn("parts", json.loads((d / "episode.json").read_text()))
+
+            refused("'the moon landing' is not in the transcript", "the moon landing")
+            refused("the first words of part 2: 'and' is said 3 times, at .*; quote more of it$", "and")
+            refused("'sorry my dog barked' .* are not in the edit, they were cut", "sorry my dog barked")
+            refused("the dividing points are out of order: 'first tell us about keys'", at, "first tell us about keys")
+            refused("the dividing points are out of order", at, at)
+            refused("part 1 would be empty", "welcome to the show")
+            (root / "long-2").mkdir()
+            with self.assertRaisesRegex(SystemExit, "long-2 exists: long is split already, or the name is taken"):
+                split.make(d, [at], say=lambda line: None)
+            self.assertFalse((root / "long-1").exists())
+            (root / "long-2").rmdir()
+
+            cfg = json.loads((d / "episode.json").read_text())
+            (d / "episode.json").write_text(
+                json.dumps(dict(cfg, number="12", approved={"number": "12", "release": "2027-01-05"}))
+            )
+            with self.assertRaisesRegex(
+                SystemExit, "long is approved as episode 12 for release 2027-01-05: a split comes"
+            ):
+                split.make(d, [at], say=lambda line: None)
+            (d / "episode.json").write_text(json.dumps(cfg))
+            (d / "out" / "staged.json").write_text("{}")
+            refused(r"long is staged \(out/staged.json\)", at)
+            (d / "out" / "staged.json").unlink()
+            edl = (d / "edl.json").read_text()
+            (d / "edl.json").unlink()
+            refused("long has no edl.json: a split divides the edit, so the episode is cut first", at)
+            (d / "edl.json").write_text(edl)
+
+            out = []
+            self.assertEqual([p.name for p in split.make(d, [at], dry_run=True, say=out.append)], ["long-1", "long-2"])
+            self.assertEqual(out[-1], "dry run: nothing written")
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["long"])
+            (one, two), _ = self.make(d, at)
+            with self.assertRaisesRegex(SystemExit, "long-1 is part 1 of long: a part is not split again"):
+                split.make(one, ["first tell us about keys"], say=lambda line: None)
+            with self.assertRaisesRegex(SystemExit, "long-1 exists"):
+                split.make(d, [at], say=lambda line: None)
+            with self.assertRaisesRegex(SystemExit, "is not a slug the engine takes"):
+                split.make(self.recording(root, slug="Long Episode"), [at], say=lambda line: None)
+            again = self.recording(root, slug="again")
+            self.make(again, "first tell us about keys", at)
+            shutil.rmtree(root / "again-1")
+            shutil.rmtree(root / "again-2")
+            with self.assertRaisesRegex(SystemExit, "again-3 is a part of again from an earlier split"):
+                split.make(again, [at], say=lambda line: None)
+
+    def test_a_parts_slug_is_one_the_engine_takes_and_is_never_read_as_a_number(self):
+        """ep11-2 is a slug like any other to the engine: the pattern an arrival is held to is the one
+        split holds a part's name to, the Episodes screen's addresses take the hyphen, and a short link
+        is made from the episode's number, which a part is given at approval, never from its slug."""
+        import arrive
+
+        self.assertEqual(self.split.SLUG.pattern, arrive.SLUG.pattern)
+        self.assertTrue(arrive.SLUG.fullmatch("ep11-2"))
+        source = (pathlib.Path(__file__).resolve().parent / "web.py").read_text()
+        routes = re.findall(r're\.fullmatch\(\s*r"([^"]*/episodes/[^"]*)"', source)
+        self.assertGreaterEqual(len(routes), 3)
+        for route in routes:
+            for path in ("/episodes/ep11-2", "/episodes/ep11-2/confirm", "/episodes/ep11-2/publish"):
+                if re.fullmatch(route, path):
+                    break
+            else:
+                self.fail(f"no address of a part's matches the Episodes route {route}")
+        self.assertEqual(plan.link_id("13", "x", "episode", {}), f"e13{plan.ACCOUNTS['x']['code']}e")
+
+    def test_a_quote_is_found_the_way_the_cutter_finds_a_chapter(self):
+        """One matcher for a chapter's first words and a part's: on one speaker's own words, so the other
+        person's "mm" in the middle does not break it; said twice, it is the one nearest the second named."""
+        eplib = self.eplib
+        words = [
+            {"w": w, "t0": float(i), "t1": i + 0.5, "spk": spk}
+            for i, (spk, w) in enumerate(
+                [
+                    ("a", "One"),
+                    ("a", "thing,"),
+                    ("b", "mm"),
+                    ("a", "I"),
+                    ("a", "did"),
+                    ("b", "one"),
+                    ("b", "thing"),
+                    ("a", "more"),
+                ]
+            )
+        ]
+        self.assertEqual(eplib.find_quote(words, ["a", "b"], "one thing I did", None, "x"), (0, 4))
+        self.assertEqual(eplib.find_quote(words, ["a", "b"], "one thing", 5.0, "x"), (5, 6))
+        with self.assertRaisesRegex(
+            SystemExit, "x: 'one thing' is said 2 times, at 00:00:00.000, 00:00:05.000; quote more"
+        ):
+            eplib.find_quote(words, ["a", "b"], "one thing", None, "x", more="quote more")
+        self.assertEqual(eplib.find_phrase(words, "i did"), (3, 4))
+        self.assertEqual(eplib.tok("Thing,"), "thing")
 
 
 class TidyTest(unittest.TestCase):

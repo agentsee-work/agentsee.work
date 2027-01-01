@@ -8,6 +8,8 @@ One episode, start to finish.
     ./tools/episode.py run ep4 --from cut      # re-run from a stage
     ./tools/episode.py run ep4 --only assemble --fast
     ./tools/episode.py status ep4
+    ./tools/episode.py split ep4 --at "the first words of part two"   # one recording, two episodes: ep4-1, ep4-2
+    ./tools/episode.py split ep4 --check                  # are the parts still what the guest reviewed?
     ./tools/episode.py review ep4                         # the render to the archive, for the guest to see
     ./tools/episode.py notes ep4                          # the guest's confirmed cuts into removals.json
     ./tools/episode.py approve ep4 --release 2026-11-24   # the guest and the user have approved: the number, the record
@@ -51,6 +53,21 @@ it; an episode with no claim renders as it always did. `claims` brings the
 whole board from the archive for tools/site.py, which puts each owner's name
 on their pad on /seymour/ and their Seymour on their episode's page.
 
+A long recording goes out as several episodes (AGE-164). `split` (split.py) makes them: one `--at` per
+dividing point, the first words of the new part quoted as chapters.json quotes a chapter's start, so two
+points give three parts. The episode keeps its slug and its folder as the record of what was reviewed, and
+is never staged once it has parts (its episode.json lists them as "parts"); each part is an episode of its
+own beside it, `<slug>-<k>`, whose episode.json names its parent under "split". The slug is not the
+number: ep11-2 may go out as episode 12 or 13. A part has no recording and no transcript of its own, only
+links to its parent's, so ingest, transcribe, fillers and align never run for one, and it is not cut
+either: its edit is the parent's, divided. `run <part>` therefore starts at the cards; `run <part> --from
+cut` cuts that part again on its own stretch of the recording, which is what a guest's note asking for a
+cut leads to. Each part wants its own title, summary and clips, and `status` says which are still the
+parent's. `split --check` (and `status`) proves, from the files on disk, that a part's edit is an unbroken
+slice of the round the parent's guest reviewed and that the parts end to end are the whole of it; `review`
+writes the answer into the part's review record. A part that is no longer a slice is a fresh edit and is
+reviewed in full; it is not refused.
+
 `new` writes build/episodes/<slug>/episode.json — the episode's words: title,
 hosts, thumbnail text, the guests' ids from the engine's Guests screen — and
 runs ingest. The later tools read that file so the title is typed once.
@@ -73,6 +90,8 @@ TOOLS = pathlib.Path(__file__).resolve().parent
 # The archive service account's token, on a machine that has one (docs/CREDENTIALS.md); mode 600.
 ACCOUNT = pathlib.Path.home() / ".config" / "agentsee" / "archive-account"
 STAGES = ["ingest", "transcribe", "fillers", "align", "cut", "cards", "assemble", "clips", "listen", "release"]
+# What a part of a split never runs: the recording and the transcript are its parent's (split.py).
+PARENTS_OWN = ("ingest", "transcribe", "fillers", "align")
 # with erm installed: transcribe is skipped, align also merges the aligned
 # words into the transcript, and clips render alongside assemble
 
@@ -171,6 +190,17 @@ def main():
     r.add_argument("extra", nargs="*", help="arguments for the stage, after --")
     s = sub.add_parser("status", help="what exists for an episode")
     s.add_argument("slug")
+    sp = sub.add_parser("split", help="one recording into several episodes, and the proof that nothing changed")
+    sp.add_argument("slug", help="the episode to split; with --check, it or one of its parts")
+    sp.add_argument(
+        "--at",
+        action="append",
+        default=[],
+        metavar="WORDS",
+        help="the first words of a new part, as chapters.json quotes a chapter's start; once per dividing point",
+    )
+    sp.add_argument("--dry-run", action="store_true", help="where it would divide; nothing written")
+    sp.add_argument("--check", action="store_true", help="the proof again, from the files on disk")
     rv = sub.add_parser(
         "review", help="the render as it stands to the archive, for the guest to review; nothing public"
     )
@@ -265,6 +295,11 @@ def main():
         number = f"episode {cfg['number']}" if cfg.get("number") is not None else "no number until approved"
         guests = ", ".join(cfg.get("guests") or []) or "none"
         print(f"{a.slug}: {cfg.get('title', '?')} ({number}; guests: {guests})")
+        if cfg.get("split") or cfg.get("parts"):
+            from split import describe
+
+            for line in describe(d, cfg):
+                print(f"  {line}")
         for f, label in checks:
             print(f"  {'done' if (d / f).exists() else '    '}  {label:<18} {f}")
         rv = d / "out" / "review.json"
@@ -274,6 +309,13 @@ def main():
         ok = cfg.get("approved")
         print(f"  approved by {ok['by']} on {ok['at'][:10]}, release {ok['release']}" if ok else "  not approved")
         return 0
+
+    if a.cmd == "split":
+        cmd = [TOOLS / "split.py", a.slug]
+        for words in a.at:
+            cmd += ["--at", words]
+        cmd += (["--dry-run"] if a.dry_run else []) + (["--check"] if a.check else [])
+        return subprocess.call([str(c) for c in cmd])
 
     if a.cmd == "review":
         cmd = (
@@ -317,6 +359,22 @@ def main():
     stages = [a.only] if a.only else STAGES[1:]
     if a.from_ and not a.only:
         stages = STAGES[STAGES.index(a.from_) :]
+    part = cfg.get("split")
+    if part:
+        # A part starts at the cut, and the split has made that cut: the parent's edit, divided. So
+        # nothing before the cards runs unless the cut itself is asked for.
+        asked = a.only or a.from_
+        if asked in PARENTS_OWN:
+            die(
+                f"{a.slug} is part {part.get('part')} of {part.get('of')} and shares its recording and transcript: "
+                f"{asked} never runs for a part. Run it on {part.get('of')}, then cut and split that again"
+            )
+        if not asked:
+            print(
+                f"── cut: skipped (part {part.get('part')} of {part.get('of')}: the edit is the split's; "
+                "`--from cut` cuts this part again)"
+            )
+            stages = STAGES[STAGES.index("cards") :]
 
     def cmds_for(st):
         extra = list(a.extra)

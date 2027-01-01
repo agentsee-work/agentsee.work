@@ -289,6 +289,10 @@ def clips_out(d, out, edl, words, din, clips, show, ep, names, prev, warn):
             },
             **{k: v for k, v in finfo.items() if k != "mtime"},
         }
+        if c.get("carried"):
+            # a clip that came with a part from the recording it was split from (split.py), under the
+            # name the guest knew it by there: the office shows their earlier choice, and does not ask again
+            entry["carried"] = c["carried"]
         if not 15 <= dur <= 120:
             warn(f"clip {base}: {dur:.1f}s is outside the 15-120s a podcast:soundbite allows")
         if not 3 <= dur <= 900 or finfo.get("bytes", 0) > 300e6:
@@ -522,6 +526,13 @@ def main():
 
     if any(v.startswith("TO BE WRITTEN") for v in show.get("description", {}).values()):
         warn("the show description in tools/show.json is a placeholder (AGE-59)")
+    if cfg.get("split"):
+        # a part of a split recording must not go out under the title of the whole of it
+        from split import unwritten
+
+        for key, line in unwritten(d, cfg):
+            if key == "title":
+                warn(line)
 
     guid, minted = episode_guid(d, cfg)
     if minted:
