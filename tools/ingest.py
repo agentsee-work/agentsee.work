@@ -436,13 +436,13 @@ def main():
     ap.add_argument("--show", action="store_true", help="print the manifest and stop")
     ap.add_argument("--force", action="store_true", help="re-unpack over an existing source/")
     a = ap.parse_args()
+    d = EPISODES / a.slug
+    if not a.show:
+        own_recording(d, "ingest")  # before anything else: a part is refused whatever this machine has
     need("ffmpeg", "ffprobe")
 
-    d = EPISODES / a.slug
     src = d / "source"
     manifest_path = d / "manifest.json"
-    if not a.show:
-        own_recording(d, "ingest")
 
     if a.show:
         m = load_json(manifest_path)

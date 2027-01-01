@@ -44,7 +44,16 @@ edl.json while that is still the round's). For each part, the source spans it ke
 unbroken run of that round's, and the parts' runs laid end to end must be the whole round, save what lies
 between two parts. Anything that is not the recording and not a chapter card is an addition: allowed
 before the first words of a part that is not the first, or after the last of one that is not the last (a
-seam, AGE-169), and listed. `proof()` reads the files on disk every time it is asked, so `approve` and
+seam, AGE-169), and listed. The same recording is not yet the same thing heard, so the proof goes on: every
+join inside the part has the round's fade (a long one plays what was cut), the chapter cards are the round's
+in the same places, as long and with the same words, the first part starts where the round starts and the
+last ends where it ends, and no two parts hold the same stretch. Nor do the seconds mean anything without
+what they index: the part's three links lead into its parent's folder, its manifest and the parent's are
+the one the split was made with (tracks, people, offsets), the tracks are as long to the byte, and the
+transcript is the file the split was made from and, while that can still be asked, reads as the transcript
+the round showed the guest. And the round has to be the parent's latest: a parent cut again, or sent for
+review again, takes the approval with it, and is split again from its new round. `proof()` reads the files
+on disk every time it is asked, so `approve` and
 `stage` can ask again; `episode.py review` writes its answer into the part's review record
 (out/review.json, "split"), which is the record the hosts and the guest sign against. A part that is no
 longer a run of the round is not refused: it is a fresh edit, with the reason, and goes through a full
@@ -53,6 +62,7 @@ reviewed in full.
 """
 
 import argparse
+import bisect
 import collections
 import copy
 import datetime as dt
@@ -76,11 +86,13 @@ from eplib import (
     load_json,
     out_to_src,
     save_json,
+    tidy_words,
     tok,
 )
 
 HOP = ENV_HOP / RATE  # the cutter's grid, 2 ms: a divide inside a stretch lands on it, so a re-cut can land there too
 EPS = 0.0005  # the edit is written to the millisecond
+XF = 0.02  # the fade a join has when its stretch names none (assemble.cut_audio)
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,60}")  # the engine's, for a slug it will be sent (engine/arrive.py)
 SHARED = ("source", "transcript", "erm")  # the parent's, linked: nothing a part runs writes there
 # What is one episode's own and never a part's: the number and the record of an approval, the feed's guid,
@@ -277,6 +289,282 @@ def additions(items, k, n):
     return out
 
 
+def timeline(items):
+    """An edit as it is heard, for comparing two of them join by join: the kept stretches with the fade at
+    each end ({"type": "src", "t0", "t1", "in", "out"}), and the cards between them ({"type": "card",
+    "title", "dur"}). Two stretches that meet in the recording with the same fade on both sides of the
+    join are one: an equal-power crossfade of a sound with itself is that sound, so such a join is not
+    heard and an edit may have it or not. Anything else (a seam) is left out; `additions` lists it."""
+    out = []
+    for it in items:
+        if it.get("type") == "card":
+            out.append({"type": "card", "title": it.get("title"), "dur": round(float(it.get("dur") or 0.0), 3)})
+        elif it.get("type") == "src":
+            fade_in, fade_out = float(it.get("xf_in", XF)), float(it.get("xf_out", XF))
+            last = out[-1] if out else None
+            if last and last["type"] == "src" and abs(last["t1"] - it["t0"]) < EPS and last["out"] == fade_in:
+                last["t1"], last["out"] = it["t1"], fade_out
+            else:
+                out.append({"type": "src", "t0": it["t0"], "t1": it["t1"], "in": fade_in, "out": fade_out})
+    return out
+
+
+def stretch_timeline(tl, a, b):
+    """The part of a round's timeline between seconds `a` and `b` of its kept recording: the stretches,
+    the first and last cut to the run, and the cards that stand between them. A card before the first
+    words or after the last is the one a dividing point drops."""
+    out, at = [], 0.0
+    for el in tl:
+        if el["type"] == "card":
+            if out:
+                out.append(dict(el))
+            continue
+        n = el["t1"] - el["t0"]
+        lo, hi = max(at, a), min(at + n, b)
+        if hi - lo > EPS:
+            out.append({**el, "t0": round(el["t0"] + lo - at, 3), "t1": round(el["t0"] + hi - at, 3)})
+        at += n
+    while out and out[-1]["type"] == "card":
+        out.pop()
+    return out
+
+
+def joins(tl):
+    """A timeline's fades and cards, each by where it is in the recording: ({("in" | "out", second): fade},
+    [(the second the words before it end, the second the words after it start, title, length)]). The fade
+    into the first stretch and out of the last are left out: nothing is before the one or after the other
+    to cross with, and a part's own ends are faded by `assemble`."""
+    src = [el for el in tl if el["type"] == "src"]
+    fades = {}
+    for i, el in enumerate(src):
+        if i:
+            fades[("in", round(el["t0"], 3))] = el["in"]
+        if i < len(src) - 1:
+            fades[("out", round(el["t1"], 3))] = el["out"]
+    cards = []
+    for i, el in enumerate(tl):
+        if el["type"] == "card":
+            before = next((x["t1"] for x in reversed(tl[:i]) if x["type"] == "src"), None)
+            after = next((x["t0"] for x in tl[i + 1 :] if x["type"] == "src"), None)
+            cards.append((before, after, el["title"], el["dur"]))
+    return fades, cards
+
+
+def heard_differently(part_items, round_items, run):
+    """Where a part that keeps the same recording as its run of the round is still not heard as the round
+    was: (fades, cards). A fade that differs is {"at": the second in the recording, "side": "in" | "out",
+    "round", "part"} (None where that edit has no join there). A card is {"what": "moved" | "added" |
+    "missing" | "length" | "title", "title", "before": the second the words after it start, "round",
+    "part"}: the part's cards are the round's, in the same place, as long and with the same words."""
+    rf, rc = joins(stretch_timeline(timeline(round_items), run[0], run[1]))
+    pf, pc = joins(timeline(part_items))
+    fades = [
+        {"at": key[1], "side": key[0], "round": rf.get(key), "part": pf.get(key)}
+        for key in sorted(set(rf) | set(pf), key=lambda k: (k[1], k[0]))
+        if rf.get(key) != pf.get(key)
+    ]
+    cards = []
+    if rc != pc:
+
+        def place(c):
+            return (c[0], c[1])
+
+        theirs, mine = {place(c): c for c in rc}, {place(c): c for c in pc}
+        gone = [c for c in rc if place(c) not in mine]
+        new = [c for c in pc if place(c) not in theirs]
+        for c in rc:
+            m = mine.get(place(c))
+            if m and abs(m[3] - c[3]) >= EPS:
+                cards.append({"what": "length", "title": c[2], "before": c[1], "round": c[3], "part": m[3]})
+            if m and m[2] != c[2]:
+                cards.append({"what": "title", "title": m[2], "before": c[1], "round": c[2], "part": m[2]})
+        for c in gone:
+            m = next((x for x in new if x[2] == c[2]), None)
+            if m:
+                new.remove(m)
+                cards.append({"what": "moved", "title": c[2], "before": m[1], "round": c[1], "part": m[1]})
+            else:
+                cards.append({"what": "missing", "title": c[2], "before": c[1], "round": c[3], "part": None})
+        for c in new:
+            cards.append({"what": "added", "title": c[2], "before": c[1], "round": None, "part": c[3]})
+        if not cards:  # two cards in one place, or the same cards in another order
+            cards.append(
+                {"what": "moved", "title": pc[0][2] if pc else None, "before": None, "round": None, "part": None}
+            )
+    return fades, cards
+
+
+def why_heard_differently(n, fades, cards):
+    """Sentences for `heard_differently`, one for the fades and one for each card."""
+    of, out = f"round {n}" if n is not None else "the parent's edit", []
+    if fades:
+        f = fades[0]
+
+        def secs(x):
+            return "no join" if x is None else f"{x:g} s"
+
+        out.append(
+            f"{len(fades)} crossfade(s) are not {of}'s, first at {hms(f['at'])} in the recording "
+            f"({secs(f['part'])} here, {secs(f['round'])} in {of}): a fade reaches into what was cut"
+        )
+    for c in cards:
+        where = f", before {hms(c['before'])} in the recording" if c.get("before") is not None else ""
+        out.append(
+            {
+                "moved": f"the chapter card {c['title']!r} is not where {of} has it{where}",
+                "added": f"a chapter card {c['title']!r} is in this part that {of} does not have{where}",
+                "missing": f"the chapter card {c['title']!r} of {of} is not in this part{where}",
+                "length": f"the chapter card {c['title']!r} is {c['part']} s long and {of}'s is {c['round']} s",
+                "title": f"the chapter card {c['round']!r} of {of} reads {c['part']!r} in this part",
+            }[c["what"]]
+        )
+    return out
+
+
+def recording_of(m):
+    """What in a manifest the edit's seconds index: the tracks, and who is on which at what offset. Not
+    the slug, which is the part's own, and not where each person sits in the picture."""
+    out = {key: v for key, v in m.items() if key != "slug"}
+    out["participants"] = [{key: v for key, v in p.items() if key != "layout"} for p in m.get("participants") or []]
+    return out
+
+
+def manifest_hash(m):
+    body = json.dumps(recording_of(m), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def track_sizes(d, m):
+    """The bytes of each track the manifest names, as found from the folder `d`: a track exchanged for
+    another is almost never the same length to the byte, and this costs nothing to look at."""
+    return {name: (d / name).stat().st_size for name in m.get("tracks") or [] if (d / name).is_file()}
+
+
+def heard_words(items, words):
+    """The words an edit keeps, in the order they are heard: eplib.map_words without the times, and quick
+    enough to ask of a whole recording every time the proof is (a word is judged by its middle, as
+    there; with a passage moved, the words come back in the order of the render)."""
+    src, at = [], 0.0
+    for it in items:
+        if it.get("type") == "src":
+            src.append((it["t0"], it["t1"], at))
+            at += it["t1"] - it["t0"]
+        elif it.get("type") == "card":
+            at += float(it.get("dur") or 0.0)
+    by_start = sorted(src)
+    starts = [x[0] for x in by_start]
+
+    def out_of(t):
+        i = bisect.bisect_right(starts, t) - 1
+        return by_start[i][2] + (t - by_start[i][0]) if i >= 0 and t < by_start[i][1] else None
+
+    kept = []
+    for w in words:
+        mid = (w["t0"] + w["t1"]) / 2
+        om = out_of(mid)
+        if om is None:
+            continue
+        o0 = out_of(w["t0"])
+        if o0 is None or o0 > om:
+            o0 = om - min(mid - w["t0"], 0.15)
+        kept.append((round(o0, 3), w))
+    if by_start != src:  # a passage was set down elsewhere
+        kept.sort(key=lambda x: x[0])
+    return [w for _, w in kept]
+
+
+def tokens(words):
+    """Words as they are compared: the transcript's own tidying (fillers out), then letters and digits only."""
+    return [t for t in (tok(w["w"]) for w in tidy_words(words)) if t]
+
+
+def shown_words(parent, rev):
+    """The words a review round showed its guest, as tokens: from the parent's out/transcript.json, when
+    that file is still the one the round's record hashed. None when it is not (the parent has been
+    released again since), and then only the split's own record of the transcript can be held to."""
+    p = parent / "out" / "transcript.json"
+    want = ((rev or {}).get("files") or {}).get("transcript.json")
+    if not want or not p.exists() or sha256_of(p) != want:
+        return None
+    return [t for seg in load_json(p).get("segments") or [] for t in (tok(x) for x in seg["body"].split()) if t]
+
+
+def transcript_as_shown(parent, rev, items):
+    """Is the transcript still the one round `rev` showed? (True | False | None when it cannot be asked,
+    a sentence when False.) The words the round's edit keeps, read from the transcript as it stands, set
+    against the words of the transcript file the guest was shown."""
+    shown = shown_words(parent, rev)
+    p = parent / "transcript" / "words.json"
+    if shown is None or not p.exists():
+        return None, None
+    now = tokens(heard_words(items, load_json(p)["words"]))
+    if now == shown:
+        return True, None
+    i = next((i for i, (a, b) in enumerate(zip(now, shown)) if a != b), min(len(now), len(shown)))
+    a = " ".join(now[max(0, i - 2) : i + 3]) or "nothing"
+    b = " ".join(shown[max(0, i - 2) : i + 3]) or "nothing"
+    return False, (
+        f"the transcript of {parent.name} is not the one round {rev.get('round')} showed: it now reads "
+        f"{a!r} where the guest was shown {b!r} (word {i + 1} of {len(shown)})"
+    )
+
+
+def recording_pinned(d, parent, part, rev=None, items=None):
+    """Is what a part's seconds index still what it was split from? ({"links", "manifest", "tracks",
+    "transcript": True | False, "transcript_by": "round" | "split" | None}, [why not]). The three links
+    lead into the parent's folder; the part's manifest and the parent's agree with the one the split was
+    made with on tracks, people and offsets; the tracks are as long, to the byte; and the transcript is
+    the file the split was made from, and for a reviewed parent the one its round showed, when that can
+    still be asked (`rev` and `items`: the round's record and its edit)."""
+    of, why = part["of"], []
+    rec = {"links": True, "manifest": True, "tracks": True, "transcript": True, "transcript_by": None}
+    for name in SHARED:
+        theirs, mine = parent / name, d / name
+        if theirs.exists() and (not mine.exists() or mine.resolve() != theirs.resolve()):
+            rec["links"] = False
+            why.append(
+                f"{d.name}/{name} does not lead to {of}/{name}: a part has its parent's recording and "
+                "transcript, and no other"
+            )
+    if not part.get("manifest") or not part.get("words") or part.get("tracks") is None:
+        rec.update(manifest=False, tracks=False, transcript=False)
+        why.append(
+            f"{d.name} was made before a split recorded which recording and transcript it was made from: "
+            f"remove the parts of {of} and split it again"
+        )
+        return rec, why
+    m_part = load_json(d / "manifest.json") if (d / "manifest.json").exists() else None
+    m_parent = load_json(parent / "manifest.json") if (parent / "manifest.json").exists() else None
+    if m_part is None or manifest_hash(m_part) != part["manifest"]:
+        rec["manifest"] = False
+        why.append(
+            f"manifest.json of {d.name} is not the one the split was made with: its tracks, people or offsets "
+            "changed, and every second of the edit is counted from them"
+        )
+    if m_parent is None or manifest_hash(m_parent) != part["manifest"]:
+        rec["manifest"] = False
+        why.append(f"manifest.json of {of} has changed since the split (its tracks, people or offsets)")
+    if m_part is not None and track_sizes(d, m_part) != part["tracks"]:
+        rec["tracks"] = False
+        why.append(f"the tracks of {d.name} are not the files the split was made from (by their length in bytes)")
+    words = parent / "transcript" / "words.json"
+    if not words.exists() or sha256_of(words) != part["words"]:
+        rec["transcript"] = False
+        why.append(
+            f"transcript/words.json of {of} has changed since the split: the captions and the transcript of "
+            "every part change with it"
+        )
+    rec["transcript_by"] = "split"
+    if rev is not None and items is not None:
+        same, said = transcript_as_shown(parent, rev, items)
+        if same is not None:
+            rec["transcript_by"] = "round"
+        if same is False:
+            rec["transcript"] = False
+            why.append(said)
+    return rec, why
+
+
 # ── the proof ─────────────────────────────────────────────────────────────────
 
 
@@ -366,21 +654,29 @@ def said_in(parent, sp):
 
 def proof(d, cfg=None, now=None):
     """Is the part at `d` still an unbroken slice of the round its parent's guest reviewed? Read from the
-    files on disk every time: the part's edl.json, and the round's edit in the parent's folder. None for an
-    episode that is not a part. The record (this is what goes into the part's review record as "split"):
+    files on disk every time: the part's edl.json, the round's edit in the parent's folder, the parent's
+    review record as it stands, and what the part's seconds index. None for an episode that is not a part.
+    The record (this is what goes into the part's review record as "split"):
 
       of, part, parts, round, edit    as the part's episode.json has them
-      verdict     "slice": an unbroken run of that round, nothing added but at a seam; the approval carries
-                  "fresh": it is not, or cannot be shown to be; a full review round, this part only
+      verdict     "slice": an unbroken run of that round, heard as it was, nothing added but at a seam, of
+                  the same recording and transcript, and that round still the parent's latest; the
+                  approval carries
+                  "fresh": it is not, or cannot be shown to be; a full review round, this part only (or
+                  the parent split again, when it is the parent that moved on)
                   "unreviewed": the parent never went for review; there is nothing to carry
       carries     verdict == "slice"
       reason      a sentence, when the verdict is not "slice"
       against     the parent's file the round's edit was read from; None when it could not be
+      parent_round       the round of the parent's review record today; None when it has none
       parent_cut_again   the parent's edl.json is no longer the one that round hashed
+      pinned      {"links", "manifest", "tracks", "transcript", "transcript_by"}: whether the part still has
+                  its parent's recording and transcript, and the ones it was split from (recording_pinned)
       run         {"from", "to", "seconds", "spans", "source": [first second, last second]}: the part's place
                   in the round's kept recording, when it is an unbroken run of it
       heard       {"from", "to"}: the same place in seconds of the round's render, as the guest watched it
-      differs     what is missing, added or moved, when it is not a run
+      differs     what is missing, added or moved, and the fades and the cards that are not the round's
+                  ("fades", "cards": heard_differently); None when nothing differs
       additions   what is neither the recording nor a chapter card, each with where it is and whether a
                   seam may be there
       whole       the parts end to end: complete or not and why, each part's run, what was dropped between
@@ -391,14 +687,17 @@ def proof(d, cfg=None, now=None):
     part = cfg.get("split")
     if not part:
         return None
-    parent, n = d.parent / part["of"], part.get("round")
+    of = part["of"]
+    parent, n = d.parent / of, part.get("round")
     rec = {
         **{key: part.get(key) for key in ("of", "part", "parts", "round", "edit")},
         "verdict": "fresh" if n is not None else "unreviewed",
         "carries": False,
         "reason": None,
         "against": None,
+        "parent_round": None,
         "parent_cut_again": False,
+        "pinned": None,
         "run": None,
         "heard": None,
         "differs": None,
@@ -406,7 +705,13 @@ def proof(d, cfg=None, now=None):
         "whole": None,
         "checked": (now or dt.datetime.now()).isoformat(timespec="seconds"),
     }
-    never = f"{part['of']} has never gone for review: there is no approval to carry, and this part is reviewed in full"
+    if not cfg.get("guests"):
+        never = (
+            f"{of} names no guest, so there is no guest's review to carry: the hosts approve each part as they "
+            "would any episode of their own"
+        )
+    else:
+        never = f"{of} has never gone for review: there is no approval to carry, and this part is reviewed in full"
     if not (d / "edl.json").exists():
         rec["reason"] = f"{d.name} has no edl.json"
         return rec
@@ -414,33 +719,58 @@ def proof(d, cfg=None, now=None):
     mine = spans(items)
     rec["additions"] = additions(items, int(part["part"]), int(part["parts"]))
     if not parent.exists():
-        rec["reason"] = f"{part['of']} is not on this machine, so nothing can be shown about {d.name}"
+        rec["reason"] = f"{of} is not on this machine, so nothing can be shown about {d.name}"
         return rec
+    rev = load_json(parent / "out" / "review.json") if (parent / "out" / "review.json").exists() else None
+    latest = rec["parent_round"] = rev.get("round") if rev else None
+    # The parent moved on: the round this part was split from is no longer the last word on the recording.
+    moved_on = []
     if n is None:
         # nothing to carry; the parts are still set against the parent's edit, so a split can be checked whole
         p = parent / "edl.json"
         theirs, din, rec["against"] = (load_json(p)["items"], None, "edl.json") if p.exists() else (None, None, None)
+        if latest is not None:
+            never = (
+                f"{of} went for review (round {latest}) after it was split: the parts were made with no round "
+                f"to carry. Remove them and split {of} again from round {latest}, or review each part in full"
+            )
     else:
         theirs, din, rec["against"] = round_edit(parent, part)
         rec["parent_cut_again"] = not (parent / "edl.json").exists() or sha256_of(parent / "edl.json") != part.get(
             "edit"
         )
+        if latest is None:
+            moved_on.append(
+                f"{of} has no review record any more (out/review.json), so round {n} cannot be shown to be its latest"
+            )
+        elif latest != n:
+            moved_on.append(
+                f"{of} went for review again as round {latest} after {d.name} was split from round {n}: the "
+                f"approval this part would carry is of an edit that is no longer {of}'s. Remove the parts and "
+                f"split {of} again from round {latest}"
+            )
+        elif rec["parent_cut_again"]:
+            moved_on.append(
+                f"{of} has been cut again since round {n} (its edl.json is not the one that round was rendered "
+                f"from): review {of} again and split it from that round, or put its edit back"
+            )
     if theirs is None:
         rec["reason"] = (
             never
             if n is None
             else (
-                f"the edit of round {n} of {part['of']} is not on this machine (no rounds/{n}.json, and its edl.json has "
+                f"the edit of round {n} of {of} is not on this machine (no rounds/{n}.json, and its edl.json has "
                 "been cut again), so nothing can be shown"
             )
         )
         return rec
     rnd = spans(theirs)
     if n is not None and part.get("spans") and spans_hash(rnd) != part["spans"]:
-        rec["reason"] = f"{rec['against']} of {part['of']} is not the edit {d.name} was split from"
+        rec["reason"] = f"{rec['against']} of {of} is not the edit {d.name} was split from"
         return rec
     run = locate(mine, rnd)
     why = []
+    against = f"round {n}" if n is not None else f"{of}'s edit"
     if run:
         rec["run"] = {
             "from": run[0],
@@ -450,8 +780,25 @@ def proof(d, cfg=None, now=None):
             "source": [round(min(a for a, _ in mine), 3), round(max(b for _, b in mine), 3)],
         }
         rec["heard"] = heard(theirs, run, din)
+        diff = {"missing_seconds": 0.0, "added_seconds": 0.0, "moved": False, "missing": [], "added": []}
+        # The first part starts where the round starts and the last ends where it ends: what lies between
+        # two parts is dropped at a dividing point and shown; what is lopped off either end is a cut.
+        total = round(sum(b - a for a, b in rnd), 3)
+        lopped = []
+        if int(part["part"]) == 1 and run[0] > EPS:
+            lopped += stretch_of(rnd, 0.0, run[0])
+            why.append(f"it starts {run[0]:.1f} s into {against}, and the first part starts where that does")
+        if int(part["part"]) == int(part["parts"]) and total - run[1] > EPS:
+            lopped += stretch_of(rnd, run[1], total)
+            why.append(f"it ends {total - run[1]:.1f} s before {against} does, and the last part ends where it does")
+        if lopped:
+            diff["missing"], diff["missing_seconds"] = lopped[:12], round(sum(b - a for a, b in lopped), 3)
+        diff["fades"], diff["cards"] = heard_differently(items, theirs, run)
+        why += why_heard_differently(n, diff["fades"], diff["cards"])
+        if lopped or diff["fades"] or diff["cards"]:
+            rec["differs"] = diff
     else:
-        rec["differs"] = differences(mine, rnd)
+        rec["differs"] = {**differences(mine, rnd), "fades": [], "cards": []}
         why.append(why_fresh(n, rec["differs"]) or "it keeps nothing of the recording")
     for x in rec["additions"]:
         if not x["allowed"]:
@@ -459,11 +806,23 @@ def proof(d, cfg=None, now=None):
                 f"an addition ({x['type']}{' ' + str(x['name']) if x.get('name') else ''}) sits at the "
                 f"{x['at'] if x['at'] != 'inside' else 'middle'} of part {part['part']}, which is not a seam"
             )
+    asked = n is not None and latest == n
+    rec["pinned"], unpinned = recording_pinned(d, parent, part, rev if asked else None, theirs if asked else None)
     rec["whole"] = whole(parent, part, rnd, n)
+    # Two parts that both hold a stretch of the round: each is a run of it, and the listener hears it twice.
+    # It is the later part's to answer for.
+    before = rec["whole"]["parts"][int(part["part"]) - 2] if int(part["part"]) > 1 else None
+    if run and before and before["unbroken"] and run[0] < before["to"] - EPS:
+        why.append(
+            f"it starts {before['to'] - run[0]:.1f} s before {before['slug']} ends: both parts hold that much of "
+            f"{against}"
+        )
     if n is None:
         rec["reason"] = never
-    elif why:
-        rec["reason"] = "; ".join(why) + ": a fresh edit, to be reviewed in full"
+    elif why or unpinned:
+        rec["reason"] = "; ".join([*why, *unpinned, *moved_on]) + ": a fresh edit, to be reviewed in full"
+    elif moved_on:
+        rec["reason"] = "; ".join(moved_on)
     else:
         rec["verdict"], rec["carries"] = "slice", True
     return rec
@@ -543,6 +902,8 @@ def describe(d, cfg=None):
         lines.append("proof: " + verdict_line(p))
         if p["whole"] and not p["whole"]["complete"] and p["verdict"] != "fresh":
             lines.append(f"the parts together: {p['whole']['reason']}")
+        elif p["whole"] and p["whole"]["dropped_seconds"]:
+            lines += whole_lines(p)
         lines += [f"to write: {line}" for _, line in unwritten(d, cfg)]
     elif cfg.get("parts"):
         said = []
@@ -771,6 +1132,7 @@ def make(parent, ats, dry_run=False, now=None, say=print):
     targets = refuse(parent, cfg, n)
     edl, m = load_json(parent / "edl.json"), load_json(parent / "manifest.json")
     words = load_json(parent / "transcript" / "words.json")["words"]
+    words_sha = sha256_of(parent / "transcript" / "words.json")
     speakers = [p["short"] for p in m["participants"]]
     items, starts, firsts, notes = divide(edl, words, speakers, ats)
 
@@ -850,8 +1212,20 @@ def make(parent, ats, dry_run=False, now=None, say=print):
         say(f"  clip {title!r} runs across a dividing point and goes to neither part")
     if rev and theirs is None:
         say(f"  the edit of round {rnd} is not on this machine: the parts cannot be shown to be slices of it")
-    elif rev and spans(theirs) != spans(edl["items"]):
-        say(f"  {slug} has been cut again since round {rnd}: the parts are set against the round, not today's edit")
+    elif rev and sha256_of(parent / "edl.json") != edit:
+        say(
+            f"  {slug} has been cut again since round {rnd}: its parts are made from today's edit, which no guest "
+            f"has seen, and none will carry the approval of round {rnd}. Review {slug} again first, or review each part"
+        )
+    if rev and theirs is not None:
+        same, said = transcript_as_shown(parent, rev, theirs)
+        if same is False:
+            say(f"  {said}: no part will carry the approval of round {rnd}")
+        elif same is None:
+            say(
+                f"  the transcript round {rnd} showed is not on this machine (out/transcript.json is gone or has "
+                "been written again): the parts are held to the transcript as it is now"
+            )
     if dry_run:
         say("dry run: nothing written")
         return [p["dir"] for p in plans]
@@ -878,6 +1252,10 @@ def make(parent, ats, dry_run=False, now=None, say=print):
             "edit": edit,
             "at": ats[k - 2] if k > 1 else None,
             "spans": spans_hash(spans(theirs)) if theirs is not None else None,
+            # what the edit's seconds index, as it was: proof() holds the part and its parent to these
+            "words": words_sha,
+            "manifest": manifest_hash(m),
+            "tracks": track_sizes(parent, m),
             "carried": {key: cfg[key] for key in ("title", "thumb") if cfg.get(key)},
             "made": made,
         }
@@ -916,6 +1294,30 @@ def make(parent, ats, dry_run=False, now=None, say=print):
     return [p["dir"] for p in plans]
 
 
+def whole_lines(p):
+    """What `--check` and `status` say of the parts taken together, from one part's proof. What a dividing
+    point dropped is not an error (the issue allows it), and it is not said in passing either: it is
+    something the guest reviewed that no part has, and the guest is shown it."""
+    w = p["whole"]
+    of = f"round {p['round']}" if p["round"] is not None else f"{p['of']}'s edit"
+    if not w["complete"]:
+        return [f"the parts end to end are not the whole: {w['reason']}"]
+    if not w["dropped_seconds"]:
+        return [f"the parts end to end are the whole of {of}: nothing dropped between them"]
+    lines = [
+        f"the parts end to end are the whole of {of}, but for {w['dropped_seconds']:.1f} s dropped at a dividing "
+        "point: it was in what the guest reviewed and is in no part, and the guest will be shown it"
+    ]
+    for x in w["dropped"]:
+        if x["seconds"]:
+            said = " ".join(x["words"]) or "no words"
+            lines.append(
+                f"  dropped before {x['before']}: {x['seconds']:.1f} s from {hms(x['spans'][0][0])} in the "
+                f"recording, {said!r}"
+            )
+    return lines
+
+
 def check(d, say=print):
     """The proof again for a part, or for every part of an episode that has them. True when none is a fresh edit
     and the parts together are the whole round."""
@@ -939,19 +1341,9 @@ def check(d, say=print):
             say(f"  addition at the {x['at']}: {x['type']} {x.get('name') or ''} {x['seconds']:.1f} s".rstrip())
         ok = ok and last["verdict"] != "fresh"
     if last and last["whole"]:
-        w = last["whole"]
-        if w["complete"]:
-            gone = (
-                f"{w['dropped_seconds']:.1f} s dropped between them"
-                if w["dropped_seconds"]
-                else "nothing dropped between them"
-            )
-            say(
-                f"the parts end to end are the whole of {'round ' + str(last['round']) if last['round'] is not None else last['of'] + chr(39) + 's edit'}: {gone}"
-            )
-        else:
-            say(f"the parts end to end are not the whole: {w['reason']}")
-            ok = False
+        for line in whole_lines(last):
+            say(line)
+        ok = ok and last["whole"]["complete"]
     return ok
 
 
