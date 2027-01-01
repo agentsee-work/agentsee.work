@@ -12620,7 +12620,7 @@ class SplitGatesTest(unittest.TestCase):
         # approve: the part ahead moved past the part behind, and the part behind moved before it
         out, stop = self.approve("solo-1", self.day(8))
         self.assertEqual(stop, "error: the order of the parts does not clear solo-1: nothing written")
-        self.assertIn(f"gate: part 2 (solo-2) goes out on {self.day(7)}, before {self.day(8)}, which is asked for", out)
+        self.assertIn(f"gate: part 2 (solo-2) goes out on {self.day(7)}, before {self.day(8)}, the date of part 1", out)
         out, stop = self.approve("solo-2", self.day(-1))
         self.assertIn(f"gate: part 1 (solo-1) goes out on {self.day()}, after {self.day(-1)}", out)
         self.assertEqual(self.cfg("solo-1")["approved"]["release"], self.day())

@@ -1050,8 +1050,8 @@ def sequence(d, cfg=None, release=None, number=None):
         theirs, tn = a_date(ok.get("release")), number_of(ok.get("number"))
         if mine and theirs and ((j < k and theirs > mine) or (j > k and theirs < mine)):
             why.append(
-                f"part {j} ({folder.name}) goes out on {theirs}, {'after' if j < k else 'before'} {mine}, which is "
-                f"asked for part {k}: a part is never released before the part ahead of it. Give this part "
+                f"part {j} ({folder.name}) goes out on {theirs}, {'after' if j < k else 'before'} {mine}, the date "
+                f"of part {k}: a part is never released before the part ahead of it. Give this part "
                 f"{theirs} or {'later' if j < k else 'earlier'}, or approve {folder.name} again with another date"
             )
         if n is not None and tn is not None and ((j < k and tn >= n) or (j > k and tn <= n)):
