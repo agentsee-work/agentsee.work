@@ -857,6 +857,122 @@ def caption_cues(words, max_chars=42, max_lines=2, max_dur=5.0, gap=0.7, fill=0.
     return cues
 
 
+def one_at_a_time(words, pause=0.5, most=0.6, around=5.0):
+    """The words with each stretch of a person's speech kept whole, for captions that show one person at
+    a time. The transcript is in the order the words began, so where two people talk at once their words
+    alternate: "using [We] [need] MVC [to] [put] [it]". Read as it stands, that is a run of one-word
+    turns, and episode 11's clips showed it so: a cue for each fragment, drawn on top of the one before
+    while both were still up, and the fragments that looked like interjections ("We need", "MVC") dropped
+    from sentences that needed them.
+
+    A stretch is one person's words with no pause of `pause` seconds between them, whoever else is
+    talking. The stretches come back whole, in the order they began. A caption can show only one of
+    two people at a time, so of two stretches said over each other one is left out. The most
+    talked-over stretch is taken first, if `most` of its length or more lies under other people's. It
+    goes, unless one of those over it is well under it in turn (half of `most`) and is from somebody
+    who says less in the `around` seconds either side: then that one goes, as the interjection it is
+    ("Yeah, precisely. Precisely." over the start of the speaker's next sentence). The rest are judged
+    again without it. A stretch talked over for less than `most` stays, and unlapped() settles who is
+    on screen when. Words nobody talks over come back exactly as they were given."""
+    open_, stretches = {}, []
+    for w in words:
+        cur = open_.get(w.get("spk"))
+        if cur is not None and w["t0"] - cur[-1]["t1"] < pause:
+            cur.append(w)
+        else:
+            open_[w.get("spk")] = cur = [w]
+            stretches.append(cur)
+    spans = [(s[0].get("spk"), min(w["t0"] for w in s), max(w["t1"] for w in s)) for s in stretches]
+    kept = set(range(len(stretches)))
+
+    def under(i):
+        """How much of a stretch lies under the stretches of other people that are still kept."""
+        spk, t0, t1 = spans[i]
+        over = sorted((max(t0, spans[j][1]), min(t1, spans[j][2])) for j in kept if spans[j][0] != spk)
+        covered, at = 0.0, t0
+        for a, b in over:
+            if b > max(a, at):
+                covered += b - max(a, at)
+                at = b
+        if t1 <= t0:  # a word of no length: under, if it falls inside anyone's stretch
+            return 1.0 if any(a <= t0 <= b for a, b in over) else 0.0
+        return covered / (t1 - t0)
+
+    def floor(i, t0, t1):
+        """The seconds the person of a stretch is speaking for, around a moment."""
+        mine = (w for w in words if w.get("spk") == spans[i][0])
+        return sum(max(0.0, min(w["t1"], t1 + around) - max(w["t0"], t0 - around)) for w in mine)
+
+    while kept:
+        i = max(kept, key=lambda i: (under(i), -len(stretches[i]), i))
+        if under(i) < most:
+            break
+        _, t0, t1 = spans[i]
+        over = [j for j in kept if spans[j][0] != spans[i][0] and spans[j][1] < t1 and spans[j][2] > t0]
+        rivals = [j for j in over if under(j) >= most / 2 and floor(j, t0, t1) < floor(i, t0, t1)]
+        kept.discard(min(rivals, key=lambda j: floor(j, t0, t1)) if rivals else i)
+    return [w for i, s in enumerate(stretches) if i in kept for w in s]
+
+
+def unlapped(cues, hold=0.25):
+    """The cues with no two on screen at once. Where one person starts before another has finished,
+    the second cue begins while the first is still up; a clip draws both in the same place. The first
+    cue gives way when the second begins, though not before its own last word has been lit for `hold`
+    seconds, and the second comes in at that moment with the word then being said. Every word's times
+    are brought inside its cue's time on screen, and a word whose moment passed while its cue was not
+    up is marked `"lit": False`: it is read in the cue, and never the lit one. A cue with no time left
+    on screen at all is left out. Cues that do not overlap come back as they were."""
+    out, k, start = [], 0, None
+    while k < len(cues):
+        cue = cues[k]
+        start = cue[0]["t0"] if start is None else max(cue[0]["t0"], start)
+        end, nxt = cue[-1]["t1"], k + 1
+        while nxt < len(cues) and cues[nxt][0]["t0"] < end:
+            # the cue after this one begins before this one is done: where the one gives way to the other
+            floor = cues[nxt][0]["t0"]
+            if cues[nxt][0].get("spk") != cue[0].get("spk"):
+                floor = max(floor, min(end, max(cue[-1]["t0"], start) + hold))
+            floor = max(floor, start)
+            if cues[nxt][-1]["t1"] > floor:
+                end = floor
+                break
+            nxt += 1  # all of it was said while this one was up: it is never seen, and takes no time
+        if (start, end) == (cue[0]["t0"], cue[-1]["t1"]):
+            out.append(cue)
+        else:
+            shown = []
+            for i, w in enumerate(cue):
+                until = cue[i + 1]["t0"] if i + 1 < len(cue) else cue[-1]["t1"]
+                x = {**w, "t0": min(max(w["t0"], start), end), "t1": min(max(w["t1"], start), end)}
+                if until <= start or w["t0"] >= end:
+                    x["lit"] = False
+                shown.append(x)
+            out.append(shown)
+        k, start = nxt, end
+    return out
+
+
+def cue_events(cue):
+    """When each word of a cue is the lit one: (its place in the cue, from, to), from its start to the
+    next word's, in the order they are said. A word that is never lit (unlapped) has no entry."""
+    events = []
+    for i, w in enumerate(cue):
+        if w.get("lit") is False:
+            continue
+        events.append((i, w["t0"], cue[i + 1]["t0"] if i + 1 < len(cue) else cue[-1]["t1"]))
+    return events
+
+
+def clip_cues(words, tidy=False):
+    """A clip's captions from its words, in the clip's time: short two-line cues of one person at a
+    time, none on screen with another. clips.py draws them, word by word as they are said, and
+    release.py writes them beside the clip, tidied as a transcript is (`tidy`); the tidy comes after
+    the stretches are made whole, so a capital follows the speaker's own stop and not the other's."""
+    said = one_at_a_time(words)
+    said = caption_words(tidy_words(said) if tidy else said)
+    return unlapped(caption_cues(said, max_chars=26, max_lines=2, max_dur=5.0, gap=1.0, fill=0.7))
+
+
 def wrap_two(text, max_chars=26):
     """Two lines as even as the words allow; one line for a single word."""
     words = text.split()

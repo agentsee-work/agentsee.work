@@ -638,7 +638,19 @@ runs in seconds, and is safe to re-run.
   mapped through the edit list to the output's time, so a post can say "at
   6:52" and link there, and the feed can carry the clip as a
   `podcast:soundbite`. Each clip also gets a VTT of its captions in its own
-  time, alt text for the platforms that take it, and a post text. Its
+  time, alt text for the platforms that take it, and a post text. The
+  captions, burnt in by `clips.py` and written here, are the same cues
+  (`eplib.clip_cues`) and show one person at a time. The transcript holds
+  words in the order they began, so where two people talk at once their
+  words alternate; read that way, a clip drew a cue per fragment on top of
+  the one before and dropped fragments that looked like interjections
+  ("We need", "MVC"). Each person's stretch of speech is now kept whole. Of
+  two said over each other, the one mostly under the other is left out (or
+  the interjection, when it is the speaker's next sentence that is the more
+  talked over); where a line only begins over the last words of another,
+  both are kept, and the first cue gives way once its last word has been
+  lit. No two cues are on screen at once. A clip nobody talks over is
+  captioned exactly as before. Its
   poster frame is written twice by `clips.py`: a PNG for the site, and the
   same frame as a JPEG (`clips/NN-slug.jpg`, listed as the clip's
   `poster_jpg`), the only kind Instagram takes for a Reel's cover; the

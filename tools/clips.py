@@ -34,8 +34,8 @@ from eplib import (
     RATE,
     ROOT,
     aac_under,
-    caption_cues,
-    caption_words,
+    clip_cues,
+    cue_events,
     cut_with_crossfades,
     dialogue_sum,
     die,
@@ -172,9 +172,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for cue in cues:
         words = [w["w"] for w in cue]
         lines = wrap_two(" ".join(words), max_chars)
-        for i, w in enumerate(cue):
-            start = w["t0"] - t_start
-            end = (cue[i + 1]["t0"] if i + 1 < len(cue) else cue[-1]["t1"]) - t_start
+        # a word said while another cue was still up is in the cue's words and never lit (eplib.unlapped)
+        for i, start, end in cue_events(cue):
+            start, end = start - t_start, end - t_start
             if end <= start:
                 end = start + 0.05
             parts, k = [], 0
@@ -219,7 +219,7 @@ def render_clip(d, m, words, bus, clip, idx, args, theme, plate, fontdir, edl, f
 
     # words that survive the edit, in clip time: captions and the speaking bar
     ws = map_words(local, [w for w in words if t0 <= w["t0"] < t1])
-    cues = caption_cues(caption_words(ws), max_chars=26, max_lines=2, max_dur=5.0, gap=1.0, fill=0.7)
+    cues = clip_cues(ws)
     ass = ass_file(cues, 0.0, theme, d / "mix" / f"clip-{idx:02d}.ass")
 
     # audio: the summed dialogue, cut with the same crossfades as the episode
