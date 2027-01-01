@@ -10,6 +10,8 @@ One episode, start to finish.
     ./tools/episode.py status ep4
     ./tools/episode.py split ep4 --at "the first words of part two"   # one recording, two episodes: ep4-1, ep4-2
     ./tools/episode.py split ep4 --check                  # are the parts still what the guest reviewed?
+    ./tools/episode.py seam ep4-1 --at end --audio close.wav --video close.mp4 --words "..." \\
+        --generated --voice "..."                         # lay a made seam into a part; `seam ep4-1` lists them
     ./tools/episode.py review ep4                         # the render to the archive, for the guest to see
     ./tools/episode.py notes ep4                          # the guest's confirmed cuts into removals.json
     ./tools/episode.py approve ep4 --release 2026-11-24   # the guest and the user have approved: the number, the record
@@ -67,6 +69,17 @@ parent's. `split --check` (and `status`) proves, from the files on disk, that a 
 slice of the round the parent's guest reviewed and that the parts end to end are the whole of it; `review`
 writes the answer into the part's review record. A part that is no longer a slice is a fresh edit and is
 reviewed in full; it is not refused.
+
+What closes one part and opens the next is a seam (AGE-169): a short piece of sound and picture made outside
+the recording, first of all Seymour saying a line in a generated voice. `seam <part> --at start|end` (seam.py)
+lays a made one in: `--audio` and, when there is one, `--video`; `--words`, which the guest is shown and the
+captions carry; `--cues` when the words are timed; `--generated --voice "..."` when the voice is. It goes
+only where two parts join (the end of a part that is not the last, the start of one that is not the first),
+is kept in the part's folder (seams/, seams.json) and in its edit, and stays through every later stage,
+another cut included, until `seam <part> --remove start|end`. Then `run <part> --from assemble` renders it:
+levelled to the dialogue, in the captions and the transcript under the speaker's name, a chapter of its own
+at the start of a part, and listed in the proof as an addition at a seam. Without a picture it is shown as
+cards with its words.
 
 `new` writes build/episodes/<slug>/episode.json — the episode's words: title,
 hosts, thumbnail text, the guests' ids from the engine's Guests screen — and
@@ -201,6 +214,13 @@ def main():
     )
     sp.add_argument("--dry-run", action="store_true", help="where it would divide; nothing written")
     sp.add_argument("--check", action="store_true", help="the proof again, from the files on disk")
+    sm = sub.add_parser(
+        "seam",
+        help="lay a made seam (sound, picture, words) into the start or the end of a part; alone, list them",
+        add_help=False,
+    )
+    sm.add_argument("slug", help="a part of a split recording")
+    sm.add_argument("rest", nargs=argparse.REMAINDER, help="seam.py's own arguments; `seam <part> --help` lists them")
     rv = sub.add_parser(
         "review", help="the render as it stands to the archive, for the guest to review; nothing public"
     )
@@ -316,6 +336,9 @@ def main():
             cmd += ["--at", words]
         cmd += (["--dry-run"] if a.dry_run else []) + (["--check"] if a.check else [])
         return subprocess.call([str(c) for c in cmd])
+
+    if a.cmd == "seam":
+        return subprocess.call([str(c) for c in [TOOLS / "seam.py", a.slug, *a.rest]])
 
     if a.cmd == "review":
         cmd = (

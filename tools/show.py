@@ -62,6 +62,7 @@ ASSETS = {
     "cover": (3000, 3000, 1400, "attentive", "Podcast cover. Square, must read at 55px."),
     "titlecard": (1920, 1080, 620, "curious", "Episode title, top of show."),
     "chapter": (1920, 1080, 620, "curious", "Chapter card, between segments."),
+    "seam": (1920, 1080, 620, "attentive", "A seam's words, when it came with no picture of its own."),
     "standby": (1920, 1080, 620, "asleep", "'Starting soon' holding card."),
     "endcard": (1920, 1080, 620, "closed", "Sign-off."),
     "thumbnail": (1280, 720, 520, "sceptical", "YouTube. Read as a small rectangle in a feed."),
@@ -243,6 +244,27 @@ body {{ display: grid; place-items: center; }}
     return css, body
 
 
+def lay_seam(u, expr, title="", speaker="", **kw):
+    """What a seam of a split recording shows when it was made as sound alone (seam.py): the mark, whose
+    words they are, and the words being said, a caption's worth to a card. The words have two lines' room
+    whatever their length, so the mark does not move when one card gives way to the next."""
+    css = f"""
+body {{ display: grid; place-items: center; }}
+.stack {{ display: flex; flex-direction: column; align-items: center;
+          gap: {round(30 * u)}px; text-align: center; padding: 0 {round(140 * u)}px; }}
+.mark {{ --mark-w: {round(170 * u)}px; margin-bottom: {round(10 * u)}px; }}
+.number {{ font-size: {round(24 * u)}px; }}
+.title {{ font-size: {round(58 * u)}px; font-weight: 300; line-height: 1.2;
+          letter-spacing: -.012em; max-width: 1500px; height: 2.4em; }}
+"""
+    body = f"""<div class="stack">
+  {_mark(expr)}
+  <p class="strip number"><b>{_esc(speaker)}</b></p>
+  <p class="title">{_esc(title)}</p>
+</div>"""
+    return css, body
+
+
 def lay_standby(u, expr, title="Starting soon", **kw):
     css = f"""
 body {{ display: grid; place-items: center; }}
@@ -367,6 +389,7 @@ LAYOUTS = {
     "cover": lay_cover,
     "titlecard": lay_titlecard,
     "chapter": lay_chapter,
+    "seam": lay_seam,
     "standby": lay_standby,
     "endcard": lay_endcard,
     "thumbnail": lay_thumbnail,
@@ -378,7 +401,7 @@ LAYOUTS = {
 # --title is an episode's title, so it belongs only on the assets that carry
 # one. Routing it everywhere put "Running our own mail server" on the card that
 # should have said "Starting soon".
-TITLED = {"titlecard", "thumbnail", "chapter", "episodeart"}
+TITLED = {"titlecard", "thumbnail", "chapter", "seam", "episodeart"}
 
 
 def build(name, theme, title="", expr=None, **fields):
