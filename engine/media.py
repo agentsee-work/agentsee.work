@@ -113,16 +113,20 @@ def survey(arch, shelf, slug):
     return s, r, files
 
 
-def publish(c, slug, who, replace=False, arch=None, shelf=None, env=None, check=None):
+def publish(c, slug, who, replace=False, arch=None, shelf=None, env=None, check=None, record=None):
     """The staging's public files onto the media host. `check(c, arch, slug,
     guest)` holds each guest's approval against this engine's own, and raises
-    when it is not the one. Returns the sentence for whoever asked."""
+    when it is not the one; `record(c, slug, release)` is asked first, of the
+    approved record as a whole (a part of a recording that leaves out one of
+    its guests). Returns the sentence for whoever asked."""
     if not LOCK.acquire(blocking=False):
         raise MediaError("files are being published already; reload in a moment")
     try:
         arch = arch or archive.Client(env)
         shelf = shelf or client(env)
         s, r, files = survey(arch, shelf, slug)
+        if record:
+            record(c, slug, r)
         for g in (r["episode"]["approved"].get("guests") or []) if check else []:
             check(c, arch, slug, g)
         differ = [f["name"] for f in files if f["state"] == "differs"]
