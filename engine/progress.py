@@ -14,7 +14,10 @@ idea hands on to, and a guest who books first is handed back to the idea.
 
 A step is done (with its date), current (the guest's to do), waiting (on
 the hosts: the release they are signing, the times they are answering) or
-locked (with why). The idea is done once the recording has been, draft or
+locked (with why). The review is one step however many episodes a guest has
+under review (AGE-166): theirs to do while any waits for their approval, done
+when each is approved, with one episode read exactly as before there could be
+two. The idea is done once the recording has been, draft or
 no draft: a guest who recorded from a conversation that never saved one was
 reminded to finish it after their episode was out. The next step is the first current one; when there is
 none, the sentence says who is being waited on, or that it is all done.
@@ -41,16 +44,23 @@ ABOUT = {  # what each step is, in one line, for the office page and the hand-of
 }
 DAY = "%-d %B"
 COUNT = ("None", "One", "Two", "Three", "All four")
+NUMBER = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 
 
-def _step(key, state, line, act=None, todo=None, since=None, short=None):
+def number(n):
+    """A small count as a word, a larger one as figures."""
+    return NUMBER[n] if 0 <= n < len(NUMBER) else str(n)
+
+
+def _step(key, state, line, act=None, todo=None, since=None, short=None, href=None):
     """One step as the guest stands: `line` is what stands (the date, the reason, the request), `act` the words
-    on the way in, `todo` the same as a verb phrase for a sentence, `since` when it became what it is, and
-    `short` the line cut for the strip where it would run long."""
+    on the way in, `todo` the same as a verb phrase for a sentence, `since` when it became what it is,
+    `short` the line cut for the strip where it would run long, and `href` the way in when it is not the
+    step's own page (one episode's review among several)."""
     return {
         "key": key,
         "name": NAMES[key],
-        "href": f"/{key}",
+        "href": href or f"/{key}",
         "state": state,
         "line": line,
         "act": act,
@@ -60,13 +70,46 @@ def _step(key, state, line, act=None, todo=None, since=None, short=None):
     }
 
 
+def _review(c, gid, rows):
+    """The review step for a guest with rounds to review: theirs while any episode waits for their approval,
+    done when each is approved. With one episode the words are the ones there have always been; with more,
+    the one that waits is named and linked, or the list is."""
+    left = [r for r in rows if not review.approval(c, gid, r)]
+    what = f"{ABOUT['review'][0].lower()}{ABOUT['review'][1:]}"
+    if not left:
+        done = max((review.approval(c, gid, r) for r in rows), key=lambda a: a["at"])
+        if len(rows) == 1:
+            line = f"Round {rows[0]['round']} approved {when(done['at'], DAY)}"
+            return _step("review", "done", line, "The episode, and your approval", since=done["at"])
+        line = f"{number(len(rows)).capitalize()} episodes approved, the last on {when(done['at'], DAY)}"
+        return _step("review", "done", line, "The episodes, and your approvals", since=done["at"])
+    if len(left) > 1:
+        line = f"{number(len(left)).capitalize()} episodes are ready: each with its clips, to watch, note and approve before anything goes out."
+        since = min(r["seen_at"] for r in left)
+        return _step("review", "current", line, "Watch, note, approve", "watch the episodes and approve them", since)
+    row = left[0]
+    if len(rows) == 1:
+        line = f"Round {row['round']} is ready: {what}"
+    else:
+        line = f"Round {row['round']} of \u201c{review.title_of(row)}\u201d is ready: {what}"
+    return _step(
+        "review",
+        "current",
+        line,
+        "Watch, note, approve",
+        "watch the episode and approve it",
+        row["seen_at"],
+        href=review.address(c, gid, row["slug"]),
+    )
+
+
 def steps(c, g):
-    """The four, in order. Nothing here asks the network: the review's row is what the last fetch left."""
+    """The four, in order. Nothing here asks the network: the reviews' rows are what the last fetch left."""
     gid, signed = g["id"], g["signed_version"]
     out = []
     b = schedule.current(c, gid)
-    row = review.current(c, gid) if signed else None  # a round to review means the recording happened
-    recorded = row["seen_at"] if row else None  # when the recording is known to have been, or None
+    rows = review.of_guest(c, gid) if signed else []  # a round to review means the recording happened
+    recorded = min(r["seen_at"] for r in rows) if rows else None  # when the recording is known to have been
     if not recorded and b and b["state"] == "booked" and not schedule.upcoming(b):
         recorded = b["start_at"]  # the booked time has passed
     if signed:
@@ -128,8 +171,8 @@ def steps(c, g):
                 since=b["created_at"],
             )
         )
-    elif row:
-        out.append(_step("time", "done", "Recorded", since=row["seen_at"]))
+    elif rows:
+        out.append(_step("time", "done", "Recorded", since=recorded))
     elif signed:
         last = schedule.latest(c, gid)
         again = bool(last and last["state"] in ("declined", "cancelled"))
@@ -145,29 +188,8 @@ def steps(c, g):
         )
     else:
         out.append(_step("time", "locked", "After the release."))
-    if row:
-        a = review.approval(c, gid, row)
-        if a:
-            out.append(
-                _step(
-                    "review",
-                    "done",
-                    f"Round {row['round']} approved {when(a['at'], DAY)}",
-                    "The episode, and your approval",
-                    since=a["at"],
-                )
-            )
-        else:
-            out.append(
-                _step(
-                    "review",
-                    "current",
-                    f"Round {row['round']} is ready: {ABOUT['review'][0].lower()}{ABOUT['review'][1:]}",
-                    "Watch, note, approve",
-                    "watch the episode and approve it",
-                    row["seen_at"],
-                )
-            )
+    if rows:
+        out.append(_review(c, gid, rows))
     else:
         out.append(_step("review", "locked", "After the recording."))
     return out

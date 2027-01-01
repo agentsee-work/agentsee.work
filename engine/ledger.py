@@ -9,6 +9,9 @@ arrive from the edges; a lead is where an enquiry says it came from. Events
 are the audit trail: who did what, when, in the engine. A claim is one of
 Seymour's poses or chains and the one person it belongs to (seymour.py): the
 primary key is one owner to each, the unique owner one each to a person.
+A review is a guest's and an episode's (episode_review, AGE-166): the round
+in hand of each episode a guest has to watch, so two parts of one recording,
+or a second episode with a guest who came back, are held side by side.
 
 Where the file lives: $ENGINE_DATA/ledger.sqlite, or build/engine/ beside the
 episodes when that is unset (gitignored, like everything under build/). Every
@@ -105,9 +108,10 @@ CREATE TABLE IF NOT EXISTS booking (
   choices TEXT NOT NULL, offered INTEGER NOT NULL DEFAULT 0, answers TEXT NOT NULL DEFAULT '{}',
   state TEXT NOT NULL DEFAULT 'asked', start_at TEXT, note TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS booking_guest ON booking(guest, created_at);
-CREATE TABLE IF NOT EXISTS review (
-  guest TEXT PRIMARY KEY REFERENCES guest(id) ON DELETE CASCADE, slug TEXT NOT NULL, round INTEGER NOT NULL,
-  record TEXT NOT NULL, release TEXT, seen_at TEXT NOT NULL, fetched_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS episode_review (
+  guest TEXT NOT NULL REFERENCES guest(id) ON DELETE CASCADE, slug TEXT NOT NULL, round INTEGER NOT NULL,
+  record TEXT NOT NULL, release TEXT, seen_at TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY (guest, slug));
+CREATE INDEX IF NOT EXISTS episode_review_slug ON episode_review(slug);
 CREATE TABLE IF NOT EXISTS review_note (
   id INTEGER PRIMARY KEY, guest TEXT NOT NULL REFERENCES guest(id) ON DELETE CASCADE, slug TEXT NOT NULL,
   round INTEGER NOT NULL, t REAL, text TEXT NOT NULL, at TEXT NOT NULL, sent_at TEXT);
@@ -184,7 +188,42 @@ def connect(path=None):
     for table, column, kind in MIGRATIONS:  # a column added since a ledger was made
         if column not in columns(c, table):
             add_column(c, table, column, kind)
+    if has_table(c, "review"):  # a ledger from before a review was a guest's and an episode's
+        rekey_reviews(c)
     return c
+
+
+def has_table(c, name):
+    return bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone())
+
+
+def rekey_reviews(c):
+    """The reviews of a ledger made before AGE-166 into episode_review, and the old table gone.
+
+    `review` held one row to a guest, so a second episode for the same guest replaced the first. Its rows
+    are carried as they are (a row is already one episode's: its slug, its round, its record, when it was
+    seen), and a row episode_review already holds for that guest and episode stands, so nothing newer is
+    written over. Then the old table is dropped, which is what makes this run once: for this deploy, and
+    again for a ledger restored from an older snapshot, which brings the old table back with it.
+
+    Dropped, not left: the engine from before this change makes the table again when it opens the ledger
+    (its own schema says so) and fills it from the archive, so a deploy that is rolled back finds what it
+    expects, and the next start of this code carries whatever it wrote and drops the table again. Under the
+    write lock, so two connections opening at once carry the rows once."""
+    c.execute("BEGIN IMMEDIATE")
+    try:
+        if has_table(c, "review"):
+            n = c.execute(
+                "INSERT OR IGNORE INTO episode_review (guest, slug, round, record, release, seen_at, fetched_at) "
+                "SELECT guest, slug, round, record, release, seen_at, fetched_at FROM review "
+                "WHERE guest IN (SELECT id FROM guest)"
+            ).rowcount
+            c.execute("DROP TABLE review")
+            event(c, "ledger:reviews:rekeyed", detail={"carried": n})
+    except BaseException:
+        c.execute("ROLLBACK")
+        raise
+    c.execute("COMMIT")
 
 
 def columns(c, table):

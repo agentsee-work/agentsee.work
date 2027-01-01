@@ -5287,7 +5287,7 @@ class EngineTest(unittest.TestCase):
         c.execute("UPDATE guest SET signed_version=1, signed_at=?, claimed_at=? WHERE id=?", (at, at, gid))
 
         def tidy():
-            for t in ("approval", "review", "booking"):
+            for t in ("approval", "episode_review", "booking"):
                 c.execute(f"DELETE FROM {t} WHERE guest=?", (gid,))
             c.execute("DELETE FROM guest WHERE id=?", (gid,))
 
@@ -5317,7 +5317,7 @@ class EngineTest(unittest.TestCase):
         self.assertIsNone(remind.stage(c, c.execute("SELECT * FROM guest WHERE id=?", (gid,)).fetchone()))
 
         c.execute(  # the round arrives and is approved: all four
-            "INSERT INTO review (guest, slug, round, record, seen_at, fetched_at) VALUES (?, 'kay', 1, '{}', ?, ?)",
+            "INSERT INTO episode_review (guest, slug, round, record, seen_at, fetched_at) VALUES (?, 'kay', 1, '{}', ?, ?)",
             (gid, at, at),
         )
         self.assertEqual(w()["next"]["key"], "review")
@@ -5534,7 +5534,8 @@ class EngineTest(unittest.TestCase):
         self.assertIn("Nothing to watch yet", body)
         self.assertIn("After the recording.", req("GET", "/office", host=SEE, cookies=ada)[2])
         self.assertEqual(req("GET", "/review", host=SEE)[0], 303, "nothing without a session")
-        self.assertIsNone(review.current(c, gid))
+        self.assertEqual(review.of_guest(c, gid), [])
+        self.assertIsNone(review.the_one(c, gid))
 
         # ── the pipeline's records in the archive: the round and its release ──
         clips = [
@@ -5579,6 +5580,8 @@ class EngineTest(unittest.TestCase):
         def put(key, body):
             objs[key] = {"body": json.dumps(body).encode(), "type": "application/json", "meta": {}}
 
+        # Where the round's record sat before a review was an episode's (AGE-166), and where one from then
+        # still is: this guest's is read from there throughout, as a round put up before the change is.
         put(f"guests/{gid}/review.json", doc)
         put("episodes/ada-engines/review/release.json", rel)
         put(
@@ -5611,11 +5614,16 @@ class EngineTest(unittest.TestCase):
         self.assertIn("Round 1 is ready: the episode and the clips, to watch, note and approve", body)
         self.assertIn('<a class="button signal" href="/review">Watch, note, approve</a>', body)
         self.assertIn('Three of four done. Next: <a href="/review">watch the episode and approve it</a>.', body)
-        row = review.current(c, gid)
+        row = review.current(c, gid, "ada-engines")
         self.assertEqual(
             (row["slug"], row["round"], json.loads(row["release"])["clips"][1]["title"]),
             ("ada-engines", 1, "The second"),
         )
+        self.assertEqual([r["slug"] for r in review.of_guest(c, gid)], ["ada-engines"])
+        self.assertEqual([r["guest"] for r in review.of_episode(c, "ada-engines")], [gid])
+        self.assertEqual(review.the_one(c, gid)["slug"], "ada-engines", "the only one, when none is named")
+        self.assertIsNone(review.the_one(c, gid, "another"), "not one that is not theirs")
+        self.assertEqual(review.address(c, gid, "ada-engines"), "/review", "one review keeps the address it had")
         ev = c.execute(
             "SELECT detail FROM event WHERE what='review:round' AND guest=? ORDER BY id DESC", (gid,)
         ).fetchone()
@@ -5688,7 +5696,10 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(req("GET", "/review.js", host=SEE)[0], 200)
 
         # ── the captions: a track on the player from this host, the round's SRT served as WebVTT ──
-        track = '<track kind="captions" srclang="en" label="English" default src="/review/captions.vtt?r=1"></video>'
+        track = (
+            '<track kind="captions" srclang="en" label="English" default '
+            'src="/review/captions.vtt?e=ada-engines&amp;r=1"></video>'
+        )
         self.assertIn(track, body)
         self.assertIn(f"media-src 'self' {endpoint}", h["Content-Security-Policy"], "a track is media, from here")
         self.assertEqual(req("GET", "/review/captions.vtt?r=1", host=SEE, cookies=ada)[0], 404, "none in the archive")
@@ -5706,17 +5717,24 @@ class EngineTest(unittest.TestCase):
         was = os.environ.get("ENGINE_USER")
         os.environ["ENGINE_USER"] = "jameshartt@example.com"
         theirs = req("GET", f"/guests/{gid}/review")[2]
-        self.assertIn(f'default src="/guests/{gid}/review/captions.vtt?r=1"></video>', theirs, "the hosts' player too")
-        self.assertEqual(req("GET", f"/guests/{gid}/review/captions.vtt?r=1")[2], vtt)
+        self.assertIn(
+            f'default src="/guests/{gid}/review/captions.vtt?e=ada-engines&amp;r=1"></video>',
+            theirs,
+            "the hosts' player too",
+        )
+        self.assertEqual(req("GET", f"/guests/{gid}/review/captions.vtt?r=1")[2], vtt, "an address from before")
+        self.assertEqual(req("GET", f"/guests/{gid}/review/captions.vtt?e=ada-engines&r=1")[2], vtt)
+        self.assertEqual(req("GET", f"/guests/{gid}/review/captions.vtt?e=another&r=1")[0], 404)
         self.assertEqual(req("GET", "/guests/00000000/review/captions.vtt")[0], 404)
         if was is None:
             del os.environ["ENGINE_USER"]
         else:
             os.environ["ENGINE_USER"] = was
-        row = review.current(c, gid)
+        row = review.current(c, gid, "ada-engines")
         self.assertIsNone(review.captions_vtt({**dict(row), "record": json.dumps({"files": {}})}), "a round without")
 
         # ── a note with its moment, sent as it is made: mirrored, mailed, on the issue; a bad one refused ──
+        notes_key = f"guests/{gid}/episodes/ada-engines/notes.json"  # the episode's own, not the guest's one
         ai.replies = [
             '{"cut": true, "phrase": "It was my grandmother\'s loom, and it still works.", "why": "the loom"}',
             '{"cut": false}',
@@ -5731,6 +5749,7 @@ class EngineTest(unittest.TestCase):
         )
         self.assertIn("- at 12:34: Cut the bit about the loom", m.get_content())
         self.assertIn("episode.py notes ada-engines", m.get_content())
+        self.assertIn(f"in the archive at {notes_key};", m.get_content())
         self.assertIn(
             'awaiting their confirmation: "It was my grandmother\'s loom, and it still works."', m.get_content()
         )
@@ -5766,8 +5785,9 @@ class EngineTest(unittest.TestCase):
             "Cut these words? <q>It was my grandmother&#x27;s loom, and it still works.</q>", j["sections"][0]["html"]
         )
         self.assertIn("Yes, cut them", j["sections"][0]["html"])
-        mirrored = json.loads(objs[f"guests/{gid}/notes.json"]["body"])
-        self.assertEqual(len(mirrored["rounds"]), 1)
+        mirrored = json.loads(objs[notes_key]["body"])
+        self.assertEqual((mirrored["guest"], mirrored["slug"], len(mirrored["rounds"])), (gid, "ada-engines", 1))
+        self.assertNotIn(f"guests/{gid}/notes.json", objs, "nothing is written where there was one to a guest")
         r1 = mirrored["rounds"][0]
         year = ledger.now()[:4]  # the notes are sent now, whatever the year is
         self.assertEqual((r1["n"], r1["slug"], r1["sent"][:4]), (1, "ada-engines", year))
@@ -5803,7 +5823,7 @@ class EngineTest(unittest.TestCase):
         st, h, body = req("POST", "/review/cut", {"id": str(nid), "answer": "yes"}, SEE, ada, {"X-Office": "live"})
         self.assertEqual(st, 200)
         self.assertIn("Cut confirmed: <q>It was my grandmother", json.loads(body)["sections"][0]["html"])
-        n0 = json.loads(objs[f"guests/{gid}/notes.json"]["body"])["rounds"][0]["notes"][0]
+        n0 = json.loads(objs[notes_key]["body"])["rounds"][0]["notes"][0]
         self.assertEqual(
             (n0["remove"]["phrase"], n0["confirmed"]), ("It was my grandmother's loom, and it still works.", True)
         )
@@ -5849,7 +5869,7 @@ class EngineTest(unittest.TestCase):
         st, h, body = req("POST", "/review/cut", {"id": str(nid), "answer": "no"}, SEE, ada, {"X-Office": "live"})
         self.assertIn("Left in: <q>The cards are the thing.</q>", json.loads(body)["sections"][0]["html"])
         self.assertEqual(
-            [n.get("confirmed") for n in json.loads(objs[f"guests/{gid}/notes.json"]["body"])["rounds"][0]["notes"]],
+            [n.get("confirmed") for n in json.loads(objs[notes_key]["body"])["rounds"][0]["notes"]],
             [True, None, None, None, False],
         )
         self.assertEqual(linear.drain(c, env, log=lambda s: None), 4, "three notes and an answer")
@@ -5895,8 +5915,15 @@ class EngineTest(unittest.TestCase):
             (a["slug"], a["round"], json.loads(a["vetoed"]), a["name"], a["address"], a["png"] == png, a["ip"]),
             ("ada-engines", 1, ["clips/02-the-second.mp4"], "Ada Lovelace", "ada@example.com", True, "127.0.0.1"),
         )
-        self.assertEqual(a["sha256"], hashlib.sha256(review.current(c, gid)["record"].encode()).hexdigest())
-        rec = json.loads(objs[f"guests/{gid}/approval.json"]["body"])
+        self.assertEqual(
+            a["sha256"], hashlib.sha256(review.current(c, gid, "ada-engines")["record"].encode()).hexdigest()
+        )
+        self.assertEqual(review.approval(c, gid, slug="ada-engines")["id"], a["id"])
+        self.assertIsNone(review.approval(c, gid, slug="another"))
+        akey = f"guests/{gid}/episodes/ada-engines/approval.json"
+        rec = json.loads(objs[akey]["body"])
+        self.assertEqual(rec["copies"], {"json": akey, "html": akey[:-4] + "html"})
+        self.assertNotIn(f"guests/{gid}/approval.json", objs, "nothing is written where there was one to a guest")
         self.assertEqual(
             (rec["review"]["slug"], rec["review"]["round"], rec["review"]["sha256"], rec["episode"]),
             ("ada-engines", 1, a["sha256"], True),
@@ -5906,7 +5933,7 @@ class EngineTest(unittest.TestCase):
             (rec["signature"]["name"], rec["signature"]["address"], rec["signature"]["ip"], rec["review"]["files"]),
             ("Ada Lovelace", "ada@example.com", "127.0.0.1", files),
         )
-        page = objs[f"guests/{gid}/approval.html"]["body"].decode()
+        page = objs[f"guests/{gid}/episodes/ada-engines/approval.html"]["body"].decode()
         for s in (
             "data:image/png;base64,",
             "Clips not to use</h2><ul><li>The second</li>",
@@ -5935,7 +5962,8 @@ class EngineTest(unittest.TestCase):
         self.assertRegex(
             text,
             r'^Ada Lovelace approved review round 1 of "Ada, on engines" \(ada-engines\) through see\.agentsee\.work on .+, '
-            rf"from ada@example\.com\. Clips vetoed: clips/02-the-second\.mp4\. The record: guests/{gid}/approval\.json ",
+            rf"from ada@example\.com\. Clips vetoed: clips/02-the-second\.mp4\. The record: "
+            rf"guests/{gid}/episodes/ada-engines/approval\.json ",
         )
         self.assertIn("episode-approved", [fake.labels[x]["name"] for x in fake.issues["AGE-73"]["labelIds"]])
         self.assertEqual(
@@ -5945,7 +5973,11 @@ class EngineTest(unittest.TestCase):
         # ── afterwards: the page, the copy, no second approval; the office; the hosts' page ──
         st, h, body = req("GET", "/review", host=SEE, cookies=ada)
         self.assertEqual(st, 200)
-        for s in ("You approved round 1 on", "with 1 clip to use and 1 not to (The second)", "/review/approval.html"):
+        for s in (
+            "You approved round 1 on",
+            "with 1 clip to use and 1 not to (The second)",
+            '<a href="/review/approval.html?e=ada-engines">Your copy</a>',
+        ):
             self.assertIn(s, body)
         self.assertNotIn("<canvas", body)
         st, h, body = req("GET", "/review/approval.html", host=SEE, cookies=ada)
@@ -5954,6 +5986,9 @@ class EngineTest(unittest.TestCase):
             (200, "text/html; charset=utf-8", 'attachment; filename="agentsee-approval-round-1.html"'),
         )
         self.assertEqual(body, page)
+        self.assertEqual(req("GET", "/review/approval.html?e=ada-engines", host=SEE, cookies=ada)[2], page)
+        st, h, body = req("GET", "/review/approval.html?e=another", host=SEE, cookies=ada)
+        self.assertEqual((st, h["Location"]), (303, "/review"), "no approval of an episode that is not theirs")
         self.assertEqual(req("GET", "/review/approval.html", host=SEE)[0], 303)
         st, h, body = approve()
         self.assertEqual(st, 400)
@@ -5968,6 +6003,7 @@ class EngineTest(unittest.TestCase):
         self.assertIn("vetoed clips/02-the-second.mp4", body)
         self.assertIn("no host has approved yet", body)
         self.assertIn(f'href="/guests/{gid}/review"', body)
+        self.assertIn(f"guests/{gid}/episodes/ada-engines/notes.json, approval.json; episodes/ada-engines/", body)
 
         # ── the hosts' side: the same round on the engine, their notes, their approvals, the pipeline's record ──
         st, h, body = req("GET", f"/guests/{gid}/review")
@@ -6009,7 +6045,7 @@ class EngineTest(unittest.TestCase):
         self.assertIn("Sent.", html)
         self.assertEqual(len(FakeSMTP.sent), sent, "a host's note mails nobody")
         self.assertIn("The host's note", ai.payloads[-1][0]["messages"][0]["content"])
-        rounds = json.loads(objs[f"guests/{gid}/notes.json"]["body"])["rounds"][0]["notes"]
+        rounds = json.loads(objs[notes_key]["body"])["rounds"][0]["notes"]
         self.assertEqual(
             (rounds[-1]["by"], rounds[-1]["text"], rounds[-1]["remove"]["phrase"], rounds[-1]["confirmed"]),
             ("James", "Lose my lead-in", "So tell us about the loom.", False),
@@ -6021,7 +6057,7 @@ class EngineTest(unittest.TestCase):
         self.assertIn("not yours to answer", body)
         st, h, body = req("POST", f"/guests/{gid}/review/cut", {"_t": web.CSRF, "id": str(nid), "answer": "yes"})
         self.assertEqual((st, h["Location"]), (303, f"/guests/{gid}/review#notes"))
-        self.assertTrue(json.loads(objs[f"guests/{gid}/notes.json"]["body"])["rounds"][0]["notes"][-1]["confirmed"])
+        self.assertTrue(json.loads(objs[notes_key]["body"])["rounds"][0]["notes"][-1]["confirmed"])
         self.assertEqual(linear.drain(c, env, log=lambda s: None), 2)
         self.assertIn(
             'James left a note on review round 1 of "Ada, on engines" (ada-engines) on the engine', fake.comments[-2][1]
@@ -6092,11 +6128,12 @@ class EngineTest(unittest.TestCase):
         ):
             self.assertIn(s, body, s)
         self.assertNotIn("Yes, cut them", body, "the last round's cuts are a record, not a question")
-        self.assertEqual(review.current(c, gid)["round"], 2)
+        self.assertEqual(review.current(c, gid, "ada-engines")["round"], 2)
+        self.assertEqual(len(review.of_guest(c, gid)), 1, "a new round of the same episode is the same review")
         self.assertIn("Round 2 is ready", req("GET", "/office", host=SEE, cookies=ada)[2])
         st, h, body = req("POST", "/review/note", {"text": "Round two is right.", "at": ""}, SEE, ada)
         self.assertEqual(st, 303)
-        self.assertEqual([r["n"] for r in json.loads(objs[f"guests/{gid}/notes.json"]["body"])["rounds"]], [1, 2])
+        self.assertEqual([r["n"] for r in json.loads(objs[notes_key]["body"])["rounds"]], [1, 2])
         self.assertIn("Nothing to watch yet", review.not_yet(c, guests.guest(c, gid), "")[1])
         # A host goes ahead without the other, for the weeks one is away: asked for on the round, after their
         # own approval, and only theirs to ask; the mirror carries it for the pipeline.
@@ -7216,7 +7253,7 @@ class EngineTest(unittest.TestCase):
 
         # a guest's episode: the approval it was approved with is the archive's, and the one this engine took
         gid = c.execute("SELECT id FROM guest WHERE name='Ada Lovelace'").fetchone()[0]
-        akey = f"guests/{gid}/approval.json"
+        akey = f"guests/{gid}/episodes/ada-engines/approval.json"
         signed = objs[akey]["body"]
         rec = json.loads(signed)
         g = {
@@ -7233,11 +7270,11 @@ class EngineTest(unittest.TestCase):
             stage("ada-engines", 38, "Ada, on engines", f"2026-11-21T10:{minute:02d}:00", guests=[{**g, **kw}])
             return look()[1]["ada-engines"]
 
-        c.execute("UPDATE review SET round=? WHERE guest=?", (g["round"] + 1, gid))
+        c.execute("UPDATE episode_review SET round=? WHERE guest=? AND slug='ada-engines'", (g["round"] + 1, gid))
         r = ada(0)
         self.assertEqual(r["state"], "refused")
         self.assertIn("and the review is at round", r["why"])
-        c.execute("UPDATE review SET round=? WHERE guest=?", (g["round"], gid))
+        c.execute("UPDATE episode_review SET round=? WHERE guest=? AND slug='ada-engines'", (g["round"], gid))
         r = ada(1, sha256="0" * 64)
         self.assertEqual(r["state"], "refused")
         self.assertIn("is not the one the episode was approved with", r["why"])
@@ -7624,7 +7661,8 @@ class EngineTest(unittest.TestCase):
         # a guest's approval is held against this engine's own before anything is put
         stage("med-c", 53, "2026-12-02T10:00:00", guests=[{"id": "0" * 8, "name": "Nobody", "sha256": "0" * 64}])
         self.assertIn(
-            "Nobody's approval (guests/00000000/approval.json) is not in the archive", press("publish", "med-c")
+            "Nobody's approval (guests/00000000/episodes/med-c/approval.json) is not in the archive",
+            press("publish", "med-c"),
         )
         self.assertEqual(on_host("med-c"), [])
 
@@ -7693,6 +7731,769 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(archive.tidy(c, "tester", parts=True), 0, "nothing left to remove")
 
 
+class FakeS3:
+    """boto3's S3 client as tools/stage.py reads and writes a record with it, over the objects the fake R2
+    holds: the workstation's tools and the engine then look at one archive."""
+
+    class exceptions:
+        class ClientError(Exception):
+            def __init__(self, status):
+                super().__init__(status)
+                self.response = {"ResponseMetadata": {"HTTPStatusCode": status}, "Error": {}}
+
+    def get_object(self, Bucket, Key):
+        o = FakeR2.state["objects"].get(Key)
+        if not o:
+            raise self.exceptions.ClientError(404)
+        return {"Body": io.BytesIO(o["body"])}
+
+    def put_object(self, Bucket, Key, Body, ContentType=None, Metadata=None):
+        FakeR2.state["objects"][Key] = {"body": Body, "type": ContentType, "meta": Metadata or {}}
+
+
+class ReviewsTest(unittest.TestCase):
+    """A review is a guest's and an episode's (AGE-166), on a ledger of its own: a ledger made before carries
+    its reviews over by itself; an episode approved under the old paths still stages and arrives, before and
+    after its records are carried to the episode's folder; two episodes under review for one guest leave
+    each other alone, and the first arrives after the second is sent for review and approved; the office
+    with one review is as it was, and with two it lists them."""
+
+    # The table as the schema made it before AGE-166: one review to a guest.
+    BEFORE = (
+        "CREATE TABLE IF NOT EXISTS review ("
+        "guest TEXT PRIMARY KEY REFERENCES guest(id) ON DELETE CASCADE, slug TEXT NOT NULL, round INTEGER NOT NULL, "
+        "record TEXT NOT NULL, release TEXT, seen_at TEXT NOT NULL, fetched_at TEXT NOT NULL)"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        import arrive
+        import progress
+        import remind
+        import review
+
+        cls.arrive, cls.progress, cls.remind, cls.review = arrive, progress, remind, review
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.root = pathlib.Path(cls.tmp.name)
+        cls.db = cls.root / "ledger.sqlite"
+        cls.r2 = http.server.HTTPServer(("127.0.0.1", 0), FakeR2)
+        threading.Thread(target=cls.r2.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.r2.server_close)
+        cls.addClassCleanup(cls.r2.shutdown)
+        cls.client = archive.Client(
+            {
+                "R2_ACCOUNT_ID": "acct",
+                "R2_ARCHIVE_BUCKET": "archive-test",
+                "AWS_ACCESS_KEY_ID": "AKID",
+                "AWS_SECRET_ACCESS_KEY": "secret",
+                "R2_ENDPOINT": f"http://127.0.0.1:{cls.r2.server_address[1]}",
+            }
+        )
+        patch = unittest.mock.patch.object(archive, "Client", lambda env=None: cls.client)
+        patch.start()
+        cls.addClassCleanup(patch.stop)
+        mail.SMTP = FakeSMTP
+        cls.menv = {"MAIL_USER": "office", "MAIL_PASSWORD": "office-pass"}
+        was = {k: os.environ.get(k) for k in ("ENGINE_DATA", "ENGINE_USER", *cls.menv)}
+        os.environ.update(cls.menv, ENGINE_DATA=str(cls.root / "data"), ENGINE_USER="james@agentsee.work")
+        cls.addClassCleanup(
+            lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in was.items()]
+        )
+        pace, mail.PACE = mail.PACE, 0
+        cls.addClassCleanup(setattr, mail, "PACE", pace)
+        cls.release = json.loads((fixture(cls.root) / "release.json").read_text())
+        c = ledger.connect(cls.db)
+        cls.addClassCleanup(c.close)
+        cls.conn = c
+        arrive.switch(c, True, "tester")  # automatic arrival on: an episode that clears the checks comes in
+        # tools/stage.py by file, as FaceTest loads it: its `release` is the tools' own while it is loaded.
+        tools = pathlib.Path(__file__).resolve().parent.parent / "tools"
+
+        def load(name, file=None):
+            spec = importlib.util.spec_from_file_location(name, tools / (file or f"{name}.py"))
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[name] = module
+            cls.addClassCleanup(sys.modules.pop, name, None)
+            spec.loader.exec_module(module)
+            return module
+
+        load("eplib")
+        engines = sys.modules.get("release")
+        try:
+            sys.modules["release"] = load("tools_release", "release.py")
+            cls.stage = load("stage")
+        finally:
+            if engines is not None:
+                sys.modules["release"] = engines
+            else:
+                sys.modules.pop("release", None)
+        cls.office = load("office")
+        cls.s3 = FakeS3()
+
+    # ── the made-up guests, rounds and episodes ──
+    def guest(self, name):
+        c = self.conn
+        g = guests.create(c, name, f"{name.split()[0].lower()}@example.com", None, "tester")
+        now = ledger.now()
+        c.execute(
+            "UPDATE guest SET state='claimed', claimed_at=?, signed_at=?, signed_version=1 WHERE id=?",
+            (now, now, g["id"]),
+        )
+        guests.mirror(c, g["id"])  # guest.json, which the workstation reads first
+        return guests.guest(c, g["id"])
+
+    def episode(self, slug):
+        """An episode's folder as the workstation has it, less the media: the edit a round is hashed from."""
+        d = self.root / "episodes" / slug
+        (d / "out").mkdir(parents=True, exist_ok=True)
+        (d / "edl.json").write_text(json.dumps({"items": [{"slug": slug}]}))
+        (d / "chapters.json").write_text(json.dumps([{"title": slug}]))
+        return d
+
+    def put_round(self, g, slug, rnd=1, old=False, title=None):
+        """A round put up for review, as `episode.py review` leaves it: the record in the archive for the guest
+        (where it goes now, or `old`, where it went before AGE-166), the round's release.json, and
+        out/review.json on the workstation. Returns the record."""
+        d = self.episode(slug)
+        doc = {
+            "slug": slug,
+            "round": rnd,
+            "at": "2026-12-29T10:00:00",
+            "number": None,
+            "title": title or f"An episode ({slug})",
+            "guests": [g["id"]],
+            "edit": {n: self.stage.sha256_of(d / n) for n in ("edl.json", "chapters.json")},
+            "files": {"episode.mp4": "a" * 64, "clips/01-one.mp4": "b" * 64, "captions.srt": "c" * 64},
+            "changed": [],
+        }
+        (d / "out" / "review.json").write_text(json.dumps(doc, indent=1))
+        key = f"guests/{g['id']}/review.json" if old else self.stage.guest_key(g["id"], slug, "review.json")
+        self.stage.put_json(self.s3, "archive-test", key, doc)
+        rel = {
+            "episode": {"title": doc["title"]},
+            "clips": [{"index": 1, "slug": "one", "title": "One", "file": "clips/01-one.mp4"}],
+        }
+        self.stage.put_json(self.s3, "archive-test", f"episodes/{slug}/review/release.json", rel)
+        srt = f"1\n00:00:01,000 --> 00:00:02,500\nSaid in {slug}.\n"
+        self.client.put_bytes(f"episodes/{slug}/review/captions.srt", srt.encode(), "text/plain")
+        return doc
+
+    def sign(self, g, slug, rnd=1):
+        """The guest's approval of the round in hand of one episode."""
+        form = {
+            "slug": slug,
+            "round": str(rnd),
+            "name": g["name"],
+            "agree": "yes",
+            "use-1": "yes",
+            "signature": "data:image/png;base64," + base64.b64encode(test_png()).decode(),
+        }
+        return self.review.approve(self.conn, g, form, "203.0.113.9", "a phone")[0]
+
+    def hosts_approve(self, g, slug):
+        for host in ("James", "Abrar"):
+            self.review.approve_as_host(
+                self.conn, g, slug, host, f"{host.lower()}@agentsee.work", "203.0.113.1", "a desk"
+            )
+
+    def gate(self, g, slug):
+        """What `episode.py approve` and `stage` read and decide on the workstation: the guests' records, why
+        they would refuse (nothing, when they would not), and the guest as approve writes them into the
+        approved record, which is what the arrival is given."""
+        cfg = {"slug": slug, "guests": [g["id"]]}
+        found = self.stage.guests_of(cfg, self.s3, "archive-test")
+        hosts = self.stage.hosts_of(cfg, self.s3, "archive-test")
+        why = self.stage.unapproved(found, self.root / "episodes" / slug, cfg, hosts)
+        one = found[0]
+        approved = {
+            "id": one["id"],
+            "name": one["name"],
+            "approval": one["approval_key"],
+            "sha256": one["approval_sha256"],
+            "at": (one["approval"] or {}).get("at"),
+            "round": ((one["approval"] or {}).get("review") or {}).get("round"),
+        }
+        return one, why, approved
+
+    def arrives(self, slug, number, approved, at="2026-12-30T10:00:00"):
+        """The episode approved and staged with this guest's approval, and the engine's look at the archive:
+        the state it came to, and why."""
+        c, sha = self.conn, lambda b: hashlib.sha256(b).hexdigest()  # noqa: E731
+        release = (dt.date.today() + dt.timedelta(days=10 + number)).isoformat()
+        r = json.loads(json.dumps(self.release))
+        r["slug"] = slug
+        r["episode"].update(
+            number=str(number),
+            title=f"Episode {number}",
+            slug=slug,
+            guid=f"g-{slug}",
+            date=release,
+            release=release,
+            url=f"https://agentsee.work/podcast/{slug}/",
+            media_url=f"https://media.agentsee.work/podcast/{slug}/",
+            approved={"by": "Tester", "at": at, "release": release, "number": str(number), "guests": [approved]},
+        )
+        after = (dt.date.fromisoformat(release) + dt.timedelta(days=1)).isoformat()
+        r["plan"] = [
+            {"asset": "episode", "day": 0, "date": release},
+            {"asset": "clip:01-the-point", "day": 1, "date": after},
+        ]
+        raw = json.dumps(r).encode()
+        staged = {
+            "slug": slug,
+            "at": at,
+            "approved": {},
+            "media": {},
+            "archive": {f"episodes/{slug}/out/release.json": {"sha256": sha(raw), "state": "uploaded"}},
+        }
+        self.client.put_bytes(f"episodes/{slug}/out/release.json", raw, "application/json")
+        self.client.put_bytes(f"episodes/{slug}/out/staged.json", json.dumps(staged).encode(), "application/json")
+        found = self.arrive.look(c, self.client, "tester", lambda link, value: None, self.menv, log=lambda s: None)
+        res = {x["slug"]: x for x in found["results"]}.get(slug) or {}
+        return res.get("state"), res.get("why")
+
+    def cli(self, *args):
+        """engine.py as the box runs it, in a fresh interpreter, on this ledger and the fake archive: what it
+        printed, by line."""
+        entry = pathlib.Path(__file__).resolve().parent / "engine.py"
+        env = {
+            **os.environ,
+            "R2_ACCOUNT_ID": "acct",
+            "R2_ARCHIVE_BUCKET": "archive-test",
+            "AWS_ACCESS_KEY_ID": "AKID",
+            "AWS_SECRET_ACCESS_KEY": "secret",
+            "R2_ENDPOINT": self.client.endpoint,
+        }
+        r = subprocess.run(
+            [sys.executable, str(entry), "--ledger", str(self.db), *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.splitlines()
+
+    def body_of(self, key):
+        return FakeR2.state["objects"][key]["body"]
+
+    # ── the ledger ──
+    def test_1_a_ledger_made_before_carries_its_reviews_over_by_itself(self):
+        """The engine starting on a ledger whose reviews are one to a guest: the rows are carried into
+        episode_review as they are and the old table goes, once; opening it again changes nothing. The same
+        happens for a ledger restored from an older snapshot, which is such a file. And for a deploy rolled
+        back: the engine from before makes its table again and fills it, and this code, started again,
+        carries what it wrote without writing over what episode_review holds, and drops the table again."""
+        review = self.review
+        path = self.root / "before.sqlite"
+        c = ledger.connect(path)
+        ada = guests.create(c, "Ada Lovelace", "ada@example.com", None, "tester")["id"]
+        alan = guests.create(c, "Alan Kay", "alan@example.com", None, "tester")["id"]
+        c.execute("DROP TABLE episode_review")  # back to the shape it had
+        c.execute(self.BEFORE)
+        rec, rel = json.dumps({"slug": "ep11", "round": 1}, sort_keys=True), json.dumps({"clips": []})
+        c.execute(
+            "INSERT INTO review (guest, slug, round, record, release, seen_at, fetched_at) VALUES (?,?,?,?,?,?,?)",
+            (ada, "ep11", 1, rec, rel, "2026-12-29T15:00:00+00:00", "2026-12-30T09:00:00+00:00"),
+        )
+        c.close()
+
+        def tables(c):
+            return {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+        def rekeyed(c):
+            return [json.loads(r[0]) for r in c.execute("SELECT detail FROM event WHERE what='ledger:reviews:rekeyed'")]
+
+        c = ledger.connect(path)  # the engine starting on it
+        self.addCleanup(c.close)
+        self.assertIn("episode_review", tables(c))
+        self.assertNotIn("review", tables(c), "the old table is gone, which is what makes it run once")
+        row = review.current(c, ada, "ep11")
+        self.assertEqual(
+            (row["guest"], row["slug"], row["round"], row["record"], row["release"], row["seen_at"], row["fetched_at"]),
+            (ada, "ep11", 1, rec, rel, "2026-12-29T15:00:00+00:00", "2026-12-30T09:00:00+00:00"),
+            "carried as it was: its round, its record, when it was first seen",
+        )
+        self.assertEqual(rekeyed(c), [{"carried": 1}])
+        pk = [r[1] for r in sorted(c.execute("PRAGMA table_info(episode_review)"), key=lambda r: r[5]) if r[5]]
+        self.assertEqual(pk, ["guest", "slug"], "a review is a guest's and an episode's")
+        c2 = ledger.connect(path)
+        self.addCleanup(c2.close)
+        self.assertEqual(rekeyed(c2), [{"carried": 1}], "opening it again carries nothing")
+        # a second episode for the same guest sits beside the first, which the old key refused
+        c.execute(
+            "INSERT INTO episode_review (guest, slug, round, record, seen_at, fetched_at) VALUES (?,?,?,?,?,?)",
+            (ada, "ep11-1", 1, "{}", ledger.now(), ledger.now()),
+        )
+        self.assertEqual([r["slug"] for r in review.of_guest(c, ada)], ["ep11", "ep11-1"])
+        # rolled back and forward: what this code holds stands, what the old engine saw meanwhile is carried
+        c.execute("UPDATE episode_review SET round=2 WHERE guest=? AND slug='ep11'", (ada,))
+        c.execute(self.BEFORE)
+        for gid, slug, rnd in ((ada, "ep11", 1), (alan, "ep12", 3)):
+            c.execute(
+                "INSERT INTO review (guest, slug, round, record, seen_at, fetched_at) VALUES (?,?,?,?,?,?)",
+                (gid, slug, rnd, "{}", ledger.now(), ledger.now()),
+            )
+        c3 = ledger.connect(path)
+        self.addCleanup(c3.close)
+        self.assertNotIn("review", tables(c3))
+        self.assertEqual(review.current(c3, ada, "ep11")["round"], 2, "not written over by an older row")
+        self.assertEqual(review.current(c3, alan, "ep12")["round"], 3)
+        self.assertEqual(rekeyed(c3), [{"carried": 1}, {"carried": 1}])
+        c3.execute("DELETE FROM guest WHERE id=?", (alan,))
+        self.assertEqual(review.of_guest(c3, alan), [], "a guest's reviews go with the guest")
+
+    # ── the old paths ──
+    def test_2_an_episode_approved_under_the_old_paths_still_stages_and_arrives(self):
+        """Records laid out as they were before AGE-166, one to a guest straight under guests/<id>/: the round
+        is read into the ledger from there; approve and stage on the workstation find the approval there and
+        are cleared; the arrival holds it against the ledger's and brings the episode in. Carried over
+        (`engine.py reviews --carry`), the copies are the same bytes, a second run changes nothing, and the
+        same approved record still stages and arrives."""
+        review, c, objs = self.review, self.conn, FakeR2.state["objects"]
+        g = self.guest("Grace Hopper")
+        gid = g["id"]
+        self.put_round(g, "old-ep", old=True)
+        rows = review.fetch(c, g)
+        self.assertEqual([(r["slug"], r["round"]) for r in rows], [("old-ep", 1)], "read from guests/<id>/review.json")
+        review.add_note(c, g, "old-ep", "Lovely.", "0:10")
+        a = self.sign(g, "old-ep")
+        self.hosts_approve(g, "old-ep")
+        # what the engine wrote then sat one to a guest: put it back there, as the archive holds such a guest's
+        new = {n: review.key(gid, "old-ep", n) for n in ("approval.json", "approval.html", "notes.json")}
+        old = {n: review.old_key(gid, n) for n in new}
+        for n in new:
+            objs[old[n]] = objs.pop(new[n])
+        self.assertEqual(self.client.list(f"guests/{gid}/episodes/")[0], [], "nothing under the episode's folder")
+        signed = objs[old["approval.json"]]["body"]
+
+        one, why, approved = self.gate(g, "old-ep")
+        self.assertEqual(why, [], "approve and stage are cleared by the records where they were")
+        self.assertEqual(
+            (one["approval_key"], one["approval_sha256"], one["approval"]["review"]["slug"]),
+            (old["approval.json"], hashlib.sha256(signed).hexdigest(), "old-ep"),
+        )
+        self.assertEqual([r["n"] for r in one["notes"]["rounds"]], [1])
+        self.assertEqual(approved["approval"], f"guests/{gid}/approval.json", "the record names where it was read")
+        self.arrive.check_guest(c, self.client, "old-ep", approved)  # no Verdict
+        self.assertEqual(self.arrives("old-ep", 61, approved), ("in", None), "it arrives")
+        self.assertEqual(ledger.episode(c, "old-ep")["number"], "61")
+
+        # an approval of another episode, sitting where there was one to a guest, is none of this one's
+        self.episode("another-ep")
+        _, why, _ = self.gate(g, "another-ep")
+        self.assertEqual(
+            why,
+            [
+                f"Grace Hopper ({gid}) has not approved: no guests/{gid}/episodes/another-ep/approval.json in the archive"
+            ],
+        )
+
+        # carried over: a dry run says what it would do and writes nothing; then the copies, the same bytes
+        before = set(objs)
+        said = self.cli("reviews")  # the command a host runs on the box: what the ledger holds
+        mine = next(ln for ln in said if gid in ln)
+        self.assertRegex(
+            mine, rf"^  {gid}  Grace Hopper +old-ep +round 1  seen \S+  approved \S+ +hosts: James, Abrar$"
+        )
+        self.assertRegex(said[-1], r"^\d+ review\(s\), one to a guest and an episode$")
+        said = self.cli("reviews", "--carry", "--dry-run")
+        self.assertIn(f"  guests/{gid}/approval.json -> {new['approval.json']}: would be copied (round 1)", said)
+        self.assertRegex(
+            said[-1],
+            r"^\d+ would be copied, \d+ already there, 0 left alone; the old files stay where they were; "
+            r"dry run, nothing written$",
+        )
+        self.assertEqual(set(objs), before, "the command's dry run writes nothing")
+        lines, n = review.carry(c, dry_run=True)
+        mine = [ln for ln in lines if gid in ln]
+        self.assertEqual(set(objs), before, "a dry run writes nothing")
+        self.assertEqual(len(mine), 4)
+        self.assertIn(f"  guests/{gid}/approval.json -> {new['approval.json']}: would be copied (round 1)", mine)
+        lines, n = review.carry(c)
+        self.assertGreaterEqual(n["copied"], 4)
+        for name in ("approval.json", "approval.html"):
+            self.assertEqual(objs[new[name]]["body"], objs[old[name]]["body"], f"{name}: the same bytes")
+        self.assertEqual(objs[old["approval.json"]]["body"], signed, "the old file stays, as it was")
+        self.assertEqual(
+            objs[review.key(gid, "old-ep", "review.json")]["body"], objs[f"guests/{gid}/review.json"]["body"]
+        )
+        notes = json.loads(objs[new["notes.json"]]["body"])
+        self.assertEqual((notes["guest"], notes["slug"], [r["n"] for r in notes["rounds"]]), (gid, "old-ep", [1]))
+        said = self.cli("reviews", "--carry")  # the command again, after the carry: nothing left to do
+        self.assertRegex(said[-1], r"^0 copied, \d+ already there, 0 left alone; the old files stay where they were$")
+        again, n2 = review.carry(c)
+        self.assertEqual((n2["copied"], n2["left"]), (0, 0), "a second run changes nothing")
+        self.assertTrue(all("already there" in ln for ln in again if gid in ln))
+        self.assertEqual(
+            json.loads(c.execute("SELECT detail FROM event WHERE what='review:carried'").fetchone()[0])["copied"],
+            n["copied"],
+        )
+        one, why, moved = self.gate(g, "old-ep")
+        self.assertEqual(
+            (why, one["approval_key"], one["approval_sha256"]), ([], new["approval.json"], approved["sha256"])
+        )
+        self.arrive.check_guest(c, self.client, "old-ep", approved)  # approved before the carry, checked after
+        self.arrive.check_guest(c, self.client, "old-ep", moved)
+        self.assertEqual(self.arrives("old-ep", 61, moved, at="2026-12-31T10:00:00"), ("in", None), "and again")
+        self.assertEqual(review.fetch(c, g)[0]["round"], 1, "the round is the same one from either place")
+        self.assertEqual(a["id"], review.approval(c, gid, slug="old-ep")["id"])
+        # a folder that holds another record is left alone, and the carry says so
+        objs[new["approval.json"]]["body"] = b'{"another": true}'
+        lines, n3 = review.carry(c)
+        self.assertEqual(n3["left"], 1)
+        self.assertIn(
+            f"  guests/{gid}/approval.json -> {new['approval.json']}: left alone: the episode's folder holds "
+            "another, which stands",
+            lines,
+        )
+        objs[new["approval.json"]]["body"] = signed
+
+    # ── two at once ──
+    def test_3_two_episodes_under_review_for_one_guest_leave_each_other_alone(self):
+        """The failure this was built for: a guest's first episode approved and waiting to arrive, and a second
+        sent for review. Each has its own round, notes, approval and hosts' approvals; the second is announced
+        by itself; approving it changes no byte of the first's approval; and the first still arrives, after
+        the second was sent for review, after it was approved, and after it went to another round."""
+        review, c, objs = self.review, self.conn, FakeR2.state["objects"]
+        g = self.guest("Katherine Johnson")
+        gid = g["id"]
+        self.put_round(g, "ep40-1", title="Orbits, part one")
+        sent = len(FakeSMTP.sent)
+        found = guests.rounds(c)
+        self.assertEqual(found.get("error"), None)
+        self.assertIn("Katherine Johnson", found["told"])
+        to_guest = next(m for m in FakeSMTP.sent[sent:] if m["To"] == "katherine@example.com")
+        self.assertIn(f"\n    https://{guests.HOST}/review\n", to_guest.get_content(), "one review: the address it had")
+        review.add_note(c, g, "ep40-1", "The first one is right.", "")
+        first = self.sign(g, "ep40-1")
+        self.hosts_approve(g, "ep40-1")
+        one, why, approved = self.gate(g, "ep40-1")
+        self.assertEqual((why, one["approval_key"]), ([], f"guests/{gid}/episodes/ep40-1/approval.json"))
+        signed = self.body_of(one["approval_key"])
+
+        # the second is sent for review before the first has arrived
+        self.put_round(g, "ep40-2", title="Orbits, part two")
+        sent = len(FakeSMTP.sent)
+        found = guests.rounds(c)
+        self.assertEqual((found["rounds"], found["told"]), (1, ["Katherine Johnson"]), "only the new one waits")
+        mails = [m for m in FakeSMTP.sent[sent:] if m["To"] == "katherine@example.com"]
+        self.assertEqual(len(mails), 1)
+        self.assertIn("Orbits, part two", mails[0].get_content().replace("\n", " "))
+        self.assertIn(
+            f"\n    https://{guests.HOST}/review?e=ep40-2\n", mails[0].get_content(), "which one, now there are two"
+        )
+        to_hosts = FakeSMTP.sent[-1].get_content()
+        self.assertIn(f"/guests/{gid}/review?e=ep40-2", to_hosts)
+        self.assertEqual(guests.rounds(c)["told"], [], "said once")
+        self.assertEqual([(r["slug"], r["round"]) for r in review.of_guest(c, gid)], [("ep40-1", 1), ("ep40-2", 1)])
+        self.assertEqual([r["slug"] for r in review.waiting(c, gid)], ["ep40-2"])
+        self.assertEqual(review.address(c, gid, "ep40-2"), "/review?e=ep40-2")
+        self.assertEqual(
+            review.address(c, gid, "ep40-2", host=True, anchor="notes"), f"/guests/{gid}/review?e=ep40-2#notes"
+        )
+        self.assertIsNone(review.the_one(c, gid), "two to choose from, and none named")
+        self.arrive.check_guest(c, self.client, "ep40-1", approved)  # the first is not blocked
+        self.assertEqual(self.gate(g, "ep40-1")[1], [], "nor on the workstation")
+        self.assertEqual(self.arrives("ep40-1", 62, approved), ("in", None), "the first arrives")
+
+        # the second has its own notes, approval and hosts; none of it touches the first's
+        with self.assertRaisesRegex(review.ReviewError, "Say which episode the note is about"):
+            review.add_note(c, g, None, "Which?", "")
+        with self.assertRaisesRegex(review.ReviewError, "Say which episode you approve"):
+            review.approve(c, g, {"round": "1", "name": g["name"], "agree": "yes"}, "203.0.113.9", "a phone")
+        review.add_note(c, g, "ep40-2", "Trim the ending.", "1:05")
+        n1 = json.loads(self.body_of(review.key(gid, "ep40-1", "notes.json")))
+        n2 = json.loads(self.body_of(review.key(gid, "ep40-2", "notes.json")))
+        self.assertEqual([x["text"] for r in n1["rounds"] for x in r["notes"]], ["The first one is right."])
+        self.assertEqual([x["text"] for r in n2["rounds"] for x in r["notes"]], ["Trim the ending."])
+        self.assertEqual(
+            self.gate(g, "ep40-2")[1],
+            [
+                "James has not approved round 1 on the engine (episodes/ep40-2/review/hosts.json)",
+                "Abrar has not approved round 1 on the engine (episodes/ep40-2/review/hosts.json)",
+                f"Katherine Johnson ({gid}) has not approved: no guests/{gid}/episodes/ep40-2/approval.json in the archive",
+            ],
+            "the second is nobody's yet, whatever the first has",
+        )
+        second = self.sign(g, "ep40-2")
+        self.assertEqual(
+            self.body_of(one["approval_key"]), signed, "approving the second changes no byte of the first's"
+        )
+        self.assertEqual(
+            [(x["slug"], x["round"]) for x in c.execute("SELECT * FROM approval WHERE guest=? ORDER BY id", (gid,))],
+            [("ep40-1", 1), ("ep40-2", 1)],
+        )
+        self.assertEqual(
+            (review.approval(c, gid, slug="ep40-1")["id"], review.approval(c, gid, slug="ep40-2")["id"]),
+            (first["id"], second["id"]),
+        )
+        self.assertNotIn("episodes/ep40-2/review/hosts.json", objs, "the hosts approved the first, not the second")
+        self.assertIn("James has not approved round 1", " ".join(self.gate(g, "ep40-2")[1]))
+        self.hosts_approve(g, "ep40-2")
+        two, why, approved2 = self.gate(g, "ep40-2")
+        self.assertEqual((why, two["approval_key"]), ([], f"guests/{gid}/episodes/ep40-2/approval.json"))
+        self.assertNotEqual(approved2["sha256"], approved["sha256"])
+        self.assertEqual([r["n"] for r in two["notes"]["rounds"]], [1])
+        self.assertEqual(
+            self.office.seed_removals(self.root / "episodes" / "ep40-2", [two]), [], "no cut confirmed, none seeded"
+        )
+        self.arrive.check_guest(c, self.client, "ep40-1", approved)  # still
+        self.assertEqual(self.arrives("ep40-1", 62, approved, at="2026-12-31T09:00:00"), ("in", None))
+        with self.assertRaisesRegex(self.arrive.Verdict, "not the one the episode was approved with"):
+            self.arrive.check_guest(c, self.client, "ep40-1", approved2)  # one episode's is not another's
+
+        # the second goes to another round: it asks again, and the first is as it was
+        self.put_round(g, "ep40-2", rnd=2, title="Orbits, part two")
+        self.assertEqual(guests.rounds(c)["rounds"], 1)
+        self.assertEqual([(r["slug"], r["round"]) for r in review.of_guest(c, gid)], [("ep40-1", 1), ("ep40-2", 2)])
+        self.arrive.check_guest(c, self.client, "ep40-1", approved)
+        with self.assertRaisesRegex(self.arrive.Verdict, "approved round 1, and the review is at round 2 now"):
+            self.arrive.check_guest(c, self.client, "ep40-2", approved2)
+        self.assertEqual(self.arrives("ep40-1", 62, approved, at="2026-12-31T11:00:00"), ("in", None))
+        state, why = self.arrives("ep40-2", 63, approved2)
+        self.assertEqual(state, "refused")
+        self.assertIn("the review is at round 2 now", why)
+        self.assertEqual([r["guest"] for r in review.of_episode(c, "ep40-2")], [gid])
+
+    # ── the office ──
+    def test_4_the_office_with_one_review_is_as_it_was_and_with_two_lists_both(self):
+        """Through the two hosts' pages: a guest with one review gets the round at /review, as before; with two
+        they get the list, each with its way in, and each round at its own address; a note and an approval
+        name their episode and come back to it; the step on the office and the reminder count what waits; and
+        the hosts' page for the guest does the same."""
+        review, progress, c = self.review, self.progress, self.conn
+        web.STATE["ledger"] = str(self.db)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), web.App)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        SEE = guests.HOST
+
+        def req(method, path, data=None, host=None, cookies=None, headers=None):
+            hdr = dict(headers or {})
+            if host:
+                hdr["Host"] = host
+            if cookies:
+                hdr["Cookie"] = "; ".join(f"{k}={v}" for k, v in cookies.items())
+            body = urllib.parse.urlencode(data).encode() if data is not None else None
+            r = urllib.request.Request(base + path, data=body, method=method, headers=hdr)
+            try:
+                with urllib.request.build_opener(NoRedirect).open(r, timeout=10) as resp:
+                    return resp.status, resp.headers, resp.read().decode(errors="replace")
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, e.headers, e.read().decode(errors="replace")
+
+        g = self.guest("Mary Jackson")
+        gid = g["id"]
+        sid = guests.start_session(c, gid, "mary@example.com", "127.0.0.1", "test")
+        mary = {guests.SESSION_COOKIE: guests.session_cookie(sid)}
+        png = "data:image/png;base64," + base64.b64encode(test_png()).decode()
+
+        # ── one review: the page, the office and the strip as they have always been ──
+        self.put_round(g, "ep50-1", title="Wind tunnels, part one")
+        st, h, body = req("GET", "/review", host=SEE, cookies=mary)
+        self.assertEqual(st, 200)
+        for s in (
+            "<h1>Wind tunnels, part one</h1>",
+            'id="watch"',
+            'id="notes"',
+            'id="approve"',
+            '<input type="hidden" name="slug" value="ep50-1">',
+            'action="/review/note"',
+        ):
+            self.assertIn(s, body, s)
+        self.assertNotIn("Your episodes", body)
+        self.assertIn('src="/review/captions.vtt?e=ep50-1&amp;r=1">', body)
+        st, h, vtt = req("GET", "/review/captions.vtt", host=SEE, cookies=mary)
+        self.assertEqual((st, "Said in ep50-1." in vtt), (200, True), "an address that names no episode still plays")
+        self.assertNotIn("?e=", body.replace("captions.vtt?e=", ""), "no address on the page names the episode")
+        st, h, body = req("GET", "/review?e=ep99", host=SEE, cookies=mary)
+        self.assertEqual(st, 404)
+        self.assertIn("That episode is not here; this one is.", body)
+        self.assertIn("<h1>Wind tunnels, part one</h1>", body, "the one they have, not a list of one")
+        self.assertEqual(req("GET", "/review/captions.vtt?e=ep99", host=SEE, cookies=mary)[0], 404)
+        st, h, body = req("POST", "/review/note", {"slug": "ep99", "text": "For another.", "at": ""}, SEE, mary)
+        self.assertEqual(st, 400, "a form that names another episode is not applied to this one")
+        self.assertEqual(review.notes(c, gid), [])
+        body = req("GET", "/office", host=SEE, cookies=mary)[2]
+        self.assertIn("Round 1 is ready: the episode and the clips, to watch, note and approve", body)
+        self.assertIn('<a class="button signal" href="/review">Watch, note, approve</a>', body)
+        self.assertIn('Next: <a href="/review">watch the episode and approve it</a>.', body)
+        st, h, body = req("POST", "/review/note", {"text": "From a page made before.", "at": ""}, SEE, mary)
+        self.assertEqual((st, h["Location"]), (303, "/review#notes"), "a form that names no episode still lands")
+
+        # ── a second: /review lists both, and each has its own address ──
+        self.put_round(g, "ep50-2", title="Wind tunnels, part two")
+        st, h, body = req("GET", "/review", host=SEE, cookies=mary)
+        self.assertEqual(st, 200)
+        for s in (
+            "<h1>Your episodes</h1>",
+            "2 are here, and 2 wait for you.",
+            "<b>Wind tunnels, part one</b>",
+            "<b>Wind tunnels, part two</b>",
+            '<a class="button signal" href="/review?e=ep50-1">Watch, note, approve</a>',
+            '<a class="button signal" href="/review?e=ep50-2">Watch, note, approve</a>',
+            '<ol class="journey">',
+        ):
+            self.assertIn(s, body, s)
+        self.assertLess(body.index("part one"), body.index("part two"), "in the episodes' order")
+        self.assertNotIn('id="watch"', body, "the list, not a round")
+        st, h, body = req("GET", "/review?e=ep50-2", host=SEE, cookies=mary)
+        self.assertEqual(st, 200)
+        for s in (
+            "<h1>Wind tunnels, part two</h1>",
+            '<input type="hidden" name="slug" value="ep50-2">',
+            '<input type="hidden" name="e" value="ep50-2">',
+            "No notes yet on this round",
+        ):
+            self.assertIn(s, body, s)
+        self.assertNotIn("From a page made before.", body, "the other episode's note is not this one's")
+        self.assertIn('src="/review/captions.vtt?e=ep50-2&amp;r=1">', body)
+        st, h, vtt = req("GET", "/review/captions.vtt?e=ep50-2&r=1", host=SEE, cookies=mary)
+        self.assertEqual((st, "Said in ep50-2." in vtt), (200, True))
+        st, h, vtt = req("GET", "/review/captions.vtt?e=ep50-1&r=1", host=SEE, cookies=mary)
+        self.assertEqual((st, "Said in ep50-1." in vtt), (200, True))
+        st, h, body = req("GET", "/review?e=ep99", host=SEE, cookies=mary)
+        self.assertEqual(st, 404)
+        self.assertIn("That episode is not here; these are.", body)
+        self.assertIn("<h1>Your episodes</h1>", body)
+        body = req("GET", "/office", host=SEE, cookies=mary)[2]
+        self.assertIn("Two episodes are ready: each with its clips, to watch, note and approve", body)
+        self.assertIn('<a class="button signal" href="/review">Watch, note, approve</a>', body)
+        self.assertIn('Next: <a href="/review">watch the episodes and approve them</a>.', body)
+        w = progress.where(c, guests.guest(c, gid))
+        subject, text = self.remind.letter(c, guests.guest(c, gid), "review", w["next"]["since"], 1, w, SEE)
+        flat = " ".join(text.split())
+        self.assertIn("Two episodes of yours are ready, the first since", flat)
+        self.assertIn(f"https://{SEE}/review ", flat)
+
+        # ── a note and an approval name their episode, and come back to it ──
+        st, h, body = req("POST", "/review/note", {"text": "No episode named.", "at": ""}, SEE, mary)
+        self.assertEqual(st, 400)
+        self.assertIn("Say which episode the note is about", body)
+        self.assertIn("<h1>Your episodes</h1>", body, "and the list to choose from")
+        st, h, body = req(
+            "POST", "/review/note", {"slug": "ep50-2", "text": "Trim the start.", "at": "0:20"}, SEE, mary
+        )
+        self.assertEqual((st, h["Location"]), (303, "/review?e=ep50-2#notes"))
+        st, h, body = req(
+            "POST",
+            "/review/note",
+            {"slug": "ep50-2", "text": "And the end.", "at": ""},
+            SEE,
+            mary,
+            {"X-Office": "live"},
+        )
+        html = json.loads(body)["sections"][0]["html"]
+        self.assertIn("Trim the start.", html)
+        self.assertIn("And the end.", html)
+        self.assertNotIn("From a page made before.", html)
+        form = {
+            "slug": "ep50-1",
+            "round": "1",
+            "name": "Mary Jackson",
+            "signature": png,
+            "strokes": "1",
+            "agree": "yes",
+        }
+        st, h, body = req("POST", "/review/approve", {**form, "slug": ""}, SEE, mary)
+        self.assertEqual(st, 400)
+        self.assertIn("Say which episode you approve", body)
+        st, h, body = req("POST", "/review/approve", form, SEE, mary, {"X-Office": "live"})
+        self.assertEqual((st, json.loads(body)["go"]), (200, "/review?e=ep50-1#approve"))
+        self.assertIsNotNone(review.approval(c, gid, review.current(c, gid, "ep50-1")))
+        self.assertIsNone(review.approval(c, gid, review.current(c, gid, "ep50-2")), "approving one is not the other")
+        body = req("GET", "/review?e=ep50-2", host=SEE, cookies=mary)[2]
+        self.assertIn("<canvas", body, "the second still asks")
+        self.assertNotIn(
+            "so it asks for your approval again", body, "the other episode's approval is not an earlier round"
+        )
+        body = req("GET", "/review?e=ep50-1", host=SEE, cookies=mary)[2]
+        self.assertIn('<a href="/review/approval.html?e=ep50-1">Your copy</a>', body)
+        st, h, copy = req("GET", "/review/approval.html?e=ep50-1", host=SEE, cookies=mary)
+        self.assertEqual(st, 200)
+        self.assertIn("Wind tunnels, part one", copy)
+        self.assertIn(f"guests/{gid}/episodes/ep50-1/approval.json and .html", copy)
+        self.assertEqual(
+            req("GET", "/review/approval.html?e=ep50-2", host=SEE, cookies=mary)[0], 303, "none of that one"
+        )
+        st, h, body = req("GET", "/review", host=SEE, cookies=mary)
+        for s in (
+            "2 are here, and one waits for you.",
+            '<li data-state="done"><p class="head"><span class="dot" aria-hidden="true">&#10003;</span>'
+            "<b>Wind tunnels, part one</b></p><p>Round 1 approved ",
+            '<a href="/review?e=ep50-1">The episode, and your approval</a>',
+            '<li data-state="current" data-next><p class="head"><span class="dot" aria-hidden="true">2</span>'
+            "<b>Wind tunnels, part two</b></p>",
+        ):
+            self.assertIn(s, body, s)
+        body = req("GET", "/office", host=SEE, cookies=mary)[2]
+        self.assertIn("Round 1 of “Wind tunnels, part two” is ready: the episode and the clips", body)
+        self.assertIn('<a class="button signal" href="/review?e=ep50-2">Watch, note, approve</a>', body)
+        w = progress.where(c, guests.guest(c, gid))
+        subject, text = self.remind.letter(c, guests.guest(c, gid), "review", w["next"]["since"], 1, w, SEE)
+        self.assertIn("Round 1 of your episode has been ready since", " ".join(text.split()))
+        self.assertIn(f"\n    https://{SEE}/review?e=ep50-2\n", text)
+
+        # ── the hosts' side: the list, each round's page, and an approval that names its episode ──
+        st, h, body = req("GET", f"/guests/{gid}/review")
+        self.assertEqual(st, 200)
+        for s in (
+            "Mary Jackson: 2 episodes",
+            f'<a href="/guests/{gid}/review?e=ep50-1">Wind tunnels, part one</a>',
+            f'<a href="/guests/{gid}/review?e=ep50-2">Wind tunnels, part two</a>',
+            "not approved yet",
+            "waiting for James, Abrar",
+        ):
+            self.assertIn(s, body, s)
+        st, h, body = req("GET", f"/guests/{gid}/review?e=ep50-2")
+        self.assertEqual(st, 200)
+        self.assertIn("Approve round 1 as James", body)
+        self.assertIn('<input type="hidden" name="slug" value="ep50-2">', body)
+        self.assertIn(f'src="/guests/{gid}/review/captions.vtt?e=ep50-2&amp;r=1">', body)
+        st, h, vtt = req("GET", f"/guests/{gid}/review/captions.vtt?e=ep50-2&r=1")
+        self.assertEqual((st, "Said in ep50-2." in vtt), (200, True), "that episode's captions")
+        self.assertEqual(req("GET", f"/guests/{gid}/review/captions.vtt")[0], 404, "two, and none named")
+        st, h, body = req("POST", f"/guests/{gid}/review/approve", {"_t": web.CSRF})
+        self.assertIn("msg=Say+which+episode+you+approve", h["Location"])
+        st, h, body = req("POST", f"/guests/{gid}/review/approve", {"_t": web.CSRF, "slug": "ep50-2"})
+        self.assertEqual((st, h["Location"]), (303, f"/guests/{gid}/review?e=ep50-2#approve"))
+        st, h, body = req("POST", f"/guests/{gid}/review/approve", {"_t": web.CSRF, "slug": "ep50-2"})
+        self.assertEqual(
+            h["Location"], f"/guests/{gid}/review?e=ep50-2&msg=You+approved+round+1+already", "back to that round"
+        )
+        self.assertEqual(
+            [r["host"] for r in review.host_approvals(c, gid, review.current(c, gid, "ep50-2"))], ["James"]
+        )
+        self.assertEqual(review.host_approvals(c, gid, review.current(c, gid, "ep50-1")), [])
+        st, h, body = req(
+            "POST", f"/guests/{gid}/review/note", {"_t": web.CSRF, "slug": "ep50-1", "text": "A host's, on the first."}
+        )
+        self.assertEqual(h["Location"], f"/guests/{gid}/review?e=ep50-1#notes")
+        body = req("GET", f"/guests/{gid}")[2]
+        self.assertIn("ep50-1 round 1, seen", body)
+        self.assertIn("<br>ep50-2 round 1, seen", body)
+        self.assertIn(f'<a href="/guests/{gid}/review?e=ep50-2">Watch, note, approve</a>', body)
+        self.assertIn(
+            f"guests/{gid}/episodes/ep50-2/notes.json, approval.json; episodes/ep50-2/review/hosts.json", body
+        )
+
+        # ── both approved: the step is done, and the list says so ──
+        st, h, body = req("POST", "/review/approve", {**form, "slug": "ep50-2"}, SEE, mary)
+        self.assertEqual((st, h["Location"]), (303, "/review?e=ep50-2#approve"))
+        body = req("GET", "/office", host=SEE, cookies=mary)[2]
+        self.assertIn("Two episodes approved, the last on ", body)
+        self.assertIn("All done: James and Abrar take it from here", body)
+        body = req("GET", "/review", host=SEE, cookies=mary)[2]
+        self.assertIn("2 are here, and you have approved each.", body)
+        self.assertNotIn("data-next", body)
+        self.assertIsNone(self.remind.stage(c, guests.guest(c, gid)), "nothing is theirs to do, so no reminder")
+
+
 class SeymourTest(unittest.TestCase):
     """A Seymour of their own (AGE-159), on a ledger of its own: one owner to a pose or chain and one to a
     person, by the table; the reserved ones refused; a swap that frees what was left; a host's own, with no
@@ -7744,7 +8545,8 @@ class SeymourTest(unittest.TestCase):
     def round(c, gid, slug):
         doc = {"slug": slug, "round": 1, "at": "2026-11-24T10:00:00", "title": f"An episode ({slug})", "files": {}}
         c.execute(
-            "INSERT INTO review (guest, slug, round, record, release, seen_at, fetched_at) VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO episode_review (guest, slug, round, record, release, seen_at, fetched_at) "
+            "VALUES (?,?,?,?,?,?,?)",
             (gid, slug, 1, json.dumps(doc, sort_keys=True), json.dumps({"clips": []}), ledger.now(), ledger.now()),
         )
 
@@ -7943,7 +8745,7 @@ class SeymourTest(unittest.TestCase):
 
         sy, c = self.seymour, self.conn
         g = self.g("Besar")
-        row = review.current(c, g["id"])
+        row = review.current(c, g["id"], "besar-ep")
         form = {
             "round": "1",
             "name": "Besar Krasniqi",
@@ -7951,20 +8753,21 @@ class SeymourTest(unittest.TestCase):
             "signature": "data:image/png;base64," + base64.b64encode(test_png()).decode(),
         }
         review.approve(c, g, form, "203.0.113.9", "a phone")
-        doc = self.stored(f"guests/{g['id']}/approval.json")
+        akey = f"guests/{g['id']}/episodes/besar-ep/approval.json"
+        doc = self.stored(akey)
         self.assertEqual(
             (doc["seymour"]["kind"], doc["seymour"]["name"], doc["seymour"]["how"]), ("chain", "eyeroll", "claimed")
         )
         self.assertIn("Seymour</td><td>the chain eyeroll, theirs since", review.approval(c, g["id"], row)["html"])
-        before = FakeR2.state["objects"][f"guests/{g['id']}/approval.json"]["body"]
+        before = FakeR2.state["objects"][akey]["body"]
         sy.take(c, "chain", "doubletake", "besar@example.com", guest=g)
-        self.assertEqual(FakeR2.state["objects"][f"guests/{g['id']}/approval.json"]["body"], before)
+        self.assertEqual(FakeR2.state["objects"][akey]["body"], before)
         self.assertEqual(self.stored(f"guests/{g['id']}/claim.json")["name"], "doubletake")
         # a guest who approves without one: the record says none
         ada = self.g("Ada")
         sy.release(c, "pose", "wry", "james@agentsee.work")
         review.approve(c, ada, {**form, "name": "Ada Lovelace"}, "203.0.113.9", "a phone")
-        self.assertIsNone(self.stored(f"guests/{ada['id']}/approval.json")["seymour"])
+        self.assertIsNone(self.stored(f"guests/{ada['id']}/episodes/ada-ep/approval.json")["seymour"])
         sy.take(c, "pose", "wry", "ada@example.com", guest=ada)
 
     def test_6_pages(self):

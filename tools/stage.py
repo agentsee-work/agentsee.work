@@ -29,7 +29,8 @@ the engine is down: it needs the podcast token and a person at the screen.
            episodes/<slug>/review/**        the render a guest reviews, unnumbered; review.json
                                             says which round it is and what changed
            episodes/<slug>/out/**           the approved episode: everything but the wav and the variants
-           guests/<id>/review.json          the same round, where the office finds it for the guest
+           guests/<id>/episodes/<slug>/review.json   the same round, where the office finds it for the
+                                            guest; their notes.json and approval.json come back beside it
   media    podcast/<slug>/episode.mp3, episode-art.*, thumbnail.png,
            transcript.vtt, transcript.json, captions.srt, chapters.json,
            clips/*.{mp4,png,vtt}
@@ -224,11 +225,37 @@ def put_json(s3, bucket, key, doc):
     )
 
 
+def guest_key(gid, slug, name):
+    """A guest's record of one episode in the archive (AGE-166): review.json, notes.json, approval.json."""
+    return f"guests/{gid}/episodes/{slug}/{name}"
+
+
+def guest_record(s3, bucket, gid, slug, name):
+    """A guest's record of this episode, as (document, SHA-256 of its bytes, the key it was read from): from
+    the episode's own folder, or from `guests/<id>/<name>`, where there was one to a guest before AGE-166
+    and where one from then still is until it is carried over. The old one counts only for the episode it
+    is about: an approval of another episode is none of this one, and of the notes only this episode's
+    rounds are kept. (None, None, the episode's key) when there is neither."""
+    key = guest_key(gid, slug, name)
+    doc, sha = get_json(s3, bucket, key)
+    if doc is not None:
+        return doc, sha, key
+    old = f"guests/{gid}/{name}"
+    doc, sha = get_json(s3, bucket, old)
+    if doc is None:
+        return None, None, key
+    if name == "approval.json":
+        return (doc, sha, old) if (doc.get("review") or {}).get("slug") == slug else (None, None, key)
+    rounds = [r for r in doc.get("rounds") or [] if r.get("slug", slug) == slug]
+    return {**doc, "slug": slug, "rounds": rounds}, sha, old
+
+
 def guests_of(cfg, s3, bucket):
     """The office's record of each guest episode.json names (their ids on the engine's Guests
-    screen): the guest as they want to be shown, their review notes and their approval, if those
-    exist, with the hash of the approval's bytes so a later change is seen; and the pose or chain of
-    Seymour's they hold (claim.json, AGE-159), when they hold one."""
+    screen): the guest as they want to be shown, their review notes on this episode and their
+    approval of it, if those exist, with the key the approval was read from and the hash of its
+    bytes so a later change is seen; and the pose or chain of Seymour's they hold (claim.json,
+    AGE-159), when they hold one."""
     out = []
     for gid in cfg.get("guests") or []:
         g, _ = get_json(s3, bucket, f"guests/{gid}/guest.json")
@@ -236,8 +263,8 @@ def guests_of(cfg, s3, bucket):
             die(
                 f"guest {gid} is not in the archive (guests/{gid}/guest.json): the ids are on the engine's Guests screen"
             )
-        approval, sha = get_json(s3, bucket, f"guests/{gid}/approval.json")
-        notes, _ = get_json(s3, bucket, f"guests/{gid}/notes.json")
+        approval, sha, key = guest_record(s3, bucket, gid, cfg["slug"], "approval.json")
+        notes, _, _ = guest_record(s3, bucket, gid, cfg["slug"], "notes.json")
         claim, _ = get_json(s3, bucket, f"guests/{gid}/claim.json")
         out.append(
             {
@@ -245,6 +272,7 @@ def guests_of(cfg, s3, bucket):
                 "name": g.get("shown_name") or g.get("name"),
                 "guest": g,
                 "approval": approval,
+                "approval_key": key,
                 "approval_sha256": sha,
                 "notes": notes,
                 "claim": claim,
@@ -316,7 +344,8 @@ def unapproved(guests, d, cfg, hosts=None):
     for g in guests:
         a = g["approval"]
         if not a:
-            why.append(f"{g['name']} ({g['id']}) has not approved: no guests/{g['id']}/approval.json in the archive")
+            key = g.get("approval_key") or guest_key(g["id"], cfg["slug"], "approval.json")
+            why.append(f"{g['name']} ({g['id']}) has not approved: no {key} in the archive")
             continue
         got = (a.get("review") or {}).get("round")
         if rev is None:
@@ -608,8 +637,8 @@ def main():
             save_json(d / "rounds" / f"{review['round']}.json", edit)
         try:
             put_json(s3, buckets["archive"], f"episodes/{a.slug}/review/review.json", review)
-            for g in guests:
-                put_json(s3, buckets["archive"], f"guests/{g['id']}/review.json", review)
+            for g in guests:  # one to a guest and an episode, so a second episode replaces nothing (AGE-166)
+                put_json(s3, buckets["archive"], guest_key(g["id"], a.slug, "review.json"), review)
         except s3.exceptions.ClientError as e:
             die(refused(e, buckets, "the review record did not go up"))
         who = ", ".join(g["name"] for g in guests) or "no guest named in episode.json"

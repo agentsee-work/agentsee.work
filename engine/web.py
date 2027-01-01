@@ -980,11 +980,11 @@ class App(BaseHTTPRequestHandler):
                 g = guests.guest(c, m.group(1))
                 if not g:
                     return self.fail(404, "No such guest")
-                host = guests.host_name(self.who())
-                return self.html(*review.host_review_page(c, g, host, CSRF, q.get("msg")))
+                host = guests.host_name(self.who())  # one episode's (?e=), the guest's only one, or the list
+                return self.html(*review.host_review_page(c, g, host, CSRF, q.get("msg"), slug=q.get("e")))
             m = re.fullmatch(r"/guests/([0-9a-f]{8})/review/captions\.vtt", path)
             if m:  # the round's captions, for the player's track on a host's page
-                vtt = review.captions_vtt(review.current(c, m.group(1)))
+                vtt = review.captions_vtt(review.the_one(c, m.group(1), q.get("e")))
                 if not vtt:
                     return self.fail(404, "No captions for this round")
                 return self.send(200, vtt, "text/vtt; charset=utf-8", "private, no-store")
@@ -1113,31 +1113,36 @@ class App(BaseHTTPRequestHandler):
                     return self.fail(404, "No such guest")
                 host, what = guests.host_name(who), m.group(2)
                 ip, ua = guests.client_ip(self), self.headers.get("User-Agent", "")
+                slug = form.get("slug")  # the episode the form was on; a cut's note says its own
                 try:
                     if what == "note":
-                        told = review.add_note(c, g, form.get("text"), form.get("at"), by=host)
+                        told = review.add_note(c, g, slug, form.get("text"), form.get("at"), by=host)
                         guests.tell(c, g, "noted", who, **told)
                     elif what == "cut":
                         yes = form.get("answer") == "yes"
-                        guests.tell(c, g, "cut", who, **review.answer_cut(c, g, int(form.get("id") or 0), yes, by=host))
+                        told = review.answer_cut(c, g, int(form.get("id") or 0), yes, by=host)
+                        guests.tell(c, g, "cut", who, **told)
                     elif what == "force":  # their approval stands for the hosts', without the one away
-                        guests.tell(c, g, "host_approved", who, **review.force_as_host(c, g, host, who, ip))
+                        told = review.force_as_host(c, g, slug, host, who, ip)
+                        guests.tell(c, g, "host_approved", who, **told)
                     else:
-                        guests.tell(c, g, "host_approved", who, **review.approve_as_host(c, g, host, who, ip, ua))
+                        told = review.approve_as_host(c, g, slug, host, who, ip, ua)
+                        guests.tell(c, g, "host_approved", who, **told)
                 except review.ReviewError as e:
                     if guests.live(self):
                         return guests.answer(self, 400, ok=False, error=str(e))
-                    return self.redirect(f"/guests/{g['id']}/review?" + urllib.parse.urlencode({"msg": str(e)}))
+                    back = {"e": slug, "msg": str(e)} if slug and review.current(c, g["id"], slug) else {"msg": str(e)}
+                    return self.redirect(f"/guests/{g['id']}/review?" + urllib.parse.urlencode(back))
                 guests.mirror(c, g["id"])
                 sec = "approve" if what in ("approve", "force") else "notes"
                 if guests.live(self):
-                    row = review.current(c, g["id"])
+                    row = review.current(c, g["id"], told["slug"])
                     if sec == "approve":
                         html = review.hosts_body(c, g, row, host, CSRF)
                     else:
                         html = review.notes_body(c, g, row, review.said("Sent.") if what == "note" else "", host, CSRF)
                     return guests.answer(self, 200, ok=True, sections=[{"id": sec, "html": html}])
-                return self.redirect(f"/guests/{g['id']}/review#{sec}")
+                return self.redirect(review.address(c, g["id"], told["slug"], host=True, anchor=sec))
             m = re.fullmatch(
                 r"/episodes/(look|auto/on|auto/off)|/episodes/([a-z0-9-]{1,61})/(bring|aside|back|publish)", path
             )

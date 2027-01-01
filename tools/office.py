@@ -11,9 +11,13 @@ about a guest into the archive, read back on the workstation.
 Both wrap this in `op run` with tools/stage.env, as `stage` does, because
 the archive is where the office's records are, under guests/<id>/:
 guest.json (the guest, with the name as they want it shown, a line and a
-link), notes.json (their review notes, each cut confirmed as the words to
-remove), approval.json (their approval of a review round, signed) and
-claim.json (the pose or chain of Seymour's they hold, AGE-159).
+link) and claim.json (the pose or chain of Seymour's they hold, AGE-159);
+and, one to each episode under guests/<id>/episodes/<slug>/ (AGE-166),
+notes.json (their review notes on it, each cut confirmed as the words to
+remove) and approval.json (their approval of a review round of it,
+signed). An approval or notes from before then, when there was one to a
+guest straight under guests/<id>/, are read from there while the episode's
+folder has none (stage.guest_record).
 episode.json names an episode's guests by their ids on the engine's Guests
 screen ("guests": [...]); an episode that names none is the hosts' own
 and needs no record.
@@ -403,7 +407,7 @@ def approve_cmd(a, d, cfg, guests, s3, buckets):
             {
                 "id": g["id"],
                 "name": g["name"],
-                "approval": f"guests/{g['id']}/approval.json",
+                "approval": g["approval_key"],
                 "sha256": g["approval_sha256"],
                 "at": (g["approval"] or {}).get("at"),
                 "round": ((g["approval"] or {}).get("review") or {}).get("round"),
