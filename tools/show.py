@@ -407,7 +407,7 @@ body {{ display: grid; place-items: center; }}
 """
     part_html = ""
     if part:
-        k = _room(title, (19, 33), (110, 69, 18), 390)  # three lines of title, or two and a subtitle's one
+        k = _room(title, (19, 33), (110, 69, 18), 360)  # three lines of title, or two and a subtitle's one
         css += f"""
 .part {{ font-size: {round(84 * u)}px; font-weight: 600; line-height: 1; letter-spacing: -.02em;
          color: {{signal}}; margin-top: {round(10 * u)}px; }}
