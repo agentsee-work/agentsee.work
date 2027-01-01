@@ -25,6 +25,8 @@ the engine is down: it needs the podcast token and a person at the screen.
 
   archive  sources/<slug>/riverside-timeline.zip   the package, when it was a timeline
            sources/<slug>/tracks/<file>            each track as it came, when it was a folder of them
+                                            (a part's recording is its parent's: under the parent's slug,
+                                            sent once, by the first part staged)
            episodes/<slug>/edit/{episode,manifest,chapters,clips,removals,edl,words}.json
            episodes/<slug>/edit/seams.json, seams/<name>.{wav,mp4}   a part's seams, as they were laid
            episodes/<slug>/review/**        the render a guest reviews, unnumbered; review.json
@@ -49,6 +51,27 @@ where, and goes to the archive last (episodes/<slug>/out/staged.json), so
 the engine can ingest from there. Credentials come from tools/stage.env
 through `op run`; nothing is read from disk. office.py shares the
 connection and the guests' records.
+
+One recording in parts (AGE-164, AGE-168). An episode that has parts is the
+record of what was reviewed and is never staged or sent for review again;
+each part is staged as the episode it is. A part is held to more than any
+other episode: the slice proof is worked out again from the files on disk
+and held to the one its review round carried (split.gate); the guest's
+signature is over the review record on this machine, and an approval that
+stands on their approval of the whole recording cites it by archive key and
+hash, which is read and checked (`cited`); and no part is staged with a date
+or a number out of order with the parts either side (split.sequence). The
+recording is the parent's and goes to the archive once, under the parent's
+slug: the first part staged sends it and leaves `archived.json` in the
+parent's folder ({"slug", "source": {"at", "by", "files": {key: {"sha256",
+"bytes"}}}}); a part staged after that finds the record, asks the archive
+whether each object is there as recorded, and sends nothing. Every part's
+staged.json says where the recording is, under "source" ({"of", "by", "at",
+"files": {key: sha256}}). A part's guests are the ones its own episode.json
+names and the ones its recording's names (`guest_ids`): a part that names
+nobody is not the hosts' own while the recording has a guest (`unnamed`).
+`--no-source` leaves nothing out, for a part or any other episode: it only
+lets a staging go ahead when the recording is not on this machine to send.
 """
 
 import argparse
@@ -252,14 +275,42 @@ def guest_record(s3, bucket, gid, slug, name):
     return {**doc, "slug": slug, "rounds": rounds}, sha, old
 
 
-def guests_of(cfg, s3, bucket):
+def guest_ids(d, cfg):
+    """The guests an episode is held to, by their ids: the ones its episode.json names, and for one part
+    of a split recording the ones the recording's own episode.json names as well. A part is its
+    recording's guest's episode whatever its own file says, so a part that names nobody is not passed as
+    the hosts' own while the recording has a guest."""
+    ids = list(cfg.get("guests") or [])
+    part = cfg.get("split")
+    home = d.parent / part["of"] / "episode.json" if part else None
+    if home is not None and home.exists():
+        ids += [g for g in load_json(home).get("guests") or [] if g not in ids]
+    return ids
+
+
+def unnamed(guests, d, cfg):
+    """For a part: why a guest of the recording stands in the way by not being named in the part's own
+    episode.json, as lines. They were never asked about this part (a round goes to the guests the part
+    names), so whatever else is on record, the part is not theirs to have approved yet."""
+    part, mine = cfg.get("split"), cfg.get("guests") or []
+    return [
+        f"{g['name']} ({g['id']}) is a guest of {part['of']} ({part['of']}/episode.json) and {d.name}'s "
+        f'episode.json does not name them: add the id to its "guests", then `episode.py review {d.name}`, so '
+        "they are asked about this part"
+        for g in guests
+        if part and g["id"] not in mine
+    ]
+
+
+def guests_of(cfg, s3, bucket, ids=None):
     """The office's record of each guest episode.json names (their ids on the engine's Guests
-    screen): the guest as they want to be shown, their review notes on this episode and their
+    screen; `ids` when the caller has them from `guest_ids`, which adds a part's recording's): the
+    guest as they want to be shown, their review notes on this episode and their
     approval of it, if those exist, with the key the approval was read from and the hash of its
     bytes so a later change is seen; and the pose or chain of Seymour's they hold (claim.json,
     AGE-159), when they hold one."""
     out = []
-    for gid in cfg.get("guests") or []:
+    for gid in cfg.get("guests") or [] if ids is None else ids:
         g, _ = get_json(s3, bucket, f"guests/{gid}/guest.json")
         if not g:
             die(
@@ -317,11 +368,13 @@ def host_names():
     return list((load_json(p).get("hosts") or []) if p.exists() else [])
 
 
-def unapproved(guests, d, cfg, hosts=None):
+def unapproved(guests, d, cfg, hosts=None, fresh=False):
     """Why the office's records stand in the way, as lines; none when each guest has approved the
     round that went for review, each host has approved it on the engine (or one has, and went ahead
     without the others there), the edit is still that
-    round's, and the approval is the one approve recorded."""
+    round's, and the approval is the one approve recorded. `fresh` is `approve` itself asking: it reads
+    the archive as it is now and records what it finds, so an approval that changed since the last
+    `approve` is not in its way; that line is for `stage`, which must stage what was approved."""
     why = []
     if not guests:
         return why
@@ -361,8 +414,12 @@ def unapproved(guests, d, cfg, hosts=None):
                 "`episode.py review` and ask again"
             )
         r = recorded.get(g["id"])
+        if fresh:
+            continue
         if r and r.get("sha256") != g["approval_sha256"]:
             why.append(f"{g['name']}'s approval changed since approve read it: approve again")
+        elif r is None and cfg.get("split") and cfg.get("approved"):
+            why.append(f"{g['name']}'s approval is not among the ones approve recorded: approve again")
     if rev:
         for name in ("edl.json", "chapters.json"):
             p = d / name
@@ -376,26 +433,138 @@ def unapproved(guests, d, cfg, hosts=None):
     return why
 
 
-def plan(d, cfg, warn, review=False):
-    """Every object to put: (bucket, key, path, content type)."""
-    out = d / "out"
-    items = []
-    pkg = pathlib.Path(cfg.get("package") or "/nonexistent")
+def record_sha(doc):
+    """A review record's hash, as the engine takes it when a guest or a host signs one (engine/review.py)."""
+    return hashlib.sha256(json.dumps(doc, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def cited(guests, d, cfg, s3, bucket):
+    """For one part of a split recording: why a guest's approval does not cover the part as this machine has
+    it, as lines; none when each does, and none for an episode that is not a part.
+
+    The signature is over the part's review record, the one on this machine, with the slice proof in it.
+    The approval was made on the split's page, for this part of this recording. And where the guest was
+    shown the part as unchanged, so that it stands on their approval of the whole recording, that approval
+    is cited by archive key and by the hash of its bytes (engine/parts.py): the object is read, it is those
+    bytes, it is of the round the part was split from, and the record it signed is the parent's review
+    record on this machine, whose edit is the one the part was sliced from. A part reviewed in full stands
+    on its own signature and cites nothing."""
+    part = cfg.get("split")
+    if not part:
+        return []
+    rev, of, why = review_record(d), part["of"], []
+    was = d.parent / of / "out" / "review.json"
+    whole = load_json(was) if was.exists() else None
+    for g in guests:
+        a, who = g["approval"], g["name"]
+        if not a or rev is None or (a.get("review") or {}).get("round") != rev.get("round"):
+            continue  # unapproved() has said so
+        if (a.get("review") or {}).get("sha256") != record_sha(rev):
+            why.append(
+                f"{who} signed a record of round {rev.get('round')} of {d.name} that is not the one on this "
+                "machine (out/review.json): `episode.py review` and ask again"
+            )
+            continue
+        doc = a.get("split")
+        if not isinstance(doc, dict):
+            why.append(
+                f"{who}'s approval of {d.name} says nothing of the split: a part is approved on the split's "
+                "page, with the other parts"
+            )
+            continue
+        if (doc.get("of"), doc.get("part"), doc.get("parts")) != (of, part["part"], part["parts"]):
+            why.append(
+                f"{who}'s approval is of part {doc.get('part')} of {doc.get('parts')} of {doc.get('of')}, and "
+                f"{d.name} is part {part['part']} of {part['parts']} of {of}"
+            )
+            continue
+        if doc.get("shown") != "unchanged":
+            continue
+        n, cites = part.get("round"), doc.get("parent") or {}
+        on = f"{who}'s approval of {d.name} stands on their approval of round {n} of {of}"
+        key = cites.get("approval")
+        if ((rev.get("split") or {}).get("verdict")) != "slice":
+            why.append(f"{on}, and the review record of {d.name} does not say it is an unchanged slice of that round")
+        elif key not in (guest_key(g["id"], of, "approval.json"), f"guests/{g['id']}/approval.json"):
+            why.append(f"{on}, and cites no approval of theirs in the archive ({key!r})")
+        else:
+            theirs, sha = get_json(s3, bucket, key)
+            signed = ((theirs or {}).get("review") or {}).get("sha256")
+            if theirs is None:
+                why.append(f"{on}, and {key} is not in the archive")
+            elif sha != cites.get("sha256"):
+                why.append(f"{on}, and {key} in the archive is not the file their approval of the part cites")
+            elif ((theirs.get("review") or {}).get("slug"), (theirs.get("review") or {}).get("round")) != (of, n):
+                why.append(f"{on}, and {key} is an approval of something else")
+            elif signed != cites.get("review"):
+                why.append(f"{on}, and {key} is not of the review record their approval of the part names")
+            elif whole is None:
+                why.append(f"{on}, and {of} has no out/review.json on this machine to hold that approval to")
+            elif signed != record_sha(whole):
+                why.append(
+                    f"{on}, and what they signed then is not the review record of {of} on this machine "
+                    f"({of}/out/review.json)"
+                )
+            elif (whole.get("edit") or {}).get("edl.json") != part.get("edit"):
+                why.append(f"{on}, and that round was rendered from another edit than the one {d.name} was split from")
+    return why
+
+
+SOURCE_RECORD = "archived.json"  # in a parent's folder: its recording is in the archive, and which part sent it
+
+
+def source_items(d, cfg, warn):
+    """The recording as it goes to the archive, [(bucket, key, path, content type)], and the slug it is
+    kept under: the episode's own, or for a part of a split recording its parent's, whose recording it is
+    (the part's tracks are links into the parent's folder, and the package is named in the parent's
+    episode.json). So N parts name the same N objects, and the archive holds the recording once."""
+    part = cfg.get("split")
+    owner, package = cfg["slug"], cfg.get("package")
+    if part:
+        owner = part["of"]
+        home = d.parent / owner / "episode.json"
+        package = load_json(home).get("package") if home.exists() else None
+    pkg = pathlib.Path(package or "/nonexistent")
     manifest = load_json(d / "manifest.json") if (d / "manifest.json").exists() else {}
     tracks = [d / t for t in manifest.get("tracks") or []]
-    if review:
-        pass  # the source waits for the final
-    elif pkg.is_file():
-        items.append(("archive", f"sources/{cfg['slug']}/riverside-timeline.zip", pkg, "application/zip"))
+    items = []
+    if pkg.is_file():
+        items.append(("archive", f"sources/{owner}/riverside-timeline.zip", pkg, "application/zip"))
     elif tracks and all(t.is_file() for t in tracks):
         # a folder of tracks has no zip to keep; source/ holds each one as it came (ingest lists them)
         for t in tracks:
             ctype = MIME.get(
                 t.suffix.lower(), "audio/wav" if t.suffix.lower() == ".wav" else "application/octet-stream"
             )
-            items.append(("archive", f"sources/{cfg['slug']}/tracks/{t.name}", t, ctype))
+            items.append(("archive", f"sources/{owner}/tracks/{t.name}", t, ctype))
     else:
         warn(f"the Riverside package is not at {pkg}: the archive will have no source")
+    return items, owner
+
+
+def source_kept(d, cfg, items):
+    """The record that a part's recording is in the archive already, when the parent's folder has one
+    (archived.json, left by the first part staged) and it names every one of these objects at the size the
+    file has now: {"at", "by", "files": {key: {"sha256", "bytes"}}}. None otherwise, and for an episode
+    that is not a part, whose source goes up with it as it always has."""
+    part = cfg.get("split")
+    p = d.parent / part["of"] / SOURCE_RECORD if part else None
+    if not items or p is None or not p.exists():
+        return None
+    kept = load_json(p).get("source") or {}
+    files = kept.get("files") or {}
+    if all((files.get(key) or {}).get("bytes") == path.stat().st_size for _, key, path, _ in items):
+        return kept
+    return None
+
+
+def plan(d, cfg, warn, review=False, source=True):
+    """Every object to put: (bucket, key, path, content type). Without `source`, the recording is left out
+    (a part whose parent's recording the archive already holds)."""
+    out = d / "out"
+    items = []
+    if not review and source:  # a review leaves the source for the final
+        items += source_items(d, cfg, warn)[0]
     for name in EDIT:
         p = d / name
         if p.exists():
@@ -424,6 +593,47 @@ def plan(d, cfg, warn, review=False):
         if public and not review:
             items.append(("media", f"podcast/{cfg['slug']}/{relp.as_posix()}", p, ctype))
     return items
+
+
+def source_missing(s3, buckets, kept):
+    """The first object of a recording that the archive does not hold as the parent's record says (its
+    size, and the SHA-256 it carries as metadata), or None when every one is there: a HEAD each, and no
+    byte of the recording read again."""
+    for key, was in sorted((kept.get("files") or {}).items()):
+        try:
+            head = s3.head_object(Bucket=buckets["archive"], Key=key)
+        except s3.exceptions.ClientError as e:
+            if e.response.get("ResponseMetadata", {}).get("HTTPStatusCode") != 404:
+                die(refused(e, buckets, f"cannot check {buckets['archive']}/{key}"))
+            return key
+        if head.get("ContentLength") != was.get("bytes") or head.get("Metadata", {}).get("sha256") != was.get("sha256"):
+            return key
+    return None
+
+
+def source_record(d, cfg, kept, archived, at):
+    """Where a part's recording is in the archive, for its staged.json: {"of", "by", "at", "files": {key:
+    sha256}}. When this staging sent it (or found every object there already by its hash), that is also
+    written into the parent's folder as archived.json, which is what spares the next part the upload."""
+    part = cfg["split"]
+    if kept:
+        return {
+            "of": part["of"],
+            "by": kept.get("by"),
+            "at": kept.get("at"),
+            "files": {key: v.get("sha256") for key, v in sorted((kept.get("files") or {}).items())},
+        }
+    items, owner = source_items(d, cfg, lambda msg: None)
+    files = {
+        key: {"sha256": archived[key]["sha256"], "bytes": path.stat().st_size}
+        for _, key, path, _ in items
+        if key in archived
+    }
+    if files and len(files) == len(items):
+        save_json(
+            d.parent / owner / SOURCE_RECORD, {"slug": owner, "source": {"at": at, "by": cfg["slug"], "files": files}}
+        )
+    return {"of": owner, "by": cfg["slug"], "at": at, "files": {key: v["sha256"] for key, v in sorted(files.items())}}
 
 
 class Progress:
@@ -494,6 +704,11 @@ def main():
 
     d = ep_dir(a.slug)
     cfg = load_json(d / "episode.json")
+    part = cfg.get("split")
+    if cfg.get("parts"):  # the record of what was reviewed, whose parts go out in its place (AGE-168)
+        from split import refuse_whole
+
+        refuse_whole(d, cfg, "review" if a.review else "stage")
     if not (d / "out" / "release.json").exists():
         die("no out/release.json: run the pipeline first")
     rel = load_json(d / "out" / "release.json")
@@ -519,10 +734,40 @@ def main():
                 for k in missing:
                     print(f"  gone since approval: {k}")
                 die("the deliverables are not the ones approved: re-run release and approve again")
-            if cfg.get("guests") and "guests" not in ok:
+            if guest_ids(d, cfg) and "guests" not in ok:
                 die("the approval predates the guest gate: approve again, so the guests' records are read")
+            if part and "split" not in ok:
+                die("the approval predates the gates of a split: approve again, so the proof and the order are read")
+        if part:
+            # What needs no archive, so a dry run says it too: the proof against the files on disk, and this
+            # part's date and number against the parts either side.
+            from split import gate, sequence
 
-    items = plan(d, cfg, warn, review=a.review)
+            held = gate(d, cfg) + (sequence(d, cfg, ok.get("release"), ok.get("number")) if ok else [])
+            for w in held:
+                print(f"  gate: {w}")
+            if held and not a.dry_run:
+                die(f"the split does not clear {a.slug}: it stays out of the archive")
+
+    # A part's recording is its parent's, and the archive has it once: the first part staged sends it.
+    # --no-source leaves nothing out, for a part or any other episode: it only lets a staging go ahead
+    # when the recording is not on this machine to send.
+    kept = None
+    if part and not a.review:
+        sent, owner = source_items(d, cfg, lambda msg: None)
+        kept = source_kept(d, cfg, sent)
+        size = sum(p.stat().st_size for _, _, p, _ in sent) / 1e9
+        if kept:
+            print(
+                f"  the recording ({len(sent)} object(s), {size:.2f} GB) is in the archive already, under "
+                f"sources/{owner}/: sent with {kept.get('by')} on {str(kept.get('at'))[:10]}, and not sent again"
+            )
+        elif sent:
+            print(
+                f"  the recording ({len(sent)} object(s), {size:.2f} GB) goes to sources/{owner}/, once for "
+                f"every part of {owner}: the parts staged after this one find it there"
+            )
+    items = plan(d, cfg, warn, review=a.review, source=not kept)
     if warnings and not a.no_source and not a.dry_run:
         die("fix the above, or --no-source to archive without the package")
     total = sum(p.stat().st_size for _, _, p, _ in items)
@@ -541,13 +786,22 @@ def main():
         return 0
 
     s3, buckets = connect(boto3, a.slug, media=a.media)  # the media host only when told: see the top
-    guests = guests_of(cfg, s3, buckets["archive"])
+    guests = guests_of(cfg, s3, buckets["archive"], guest_ids(d, cfg))
     if not a.review:
         why = unapproved(guests, d, cfg, hosts_of(cfg, s3, buckets["archive"]))
+        why += unnamed(guests, d, cfg) + cited(guests, d, cfg, s3, buckets["archive"])
         if why:
             for w in why:
                 print(f"  gate: {w}")
             die("the office's records do not clear this render: it stays off the media host")
+    if kept:
+        # The record is this machine's word; the archive is asked too, object by object, before it is
+        # believed. Anything not there as recorded, and the recording goes up after all.
+        gone = source_missing(s3, buckets, kept)
+        if gone:
+            print(f"  the archive does not hold {gone} as {SOURCE_RECORD} records it: the recording goes up again")
+            kept = None
+            items = plan(d, cfg, warn, source=True)
 
     hashes = {k: v["sha256"] for k, v in rel["files"].items()}
     put = skipped = 0
@@ -673,6 +927,8 @@ def main():
         "archive": archived,
         "media": media,
     }
+    if part:
+        staged["source"] = source_record(d, cfg, kept, archived, staged["at"])
     if not a.media:
         staged["media_by"] = "engine"  # engine/media.py: these are in the archive and not yet public
     save_json(d / "out" / "staged.json", staged)

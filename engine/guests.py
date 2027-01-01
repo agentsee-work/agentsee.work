@@ -48,6 +48,7 @@ import time
 import urllib.parse
 
 import archive
+import arrive
 import idea
 import ledger
 import linear
@@ -1594,32 +1595,7 @@ def post(h, c, path, form, files=None):
             if live(h):
                 return answer(h, 400, ok=False, error=str(e))
             return step_page(h, c, g, "review", parts.review_page(c, g, str(e), 400, of=of))
-        page_ = f"https://{ENGINE}{parts.address(g['id'], told['of'], host=True)}"
-        what = "would rather it went out whole" if told["whole"] else "says something is not right"
-        review._mail_hosts(
-            c,
-            g,
-            f"{g['name']} {what}: {told['of']} in {told['parts']} parts",
-            remind.compose(
-                [
-                    f"{g['name']} did not sign {told['of']} in {told['parts']} parts ({told['rounds']}). In their words:",
-                    "    " + told["text"].replace("\n", "\n    "),
-                    *(["Not right: " + "; ".join(told["items"]) + "."] if told["items"] else []),
-                    (
-                        "They would rather the episode went out whole. "
-                        + (
-                            "It stands as they approved it, and is listed in their office again."
-                            if told["stands"]
-                            else "They have not approved it whole."
-                        )
-                    )
-                    if told["whole"]
-                    else "Their page waits. It asks them again when one of you sends the split again, after a new "
-                    "round of the part or as it stands.",
-                    f"    {page_}",
-                ]
-            ),
-        )
+        page_ = refused_to_hosts(c, g, told)
         tell(c, g, "split_refused", s["address"], page=page_, **told)
         mirror(c, g["id"])
         back = parts.back(c, g["id"], told["of"]) if not told["stands"] else "/review"
@@ -1627,6 +1603,70 @@ def post(h, c, path, form, files=None):
             return answer(h, 200, ok=True, go=back)
         return h.redirect(back)
     return not_found(h)
+
+
+def refused_to_hosts(c, g, told):
+    """The hosts hear that a guest did not sign a recording in parts (`told` is parts.refuse's). When the
+    guest would rather it went out whole, the parts of it already in the ledger stop where they are first
+    (arrive.guest_said_whole), and the mail says which, and what of each is out: the hosts decide the
+    rest. Returns the hosts' page for the split, which the mail ends on."""
+    page_ = f"https://{ENGINE}{parts.address(g['id'], told['of'], host=True)}"
+    what = "would rather it went out whole" if told["whole"] else "says something is not right"
+    here = arrive.guest_said_whole(c, told["of"], "engine") if told["whole"] else []
+    review._mail_hosts(
+        c,
+        g,
+        f"{g['name']} {what}: {told['of']} in {told['parts']} parts",
+        remind.compose(
+            [
+                f"{g['name']} did not sign {told['of']} in {told['parts']} parts ({told['rounds']}). In their words:",
+                "    " + told["text"].replace("\n", "\n    "),
+                *(["Not right: " + "; ".join(told["items"]) + "."] if told["items"] else []),
+                (
+                    "They would rather the episode went out whole. "
+                    + (
+                        "It stands as they approved it, and is listed in their office again."
+                        if told["stands"]
+                        else "They have not approved it whole."
+                    )
+                )
+                if told["whole"]
+                else "Their page waits. It asks them again when one of you sends the split again, after a new "
+                "round of the part or as it stands.",
+                *in_ledger(g, here),
+                f"    {page_}",
+            ]
+        ),
+    )
+    return page_
+
+
+def in_ledger(g, here):
+    """What the hosts are told of the parts already in the ledger when their guest says the recording
+    should go out whole (`here` is arrive.guest_said_whole's): that their plans are held, then each part
+    with what of it a platform already has, and its page. Nothing is taken down or out of a plan for them."""
+    if not here:
+        return []
+    first, one = g["name"].split()[0], len(here) == 1
+    lines = [
+        f"{len(here)} of its parts {'is' if one else 'are'} in the ledger already, and "
+        f"{'its plan is' if one else 'their plans are'} held: nothing more of {'it' if one else 'them'} is sent, "
+        f"and {'its plan' if one else 'a plan'} cannot be confirmed until {first} approves the parts. Nothing was "
+        "taken out of a plan, and nothing was taken down."
+    ]
+    for x in here:
+        was = "its confirmation was taken back" if x["held"] else "it was not confirmed"
+        gone = (
+            f"{x['out']} of its posts {'is' if x['out'] == 1 else 'are'} out, and {'stays' if x['out'] == 1 else 'stay'} "
+            "out until one of you takes them down by hand"
+            if x["out"]
+            else "none of its posts is out"
+        )
+        lines += [
+            f"{x['slug']}, episode {x['number']} for {x['release']}: {was}; {gone}.",
+            f"    https://{ENGINE}/episodes/{x['slug']}",
+        ]
+    return lines
 
 
 # ─── the engine's Guests screen ──────────────────────────────────────────────

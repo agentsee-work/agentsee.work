@@ -101,6 +101,7 @@ FORM = "split-sign"  # the signing form's id: the ticks sit beside what they are
 ISSUE = "AGE-170"  # where the consent sentence is written
 TALK = ("sent", "refused", "withdrawn")  # the turns between the hosts and the guest; "aside" is a part's own
 ENGINE = "engine"  # who closed a split when a new round of the whole recording arrived
+CITED = ("approval", "sha256", "review", "at")  # what names the approval of the whole recording a part stands on
 
 
 class PartsError(review.ReviewError):
@@ -1270,7 +1271,10 @@ def sign(c, g, form, ip, ua, client=None):
                 "verdict": p["proof"].get("verdict"),
                 "carries": p["proof"].get("carries") is True,
                 "shown": "unchanged" if p["carried"] else "in full",
-                "parent": seen["cites"],
+                # Only a part shown as unchanged stands on the approval of the whole recording, and only it
+                # cites one. A part watched through and signed for itself names the recording and no more,
+                # so nothing later holds it to a file it never rested on (arrive.check_part, stage.cited).
+                "parent": seen["cites"] if p["carried"] else {**seen["cites"], **dict.fromkeys(CITED)},
                 "new": new,
                 "clips": kept,
                 "consent": {"version": ask["n"], "sha256": ask["sha256"], "text": ask["text"]} if ask else None,
@@ -1408,7 +1412,10 @@ def html_copy(c, g, s, rows, done):
     )
     body, rec = "", []
     doc = _answers(a)
-    cites = doc.get("parent") or {}
+    # the approval of the whole recording, as a part shown unchanged cites it: a part signed in full cites none
+    cites = next(
+        (p for p in (_answers(x).get("parent") or {} for x in done) if p.get("review")), doc.get("parent") or {}
+    )
     if cites.get("review"):
         body += (
             f"<p>The parts are of the episode {esc(a['name'])} approved as review round {cites.get('round')} on "

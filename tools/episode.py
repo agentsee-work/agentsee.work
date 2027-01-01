@@ -10,12 +10,15 @@ One episode, start to finish.
     ./tools/episode.py status ep4
     ./tools/episode.py split ep4 --at "the first words of part two"   # one recording, two episodes: ep4-1, ep4-2
     ./tools/episode.py split ep4 --check                  # are the parts still what the guest reviewed?
+    ./tools/episode.py split ep4 --undo                   # ep4 is one episode again; refused once a part is on its way out
     ./tools/episode.py seam ep4-1 --at end --audio close.wav --video close.mp4 --words "..." \\
         --generated --voice "..."                         # lay a made seam into a part; `seam ep4-1` lists them
     ./tools/episode.py review ep4                         # the render to the archive, for the guest to see
     ./tools/episode.py notes ep4                          # the guest's confirmed cuts into removals.json
     ./tools/episode.py approve ep4 --release 2026-11-24   # the guest and the user have approved: the number, the record
     ./tools/episode.py stage ep4                          # archive + public media, via op run
+    ./tools/episode.py approve ep4 --release 2026-12-01   # ep4 is in parts: refused, with the dates its parts would take
+    ./tools/episode.py approve ep4-1 --release 2026-12-01 # one part, as the episode it is; then ep4-2, and `stage` each
     ./tools/episode.py claims                             # who holds which of Seymour's poses and chains, for the site
 
 The stages, each its own tool and each re-runnable on its own:
@@ -69,6 +72,20 @@ parent's. `split --check` (and `status`) proves, from the files on disk, that a 
 slice of the round the parent's guest reviewed and that the parts end to end are the whole of it; `review`
 writes the answer into the part's review record. A part that is no longer a slice is a fresh edit and is
 reviewed in full; it is not refused.
+
+The gates take a part and refuse the recording it came from (AGE-168). `review`, `approve` and `stage` on an
+episode that has parts stop before any vault is asked, naming the parts; `approve` with a `--release` first
+says when each part would go out, that date and then a week apart, and records none of it. Each part is
+approved by its own `approve <part> --release YYYY-MM-DD` (a part has no default date): never before the
+part ahead of it is approved, never for a day before that part's, with the number that is next on the day,
+so an episode approved between two parts is numbered between them. `approve` and `stage` work a part's proof
+out again and hold it to the review record its guest signed, read the approval of the whole recording that
+signature stands on from the archive by the key and hash it cites, and refuse with the reason when either
+does not hold. The recording goes to the archive once, under the parent's slug, with the first part staged.
+A recording of the hosts' own, and one split before its guest reviewed it, have nothing to carry and go the
+same way. A part's guests are its recording's as well as its own, so a part that names nobody is not passed
+as the hosts' own; a part with no date stops before the vault is asked; and `split <slug> --undo` is the way
+back, which clears the parts from the recording unless one is approved, staged or with a guest.
 
 What closes one part and opens the next is a seam (AGE-169): a short piece of sound and picture made outside
 the recording, first of all Seymour saying a line in a generated voice. `seam <part> --at start|end` (seam.py)
@@ -214,6 +231,9 @@ def main():
     )
     sp.add_argument("--dry-run", action="store_true", help="where it would divide; nothing written")
     sp.add_argument("--check", action="store_true", help="the proof again, from the files on disk")
+    sp.add_argument(
+        "--undo", action="store_true", help="take the episode out of its parts, unless one is on its way out"
+    )
     sm = sub.add_parser(
         "seam",
         help="lay a made seam (sound, picture, words) into the start or the end of a part; alone, list them",
@@ -238,7 +258,11 @@ def main():
     nt.add_argument("slug")
     ok = sub.add_parser("approve", help="the guests' approvals, the episode number, the numbered render, the record")
     ok.add_argument("slug")
-    ok.add_argument("--release", help="YYYY-MM-DD the episode goes out; default today")
+    ok.add_argument(
+        "--release",
+        help="YYYY-MM-DD the episode goes out; default today. A part of a split recording has no default: "
+        "asked of the recording itself, it says when each part would follow, and approves nothing",
+    )
     ok.add_argument("--by", help="who approved it; default the git user")
     ok.add_argument("--number", help="this number rather than the next free one, when plans changed")
     ok.add_argument(
@@ -335,10 +359,17 @@ def main():
         for words in a.at:
             cmd += ["--at", words]
         cmd += (["--dry-run"] if a.dry_run else []) + (["--check"] if a.check else [])
+        cmd += ["--undo"] if a.undo else []
         return subprocess.call([str(c) for c in cmd])
 
     if a.cmd == "seam":
         return subprocess.call([str(c) for c in [TOOLS / "seam.py", a.slug, *a.rest]])
+
+    if a.cmd in ("review", "approve", "stage") and cfg.get("parts"):
+        # The record of what was reviewed: its parts go out in its place. Said here, before a vault is asked.
+        from split import refuse_whole
+
+        refuse_whole(d, cfg, a.cmd, getattr(a, "release", None))
 
     if a.cmd == "review":
         cmd = (
@@ -356,6 +387,13 @@ def main():
     if a.cmd == "approve":
         if not (d / "out" / "release.json").exists():
             die("no out/release.json: run the pipeline first")
+        if cfg.get("split"):  # a part with no date stops here, before the vault is asked for anything
+            from split import dates_said, undated
+
+            stop = undated(d, cfg, a.release)
+            if stop:
+                print("\n".join(f"  {line}" for line in dates_said(d, cfg)), flush=True)
+                die(stop)
         cmd = [TOOLS / "office.py", "approve", a.slug]
         if a.release:
             cmd += ["--release", a.release]

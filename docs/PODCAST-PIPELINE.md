@@ -698,6 +698,124 @@ as it used to, with the podcast token and a person at the screen, for a day
 the engine is down. Both buckets are declared in `infra/podcast/`, an
 OpenTofu root of its own with its own token and state.
 
+**The gates for a recording in parts (AGE-168).** Once an episode has parts
+it is the record of what was reviewed and nothing else: `review`, `approve`
+and `stage` each refuse it, name its parts, and ask the archive nothing
+(`split.whole_refusal`). What was there before, its round and its guest's
+approval, is read as before. Each part is approved and staged as the
+episode it is, one command to a part:
+
+    ./tools/episode.py approve ep11 --release 2027-01-05      # refused, and says when each part would go out
+    ./tools/episode.py approve ep11-1 --release 2027-01-05
+    ./tools/episode.py approve ep11-2 --release 2027-01-12
+    ./tools/episode.py stage ep11-1
+    ./tools/episode.py stage ep11-2
+    ./tools/episode.py split ep11 --undo                      # the way back: ep11 is one episode again
+
+The way back from a split is `split <slug> --undo` (`split.undo`): the
+recording's `episode.json` lists no parts again, so it can be cut, sent for
+review, approved and staged as itself, and the refusals above name the
+command. It is refused while a part is staged, approved, or out for review
+with a guest, and says which part and what to do first (set it aside on the
+engine, take the parts back from the guest there, then remove the part's
+folder). It removes no folder: it names the ones still there, and a new
+`split` waits until they are gone.
+
+A part's guests are its recording's. `approve`, `stage` and `review` take
+them as the ones the part's `episode.json` names together with the ones the
+recording's names (`stage.guest_ids`), so a part that names nobody is not
+passed as the hosts' own while the recording has a guest: it is refused
+until the guest is named in the part, asked (`review`) and has approved
+(`stage.unnamed`). The approved record names every one of them, which is
+what the engine reads.
+
+A part takes its release date from the hosts: there is no default, and
+nothing requires a week between two parts. Asked to approve the recording
+itself with a `--release`, the refusal is preceded by the proposal: that
+date for the first part not yet approved and a week more for each after it,
+with the command that would give each part its date. Nothing of a proposal
+is recorded; it stands only when a host types it into that part's `approve`,
+which says every part's date again (approved, given now, proposed) before
+it writes anything. One `approve` is one part because it is one number, one
+render and one record, and because a later part is often approved weeks
+after the first. Approved again without `--release`, a part keeps its date.
+
+A part is never released before the part ahead of it. `approve` refuses a
+part while the part ahead is not approved, and refuses a date earlier than
+the part ahead's or later than the part behind's (the same day is not
+before); `stage` holds the approved dates to that again, since a date can
+move after the part behind was approved (`split.sequence`). Numbers follow
+the order the episodes go out in, not the split. They are minted as any
+episode's, one more than the highest approved here or staged in the
+archive, at the part's own `approve`: another episode approved between two
+parts takes the number between them, so part two of `ep11` may be episode
+13. A part's number must be above the part ahead's, and `approve` refuses a
+part whose minted number and date would put it out of order with any other
+numbered episode (`office.out_of_order`); `--number` is the hosts' word on
+that and is held only to the parts either side. The number is frozen once a
+post is out, as for any episode (`engine/arrive.py`); until then a part
+whose date moves is approved and staged again, with no second signature.
+
+What clears a part is more than what clears another episode. The guest's
+and the hosts' approvals are of the part's own round, made on the page for
+all the parts (`engine/parts.py`). The proof is worked out again from the
+files on disk at `approve` and at `stage`, and held to the one the part's
+review record carries, which is what was signed (`split.gate`): a part
+reviewed as an unchanged slice that is not one now (a cut added, a seam
+where none is allowed, the recording cut again or sent for review again),
+and a part before which more of the round is left out than its record
+showed, are refused with the reason. The guest's signature is over that
+record: the hash they signed is the hash of `out/review.json` on this
+machine. And where they were shown the part as unchanged, so that it stands
+on their approval of the whole recording, their approval of the part cites
+that one by archive key and by hash (`split.parent`); `approve` and `stage`
+read the cited object and refuse unless it is those bytes, is of the round
+the part was split from, and signed the recording's own review record,
+whose edit is the one the part was sliced from (`stage.cited`). The waiver
+`--despite-guests` covers these as it covers any guest's record, and is
+recorded; the order of the parts and the refusal of the recording itself
+cannot be waived. A recording split before it was ever reviewed has parts
+its guest reviews in full, and so has a part cut after the split: their
+approvals cite nothing (`split.parent` names the recording and its round,
+and no approval), and no gate holds them to the approval of the whole
+recording, here or on the engine. The hosts' own recording has no guest and
+no review; its parts are approved and staged like any episode of theirs,
+held to their order and to the hashes of their deliverables.
+
+`approve` reads the archive as it is when it runs and records what it
+finds. A guest who signs a new round after an approval (a cut they asked
+for) has changed their approval since `approve` read it: `stage` refuses
+that, because it stages what was approved, and approving again is the
+answer, for a part and for any episode. So `approve` itself is never
+stopped by what an earlier `approve` recorded.
+
+`approve` records, in the part's `episode.json`, `approved.split`: `{"of",
+"part", "parts", "round", "verdict", "checked"}`, the proof as it stood; and
+on a guest's entry `"cites"`: `{"slug", "round", "approval", "sha256"}`, the
+approval of the whole recording theirs stands on, when it stands on one.
+`stage` refuses a part whose approval has no `split` (made before these
+gates).
+
+The recording is archived once. A part's tracks are links into the
+recording's folder, so every part names the same objects, and they go under
+the recording's slug, `sources/<of>/riverside-timeline.zip` or
+`sources/<of>/tracks/<file>`, never under a part's. The first part staged
+sends them and leaves `archived.json` in the recording's folder (`{"slug",
+"source": {"at", "by", "files": {key: {"sha256", "bytes"}}}}`); a part
+staged after that finds the record, asks the archive by HEAD whether each
+object is there at that size with that hash, and sends none of it, or all
+of it again when one is not. Every part's `staged.json` says where the
+recording is, as `"source": {"of", "by", "at", "files": {key: sha256}}`. An
+episode that is not a part sends its recording under its own slug as
+before and has no `source` in its staged record. `--no-source` leaves
+nothing out, for a part or any other episode: it only lets a staging go
+ahead when the recording is not on the machine to send. Nothing on the engine
+reads `sources/`: it is the copy kept against the loss of the workstation.
+
+On the engine each part arrives by itself, and a later part still under
+review, held or not approved holds nothing up (`engine/README.md`, "How an
+episode arrives").
+
 What the office writes and the pipeline reads, under `guests/<id>/` in the
 archive: `guest.json`, the engine's record of the guest (`name`,
 `shown_name`, `bio`, `link`, `tz`); and, for each episode of theirs, under
