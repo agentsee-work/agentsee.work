@@ -5969,6 +5969,12 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(
             json.loads(objs[f"guests/{gid}/guest.json"]["body"])["id"], gid, "the guest's record mirrored too"
         )
+        # an approval whose copy did not reach the archive still gets its comment, naming where the copy belongs
+        args = {k: v for k, v in json.loads(job["args"]).items() if k != "copy"}
+        review.job_approved(env, args)
+        self.assertIn(
+            f"The record: guests/{gid}/episodes/ada-engines/approval.json in the archive", fake.comments[-1][1]
+        )
 
         # ── afterwards: the page, the copy, no second approval; the office; the hosts' page ──
         st, h, body = req("GET", "/review", host=SEE, cookies=ada)

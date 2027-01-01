@@ -1113,7 +1113,7 @@ def said(text, bad=False):
 
 def job_approved(env, a, c=None):
     """The approval on the guest's issue: which round, when, from where, the clips vetoed; and the label."""
-    key = a["issue"]
+    issue = a["issue"]
     text = (
         f'{a["name"]} approved review round {a["round"]} of "{a["title"]}" ({a["slug"]}) through {office()} '
         f"on {a['when']}, from {a['address']}."
@@ -1124,8 +1124,8 @@ def job_approved(env, a, c=None):
         text += " Every clip may be used."
     where = a.get("copy") or key(a["gid"], a["slug"], "approval.json")
     text += f" The record: {where} in the archive; `episode.py approve {a['slug']}` reads it."
-    cm = linear.comment(env, key, text)
-    return {"issue": key, "comment": cm["url"], "label": linear.label_softly(env, key, "episode-approved")}
+    cm = linear.comment(env, issue, text)
+    return {"issue": issue, "comment": cm["url"], "label": linear.label_softly(env, issue, "episode-approved")}
 
 
 # ─── the pages ───────────────────────────────────────────────────────────────
