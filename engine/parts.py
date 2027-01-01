@@ -84,6 +84,7 @@ a split cannot be sent to a guest who needs them.
 import base64
 import hashlib
 import json
+import re
 import urllib.parse
 
 import archive
@@ -124,6 +125,12 @@ def sha(data):
 
 def first(g):
     return g["name"].split()[0]
+
+
+def coded(text):
+    """A reason as a page shows it: escaped, and a command it names between backticks (as the mails and the
+    issue comments carry it) set as a command."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", esc(text))
 
 
 # ─── the splits a guest's reviews make ───────────────────────────────────────
@@ -233,8 +240,11 @@ def splits(c, gid, rows=None):
                 said.append((f"{ks[k]['slug']} and {r['slug']} both say they are part {k} of {of}", "same"))
             else:
                 ks[k] = r
-        ns = {b.get("parts") for _, b in members}
-        rounds = {b.get("round") for _, b in members}
+        # how many parts and from which round: as the parts that still carry a proof say, so one record that
+        # lost its proof does not also make the split read as of no number and no round
+        proved = [b for _, b in members if not b.get("lost")] or [b for _, b in members]
+        ns = {b.get("parts") for b in proved}
+        rounds = {b.get("round") for b in proved}
         n = next(iter(ns)) if len(ns) == 1 and type(next(iter(ns))) is int else None
         if n is None:
             said.append(
@@ -2089,10 +2099,11 @@ def review_page(c, g, msg=None, status=200, client=None, slug=None, of=None):
         if hit:
             return guest_page(c, g, *hit, msg, status, client)
         if of and not msg and any(x["of"] == named and standing(c, gid, x)["withdrawn"] for x in every):
-            # the link in a mail for a split that was taken back since: said, on whatever is theirs now
+            # the link in a mail for a split that was taken back since: said, on whatever is theirs now, which
+            # may be a round of the whole recording that does wait for them, so it speaks of the parts only
             msg = (
-                "The page that showed this episode in parts is closed for now. There is nothing to do; James "
-                "and Abrar will write if it opens again."
+                "The page that showed this episode in parts is closed for now. Nothing about the parts is "
+                "waiting for you; James and Abrar will write if it opens again."
             )
         row = next((r for r in rows if r["slug"] == named), None) if slug else None
         if row is not None and block(row) is not None and may(c, gid, row):
@@ -2157,7 +2168,9 @@ def state_line(g, s, st):
             + " Sending it again opens it again."
         )
     if st["state"] == "unsettled":
-        return f"<b>Not whole yet.</b> {esc(s['why'][0].upper() + s['why'][1:])}. {name} has not been told of it.{back}"
+        return (
+            f"<b>Not whole yet.</b> {coded(s['why'][0].upper() + s['why'][1:])}. {name} has not been told of it.{back}"
+        )
     if st["state"] == "held" and gone is not None:
         return back.strip()
     if st["state"] == "held":
@@ -2187,7 +2200,7 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
     """A host's page for a split: every part at once, as the guest will see it, with where it stands, the
     button that sends it, and the hosts' approvals of all of it."""
     gid, of = g["id"], s["of"]
-    note = f'<p class="honesty"><b>{esc(msg)}</b></p>' if msg else ""
+    note = f'<p class="honesty"><b>{coded(msg)}</b></p>' if msg else ""
     st = standing(c, gid, s)
     seen = look(c, g, s, st)
     urls = _links(seen, client)
@@ -2209,7 +2222,7 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
     gap = consent_gap(c, g)
     ask = consent_ask(c, g)
     if gap:
-        lines.append(f'<span class="gap"><b>{esc(gap.split(". ")[0])}.</b> {esc(gap.split(". ", 1)[1])}</span>')
+        lines.append(f'<span class="gap"><b>{esc(gap.split(". ")[0])}.</b> {coded(gap.split(". ", 1)[1])}</span>')
     elif ask:
         v = sentence(c)
         lines.append(
@@ -2276,7 +2289,7 @@ def host_page(c, g, s, host, csrf, msg=None, client=None):
         cls = "signal" if st["state"] == "held" and st["withdrawn"] is None else ""
         panel += _form(gid, "send", of, csrf, label, cls, muted, confirm=True, sure=sure, tick=tick)
     elif st["state"] != "signed":
-        panel += '<p class="honesty gap"><b>It cannot be sent yet.</b> ' + " ".join(esc(w) for w in cannot) + "</p>"
+        panel += '<p class="honesty gap"><b>It cannot be sent yet.</b> ' + " ".join(coded(w) for w in cannot) + "</p>"
     if not cannot_withdraw(c, g, s, st):
         did = engaged(c, gid, s)
         panel += _form(
@@ -2404,9 +2417,11 @@ def host_line(c, g):
     out = []
     for s in splits(c, g["id"]):
         st = standing(c, g["id"], s)
+        gone = st["withdrawn"]
+        back = "closed by a new round of the whole; held" if gone and gone["who"] == ENGINE else "taken back; held"
         word = {
             "unsettled": "not one split yet" if s["kind"] != "missing" else "not every part is in",
-            "held": "held, not sent" if st["withdrawn"] is None else "taken back; held",
+            "held": "held, not sent" if gone is None else back,
             "open": "sent, waiting for them",
             "objected": "they said something is not right",
             "refused": "they refused it; the whole stands",

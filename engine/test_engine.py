@@ -8774,7 +8774,9 @@ class SplitPageTest(unittest.TestCase):
         st, h, body = req("GET", f"/guests/{gid}/review?s=ep60")
         self.assertEqual(st, 200)
         self.assertIn("<b>Not whole yet.</b>", body)
-        self.assertIn("Part 2 of 2 is not in the archive for this guest yet (`episode.py review ep60-2`)", body)
+        self.assertIn(
+            "Part 2 of 2 is not in the archive for this guest yet (<code>episode.py review ep60-2</code>)", body
+        )
         self.assertNotIn("/review/split/send", body, "an incomplete split cannot be sent")
         st, h, _ = req("POST", f"/guests/{gid}/review/split/send", {"_t": web.CSRF, "s": "ep60", "sure": "yes"})
         self.assertIn("is+not+in+the+archive", h["Location"])
@@ -9269,7 +9271,7 @@ class SplitPageTest(unittest.TestCase):
         body = req("GET", f"/guests/{ada['id']}/review?s=ep62")[2]
         self.assertIn("<b>The consent sentence is not written yet: AGE-170.</b>", body)
         self.assertIn("<b>It cannot be sent yet.</b>", body)
-        self.assertIn("`engine.py split consent &lt;file&gt;` sets the sentence", body)
+        self.assertIn("<code>engine.py split consent &lt;file&gt;</code> sets the sentence", body)
         self.assertNotIn("/review/split/send", body)
         self.assertIn("Nothing is marked as approved before: ep62 never went for review", body)
         send = {"_t": web.CSRF, "s": "ep62", "sure": "yes"}
@@ -9823,6 +9825,7 @@ class SplitPageTest(unittest.TestCase):
         self.assertEqual(review.listed(c, gid), [])
         s = parts.the_split(c, gid, "ep72")
         self.assertEqual((parts.standing(c, gid, s)["state"], s["kind"], s["lost"]), ("unsettled", "lost", ["ep72-2"]))
+        self.assertEqual((s["n"], len(s["rows"])), (2, 2), "still two parts, as the part that kept its proof says")
         guests.rounds(c)
         self.assertEqual(len(self.mails_of(sent, g)), 1, "said once")
         job = self.jobs(g, "split_unsettled")
@@ -10028,7 +10031,9 @@ class SplitPageTest(unittest.TestCase):
         self.assertNotIn("going out in two parts", body)
         st, h, body = req("GET", "/review?s=ep74", host=SEE, cookies=me)
         self.assertIn(
-            "The page that showed this episode in parts is closed for now.", body, "the link in the first mail"
+            "The page that showed this episode in parts is closed for now. Nothing about the parts is waiting",
+            body,
+            "the link in the first mail",
         )
         self.assertNotIn('id="split-sign"', body)
         self.assertEqual(req("GET", "/review?e=ep74-1", host=SEE, cookies=me)[0], 404)
@@ -10137,6 +10142,7 @@ class SplitPageTest(unittest.TestCase):
         self.assertIn('name="round" value="2"', body)
         self.assertNotIn("going out in three parts", body)
         self.assertIn("is closed for now", req("GET", "/review?s=ep75", host=SEE, cookies=me)[2])
+        self.assertIn("ep75 in three parts: closed by a new round of the whole; held", req("GET", f"/guests/{gid}")[2])
         self.assertEqual(req("POST", "/review/split/approve", self.answers(g, "ep75"), SEE, me)[0], 400)
         stage, since, w = self.remind.stage(c, guests.guest(c, gid))
         self.assertIn("Round 2", w["next"]["line"], "and it is the round they are reminded of")
