@@ -171,6 +171,22 @@ Output goes to `build/episodes/<slug>/` and is never committed.
    then `run <part> --from cut`; the other parts are not touched. To divide
    somewhere else, remove the part folders and split again; once a part has
    been reviewed or approved, ask first.
+   What closes one part and opens the next is a **seam**, made elsewhere
+   (Seymour's line in a generated voice with its animation, or a host's
+   recording) and laid in with `./tools/episode.py seam <part> --at
+   start|end --audio <wav> [--video <mp4>] --words "<what is said>" [--cues
+   <timed words>] [--generated --voice "<what made it>"]`: at the end of
+   every part but the last, at the start of every part but the first. The
+   words are what the guest is shown and approves, so they are the approved
+   line exactly; `--generated` is never left off a generated voice, because
+   the notes tell listeners from it. Then `run <part> --from assemble`, and
+   check the seam as you would anything else: in `out/qc.json` under `seams`,
+   `off` within 1 LU of the dialogue and `picture.wrong` empty; the words in
+   `captions.srt` and `transcript.txt` under the speaker's name at the right
+   time; a frame from inside it; and listen to the join either side. `seam
+   <part>` lists what is laid, `--remove start|end` takes one out, and
+   `split --check` must still say "slice" with the seam listed as an
+   addition.
 
 10. **Report** what was rendered, the measured numbers, the release's
    warnings, and anything the transcript suggests should be re-cut. Do not
