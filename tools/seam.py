@@ -55,6 +55,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import pathlib
 import re
 import shutil
@@ -513,6 +514,13 @@ def lay(
     if chapter is None and at == "start":
         chapter = CHAPTER
     need("ffmpeg", "ffprobe")
+    # A sound track with nothing in it is no sound: a picture exported with an empty one, most likely.
+    heard_in = measure(src_a)
+    if heard_in is None or not math.isfinite(heard_in["lufs"]):
+        die(
+            f"{src_a.name} has a sound track with nothing in it that a loudness meter can read: a seam is "
+            "sound first. Give its sound with --audio <wav>, as long as the picture"
+        )
 
     folder = d / FOLDER
     folder.mkdir(exist_ok=True)
@@ -552,9 +560,7 @@ def lay(
                 mp4,
             ]
         )
-    made = measure(wav)
-    if made is None:
-        die(f"{src_a.name}: nothing in it that a loudness meter can read")
+    made = measure(wav) or heard_in
     rec = {
         "at": at,
         "name": name,
