@@ -1,0 +1,17 @@
+[
+ {"name": "noir-cool-up4.5-f12", "ref": "noir-cool", "what": "Round two's noir-cool, the same performance, 4.5 semitones up with formants 12% up (Praat)"},
+ {"name": "noir-cool-up6-f10", "ref": "noir-cool", "what": "Round two's noir-cool, 6 semitones up with formants 10% up (Praat): the top of the aim"},
+ {"name": "noir-narrator-up7.5-f12", "ref": "noir-narrator", "what": "Round two's noir-narrator, the same performance, 7.5 semitones up with formants 12% up (Praat)"},
+ {"name": "noir-narrator-up6-f10", "ref": "noir-narrator", "what": "Round two's noir-narrator, 6 semitones up with formants 10% up (Praat): the bottom of the aim, a smaller move"},
+ {"name": "noir-husky-up7.5-f12", "ref": "noir-husky", "what": "Round two's noir-husky, the same performance, 7.5 semitones up with formants 12% up (Praat)"},
+ {"name": "noir-cool-up4.5-f12-w", "ref": "noir-cool", "what": "The first voice again, moved by the other tool (the WORLD vocoder), to compare by ear which is cleaner"},
+ {"name": "countertenor-s5", "ref": "noir-narrator", "what": "New described voice (Qwen), as it came: asked for a British countertenor speaking quietly, deadpan and unhurried"},
+ {"name": "countertenor-husky-s31-up5-f0", "ref": "noir-narrator", "what": "New described voice (asked for a husky countertenor, late-night radio), pitch raised 5 semitones, formants left where they came (already half way)"},
+ {"name": "tenor-light-s5-up0-fdn8", "ref": "noir-narrator", "what": "New described voice (asked for a light, soft, high tenor), pitch as it came, formants lowered 8%"},
+ {"name": "tenor-light-s31-dn1-fdn7", "ref": "noir-narrator", "what": "The light tenor description again with another seed, a semitone down and formants lowered 7%"},
+ {"name": "contralto-announcer-s19-up0-fdn9", "ref": "noir-narrator", "what": "New described voice (asked for a low-pitched woman, a continuity announcer at midnight), pitch as it came, formants lowered 9%"},
+ {"name": "contralto-announcer-s19", "ref": "noir-narrator", "what": "The same announcer exactly as she came: in the aim by pitch, a woman by formants. Here to hear the other side"},
+ {"name": "noir-narrator", "ref": "noir-narrator", "what": "Round two's noir-narrator, as it was"},
+ {"name": "noir-husky", "ref": "noir-husky", "what": "Round two's noir-husky, as it was"},
+ {"name": "noir-cool", "ref": "noir-cool", "what": "Round two's noir-cool, as it was"}
+]

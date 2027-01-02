@@ -46,6 +46,9 @@ public/                       ← the only thing that gets deployed
   issues/05-podcast.html      Issue No. 5 — the first episode cut by script, and the um that stayed
   issues/06-publishing.html   Issue No. 6 — everything after the render, and the token the vault would not take
   issues/07-twenty.html       Issue No. 7 — the twenty questions, and why the ending changed
+  issues/11-voice.html        Issue No. 11 — Seymour's generated voice, and the four rounds that found it
+  seymour/voice/              those four listening rounds, a page each with its players; written by
+                              tools/voicerounds.py, the sounds under media/audio/seymour-voice/
   shortformbegone/            the home of the ShortformBeGone iPhone app: the page, privacy/,
                               support/, and the two profile files its Setup step sends people
                               to. no-shortform.mobileconfig and set-removal-password.sh are

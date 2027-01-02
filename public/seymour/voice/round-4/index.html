@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round four: one voice, fixed, that can say anything — AgentSee</title>
+<meta name="description" content="The fourth listening round for Seymour&#x27;s voice: cloning the chosen voice from a fixed reference so it holds for any text, how that was measured, and the tool that came out of it.">
+<link rel="canonical" href="https://agentsee.work/seymour/voice/round-4/">
+<link rel="alternate" type="application/rss+xml" title="AgentSee Podcast" href="/podcast/feed.xml">
+
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://agentsee.work/seymour/voice/round-4/">
+<meta property="og:title" content="Round four: one voice, fixed, that can say anything — AgentSee">
+<meta property="og:description" content="The fourth listening round for Seymour&#x27;s voice: cloning the chosen voice from a fixed reference so it holds for any text, how that was measured, and the tool that came out of it.">
+<meta property="og:image" content="https://agentsee.work/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:site_name" content="AgentSee">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://agentsee.work/assets/og.png">
+
+<meta name="theme-color" content="#f7f3ea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0b" media="(prefers-color-scheme: dark)">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 210'%3E%3Cpath d='M70 96C68 60 74 40 92 38c8 10 48 10 56 0 18 2 24 22 22 58z' fill='%231a1712'/%3E%3Cellipse cx='120' cy='96' rx='97' ry='14' fill='%231a1712'/%3E%3Cpath d='M44 142c28-38 124-38 152 0-28 36-124 36-152 0z' fill='%23f7f3ea' stroke='%231a1712' stroke-width='9' stroke-linejoin='round'/%3E%3Ccircle cx='120' cy='142' r='30' fill='%23a8431d'/%3E%3Ccircle cx='120' cy='142' r='13' fill='%231a1712'/%3E%3C/svg%3E">
+
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+
+<link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/styles.css">
+<link rel="stylesheet" href="/assets/voice.css?v=1">
+</head>
+<body>
+
+<a class="skip" href="#opening">Skip to content</a>
+
+<header class="masthead">
+  <nav class="ear" aria-label="Listen to the podcast">
+    <a class="ear-label" href="/podcast/">Listen</a>
+    <a href="https://podcasts.apple.com/gb/podcast/agentsee-podcast/id6824580895">Apple Podcasts</a>
+    <a href="https://open.spotify.com/show/0YjxzDGgoCzjvEykcUAfPr">Spotify</a>
+    <a href="https://www.youtube.com/@agentseework">YouTube</a>
+    <a href="/podcast/feed.xml">RSS</a>
+  </nav>
+  <a class="nameplate home" href="/" aria-label="AgentSee, the front page">
+  <div class="mark" id="mark">
+    <svg viewBox="0 0 240 210" role="img" aria-label="An eye wearing a fedora">
+      <defs>
+        <clipPath id="eyeclip">
+          <path d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+        </clipPath>
+      </defs>
+
+      <g class="hat">
+        <path class="hat-crown" d="M70 96C68 58 74 36 92 34C100 44 140 44 148 34C166 36 172 58 170 96Z"/>
+        <path class="hat-band"  d="M69 62C100 69 140 69 171 62L170 90L70 90Z"/>
+        <path class="hat-buckle" d="M78 64L89 65.8L88.4 88L77.6 88Z"/>
+        <ellipse class="hat-brim" cx="120" cy="96" rx="97" ry="13.5"/>
+      </g>
+
+      <g class="eye" id="eye">
+        <path class="sclera" d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+        <g clip-path="url(#eyeclip)">
+          <g id="iris" class="iris">
+            <circle class="iris-outer" cx="120" cy="142" r="31"/>
+            <circle class="iris-inner" cx="120" cy="142" r="22"/>
+            <circle class="pupil"      cx="120" cy="142" r="13.5"/>
+            <circle class="glint"      cx="109" cy="131" r="6"/>
+            <circle class="glint sm"   cx="132" cy="152" r="2.6"/>
+          </g>
+        </g>
+        <path class="eye-outline" vector-effect="non-scaling-stroke"
+              d="M44 142C72 104 168 104 196 142C168 178 72 178 44 142Z"/>
+      </g>
+    </svg>
+  </div>
+  <p class="wordmark">AgentSee</p>
+  </a>
+  <nav class="ear" aria-label="Follow AgentSee">
+    <span class="ear-label">Follow</span>
+    <a href="https://www.linkedin.com/company/agentseework">LinkedIn</a>
+    <a href="https://x.com/agentseework">X</a>
+    <a href="https://bsky.app/profile/agentsee.work">Bluesky</a>
+    <a href="https://mastodon.social/@agentseework">Mastodon</a>
+    <a href="https://www.instagram.com/agentsee.work/">Instagram</a>
+  </nav>
+</header>
+
+<div class="dateline">
+  <span class="edge">Hove &amp; London</span>
+  <span class="mid">Seymour&rsquo;s voice</span>
+  <span class="edge">Round four of four</span>
+</div>
+
+<main>
+
+  <article class="lead">
+    <h1>One voice, fixed,<br>that can say anything.</h1>
+    <p class="deck">
+      The chosen voice existed as forty-five seconds of sound. Round four cloned it, on the same workstation, and measured whether what came back was the same voice, with a model built to tell speakers apart. One way held. It became a command.
+    </p>
+  </article>
+
+  <section class="section" id="opening">
+    <p class="kicker">What was asked</p>
+    <h2>The voice James chose, saying words it has never said.</h2>
+
+    <div class="cols two">
+      <p class="drop">The voice chosen in <a href="../round-3/">round three</a> is one performance of seam A. Round four gives a cloning model that performance as a reference and asks it for new text. The model is Qwen3-TTS Base (Apache-2.0), run on the workstation. Nothing is imitated but a voice that was itself made there from a description.</p>
+      <p>Each way of doing it said three texts on three seeds: the confirmed close, the confirmed opening, and a third text nobody had seen, made up for the test. Likeness is the cosine between two speaker embeddings (WeSpeaker's ResNet34-LM, a model that tells voices apart whatever the words; 1 is identical). On that scale two halves of one take score about 0.90 to 0.96, the chosen voice's own two halves 0.926, and a different voice under 0.7.</p>
+    </div>
+
+    <div class="lines">
+<blockquote class="line"><b>The third text.</b> Part three. I'm Seymour, the eye. Last time: the budget, the deadline, and the argument about the database. This time, what happened when it went live. I'll keep watch.</blockquote>
+    </div>
+
+    <div class="voice-set">
+      <h3>The voice being cloned</h3>
+      <p class="set-intro">Round three's choice, for comparison.</p>
+      <figure class="sample">
+        <figcaption><b>noir-cool-up4.5-f12 · carrier E2+B2 soft · wet 0.20 · lens off</b>
+        <span class="note">The setting James chose on the mixer, saying seam A's words. Median pitch 151 Hz in the close and 159 Hz in the opening.</span></figcaption>
+        <div class="play">
+          <span class="tag">close</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r3-chosen-close.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r3-chosen-close.mp3">/media/audio/seymour-voice/r3-chosen-close.mp3</a>
+          </audio>
+        </div>
+        <div class="play">
+          <span class="tag">opening</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r3-chosen-opening.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r3-chosen-opening.mp3">/media/audio/seymour-voice/r3-chosen-opening.mp3</a>
+          </audio>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="kicker">What was heard</p>
+    <h2>One way held the voice. Pitch was the thing that wandered.</h2>
+
+    <div class="cols">
+      <p>The way that held: give the model the voice as it was made, before it was moved, together with its exact words; sample cooler than the model's default (temperature 0.6 for 0.9); then move the result as the chosen voice was moved. Its nine clips are as alike as two halves of one take: 0.920 clip to clip on average, 0.877 for the worst pair, and 0.888 against the chosen voice (0.857 to 0.920).</p>
+      <p>Moved by the same fixed 4.5 semitones, the clones' median pitch ran from 132 to 154 Hz. So the move was changed to put each take's median pitch at the chosen voice's own, 154.2 Hz. That brings them to 151 to 156 Hz, at a small cost in likeness.</p>
+      <p>The other ways are below with one clip each. Cloning from the model's speaker embedding alone, without the words, held less well. Cloning the moved sound sat further from the chosen one. At the model's own temperature one take came out at 186 Hz. Kokoro, searched for its nearest voice among 12 men's voices and 32 blends, repeats perfectly and is simply a different voice: 0.395.</p>
+    </div>
+
+    <div class="voice-set">
+      <h3>The way that is used: three texts, three seeds</h3>
+      <p class="set-intro">Cloned from the unmoved voice with its words, temperature 0.6, pitch pinned, in the chosen mix. Pitch 151 to 156 Hz across the nine.</p>
+      <figure class="sample">
+        <figcaption><b>Used · the close</b></figcaption>
+        <div class="play">
+          <span class="tag">seed 1</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-d1.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-d1.mp3</a>
+          </audio>
+        </div>
+        <div class="play">
+          <span class="tag">seed 2</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-d1.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-d1.mp3</a>
+          </audio>
+        </div>
+        <div class="play">
+          <span class="tag">seed 3</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-d1.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-d1.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>Used · the opening</b></figcaption>
+        <div class="play">
+          <span class="tag">seed 1</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-d2.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-d2.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-d2.mp3</a>
+          </audio>
+        </div>
+        <div class="play">
+          <span class="tag">seed 2</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-d2.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-d2.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-d2.mp3</a>
+          </audio>
+        </div>
+        <div class="play">
+          <span class="tag">seed 3</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-d2.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-d2.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-d2.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>Used · the third text</b></figcaption>
+        <div class="play">
+          <span class="tag">seed 1</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-t3.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-t3.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s1-t3.mp3</a>
+          </audio>
+        </div>
+        <div class="play">
+          <span class="tag">seed 2</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-t3.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-t3.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s2-t3.mp3</a>
+          </audio>
+        </div>
+        <div class="play">
+          <span class="tag">seed 3</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-t3.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-t3.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-pin-s3-t3.mp3</a>
+          </audio>
+        </div>
+      </figure>
+    </div>
+
+    <div class="voice-set">
+      <h3>The ways that were not</h3>
+      <p class="set-intro">One clip of each, saying the close.</p>
+      <figure class="sample">
+        <figcaption><b>At the model's own temperature, moved 4.5 semitones · the close</b>
+        <span class="note">Pitch 186 Hz. This way's nine clips ran from 129 to 186 Hz.</span></figcaption>
+        <div class="play">
+          <span class="tag">seed 3</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-s3-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-s3-d1.mp3">/media/audio/seymour-voice/r4-icl-orig-s3-d1.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>Temperature 0.6, moved 4.5 semitones, not pinned · the opening</b>
+        <span class="note">Pitch 132 Hz: the same take as the used way's seed 3 opening, before the pitch was pinned.</span></figcaption>
+        <div class="play">
+          <span class="tag">seed 3</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-orig-t6-s3-d2.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-orig-t6-s3-d2.mp3">/media/audio/seymour-voice/r4-icl-orig-t6-s3-d2.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>Cloned from the moved sound, no move after · the close</b>
+        <span class="note">Against the chosen voice 0.865 on average.</span></figcaption>
+        <div class="play">
+          <span class="tag">seed 1</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-icl-moved-s1-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-icl-moved-s1-d1.mp3">/media/audio/seymour-voice/r4-icl-moved-s1-d1.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>From the speaker embedding alone, moved after · the close</b>
+        <span class="note">Against the chosen voice 0.865 on average.</span></figcaption>
+        <div class="play">
+          <span class="tag">seed 1</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-xv-orig-s1-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-xv-orig-s1-d1.mp3">/media/audio/seymour-voice/r4-xv-orig-s1-d1.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>From the speaker embedding of the moved sound · the close</b>
+        <span class="note">Against the chosen voice 0.724: nearly another voice.</span></figcaption>
+        <div class="play">
+          <span class="tag">seed 1</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-xv-moved-s1-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-xv-moved-s1-d1.mp3">/media/audio/seymour-voice/r4-xv-moved-s1-d1.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>Kokoro's nearest: Lewis 70%, Lily 30%, moved · the close</b>
+        <span class="note">Against the chosen voice 0.395.</span></figcaption>
+        <div class="play">
+          <span class="tag">seed 1</span>
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-kokoro-orig-s1-d1.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-kokoro-orig-s1-d1.mp3">/media/audio/seymour-voice/r4-kokoro-orig-s1-d1.mp3</a>
+          </audio>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="kicker">What came out of it</p>
+    <h2>A command that says a text, and refuses to run if the voice has changed.</h2>
+
+    <div class="cols two">
+      <p><code>say.py</code> takes a text and writes a finished seam piece: the voice in the chosen mix, the animated card, the timed words. Everything that makes the voice is a fixed file, each pinned by its SHA-256 in one record, and the command stops if one has changed. Seeds 1 to 8 are tried in order. The first take is kept that a recogniser writes down word for word, scores at least 0.82 against the chosen sound, sits between 143 and 167 Hz, and needed between 3.5 and 6.5 semitones of move to get there.</p>
+      <p>Every take is kept and a text is never said twice, so a second run gives the same piece byte for byte. The two pieces below are what it made for the first split episode, on seed 1. They came out at 16.7 and 21.5 seconds, shorter than round three's, because the clone speaks a little faster than the voice it was cloned from.</p>
+    </div>
+
+    <div class="voice-set">
+      <h3>The two finished pieces</h3>
+      <figure class="sample">
+        <figcaption><b>The close of part one, as say.py made it</b>
+        <span class="note">16.7 s, seed 1, before the pipeline lays it into the episode. Against the chosen sound: 0.892, 154 Hz.</span></figcaption>
+        <div class="play">
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-piece-close.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-piece-close.mp3">/media/audio/seymour-voice/r4-piece-close.mp3</a>
+          </audio>
+        </div>
+      </figure>
+      <figure class="sample">
+        <figcaption><b>The opening of part two, as say.py made it</b>
+        <span class="note">21.5 s, seed 1. Against the chosen sound: 0.938, 154 Hz.</span></figcaption>
+        <div class="play">
+          <audio controls preload="none">
+            <source src="/media/audio/seymour-voice/r4-piece-opening.mp3" type="audio/mpeg">
+            <a href="/media/audio/seymour-voice/r4-piece-opening.mp3">/media/audio/seymour-voice/r4-piece-opening.mp3</a>
+          </audio>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="kicker">What James said</p>
+    <h2>“Really like it! Big fan of the voice.”</h2>
+
+    <div class="cols two">
+      <p>And of what it says: “The contents of the voice.” That was the morning of 2 January 2027.</p>
+      <p>What is still rough. The pace varies between takes, from about 4.0 to 4.5 syllables a second. A recogniser writes “passkeys” at the end of the close's first sentence as “pasqui's” in every take; hinted with the word it writes it correctly, and hinted with a wrong word it does not write the wrong word, so the sounds fit, but only an ear can say. Another machine or another version of the software may sample differently, which is why the takes are kept with the voice. And the numbers here say the clips are one voice. They cannot say it is him.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <p class="backlink-row trail">
+      <a class="backlink" href="../round-3/" rel="prev">&larr; Round three</a>
+      <a class="backlink" href="../">All four rounds</a>
+      <a class="backlink" href="/issues/11-voice">Issue No.&nbsp;11</a>
+      <a class="backlink" href="https://github.com/agentsee-work/agentsee.work/tree/main/tools/voice">The tools</a>
+      <a class="backlink" href="/seymour/">Seymour</a>
+    </p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="colophon">
+    <span>AgentSee &middot; Seymour&rsquo;s voice</span>
+    <span>2 January 2027</span>
+    <span>Set in Newsreader</span>
+  </div>
+  <nav class="links social" aria-label="AgentSee elsewhere">
+    <!-- rel="me" is load-bearing: Mastodon verifies a profile link by looking for
+         a reciprocal one here. Without it the field shows unverified. -->
+    <a href="/podcast/">Podcast</a>
+    <a href="/twenty-questions/">Twenty questions</a>
+    <a href="/seymour/">Seymour</a>
+    <a href="/shortformbegone/">ShortformBeGone</a>
+    <a rel="me" href="https://mastodon.social/@agentseework">Mastodon</a>
+    <a href="https://bsky.app/profile/agentsee.work">Bluesky</a>
+    <a href="https://www.youtube.com/@agentseework">YouTube</a>
+    <a href="https://www.twitch.tv/agentseework">Twitch</a>
+    <a href="https://www.instagram.com/agentsee.work/">Instagram</a>
+    <a href="https://x.com/agentseework">X</a>
+    <a href="https://www.linkedin.com/company/agentseework">LinkedIn</a>
+  </nav>
+  <p class="footer-note">
+    Printed by nobody. No trackers, no cookies, no analytics, no third-party requests
+    of any kind — this page loads only what it serves itself. If that ever changes,
+    it will say so right here, and in the <a href="/privacy/">privacy notice</a>.
+  </p>
+</footer>
+
+<script src="/assets/eye.js" defer></script>
+</body>
+</html>

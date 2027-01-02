@@ -1,0 +1,62 @@
+[
+ {
+  "name": "lewis",
+  "what": "Kokoro Lewis, slower: the base of round one's 45"
+ },
+ {
+  "name": "george",
+  "what": "Kokoro George, slower"
+ },
+ {
+  "name": "daniel",
+  "what": "Kokoro Daniel, slower"
+ },
+ {
+  "name": "george+emma-0.7",
+  "what": "George 70%, Emma 30%"
+ },
+ {
+  "name": "george+emma-0.6",
+  "what": "George 60%, Emma 40%: the mix in round one's 16 and 44, slower"
+ },
+ {
+  "name": "george+emma-0.5",
+  "what": "George and Emma in equal parts"
+ },
+ {
+  "name": "lewis+emma-0.5",
+  "what": "Lewis and Emma in equal parts"
+ },
+ {
+  "name": "lewis+emma-0.4",
+  "what": "Lewis 40%, Emma 60%"
+ },
+ {
+  "name": "daniel+emma-0.5",
+  "what": "Daniel and Emma in equal parts"
+ },
+ {
+  "name": "daniel+isabella-0.5",
+  "what": "Daniel and Isabella in equal parts"
+ },
+ {
+  "name": "george+isabella-0.6",
+  "what": "George 60%, Isabella 40%"
+ },
+ {
+  "name": "lewis+isabella-0.5",
+  "what": "Lewis and Isabella in equal parts"
+ },
+ {
+  "name": "noir-narrator",
+  "what": "Described voice (Qwen): asked for an androgynous British narrator, dry and unhurried; it came out in a man's range"
+ },
+ {
+  "name": "noir-husky",
+  "what": "Described voice (Qwen): asked for a husky, low voice of indeterminate gender, slow and understated; a man's range, the slowest here"
+ },
+ {
+  "name": "noir-cool",
+  "what": "Described voice (Qwen): asked for a cool, even voice between contralto and light tenor, deadpan; a man's range"
+ }
+]

@@ -45,3 +45,11 @@ ignore = [
 [lint.flake8-tidy-imports.banned-api]
 "sys.path".msg = "A script already finds its neighbours; engine/ and tools/ share module names. Load by file instead."
 
+# tools/voice/ is the trial that found Seymour's voice (AGE-173), kept as it
+# was run: four rounds of scripts, each folder finding the round before it by
+# a path of its own. They are run from a working folder under build/, not
+# beside engine/ or the other tools, so the shadowing the ban is for cannot
+# happen there (tools/voice/README.md). The order of their imports is part of
+# that: the module that sets the path comes first, so isort leaves them be.
+[lint.per-file-ignores]
+"tools/voice/**" = ["TID251", "I001"]

@@ -1,0 +1,26 @@
+[
+ {
+  "setting": "lewis · carrier E3 phase · wet 0.30 · lens off",
+  "why": "Round one's 45 again, nearest to it by measurement: the same robot at the level it sat under Lewis there (about 6 dB under the voice), retuned from 187.5 Hz to the bed's E, with Lewis slowed to 0.90 and given longer pauses."
+ },
+ {
+  "setting": "lewis · carrier E2+B2 saw · wet 0.40 · lens off",
+  "why": "Lewis over the other kind of robot: a vocoder holding the bed's E and B together, a buzzing fifth under him instead of a single note, and a little more of it."
+ },
+ {
+  "setting": "george+emma-0.5 · carrier E3 phase · wet 0.35 · lens off",
+  "why": "The ambiguous blend: George and Emma in equal parts, 159 Hz in both lines (inside the range where men's and women's voices overlap), one step further towards Emma than the blend of round one, with 45's robot held at almost that same pitch."
+ },
+ {
+  "setting": "george+emma-0.6 · carrier E3 phase · wet 0.35 · lens on",
+  "why": "Round one's 44 itself with the robot under it: George 60%, Emma 40%, through the lens (two semitones lower, doubled), slowed to 0.90."
+ },
+ {
+  "setting": "lewis+emma-0.4 · carrier E3 phase · wet 0.35 · lens off",
+  "why": "Lewis made ambiguous: 40% Lewis, 60% Emma, 151 Hz and the narrowest pitch range of the blends, with the same robot."
+ },
+ {
+  "setting": "noir-narrator · carrier E3 saw · wet 0.35 · lens off",
+  "why": "The described voice with a noir narrator's delivery that held its pitch best across the seam, with a vocoder on the bed's E under it so it is plainly made. It came out in a man's range, not in between; the recogniser wrote both names as spelt. Its small words are the least firm of the six: with any robot under it a recogniser here and there wrote “in” for “and”, which neither did for the voice alone."
+ }
+]

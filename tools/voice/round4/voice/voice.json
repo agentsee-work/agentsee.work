@@ -1,0 +1,48 @@
+{
+ "what": "Seymour's voice, fixed. Nothing here is to be changed: a change is a different voice. See ../say.py.",
+ "chosen_sound": "noir-cool-up4.5-f12 · carrier E2+B2 soft · wet 0.20 · lens off (round three; James's choice)",
+ "route": "icl-orig-t6-pin",
+ "route_in_words": "Qwen3-TTS Base clones noir-cool as it was made (reference.wav, 45 s: seam A's close and opening) from its codes, its speaker embedding and its exact words (reference.txt), all in prompt.pt. The take is brought to -16 LUFS, then moved with Praat's Change gender: formants up 12%, median pitch put at 154.2 Hz (the chosen voice's own; about 4.5 semitones above the reference). Then the robot mix.",
+ "model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+ "snapshot": "fd4b254389122332181a7c3db7f27e918eec64e3",
+ "dtype": "float16",
+ "language": "English",
+ "generation": {
+  "max_new_tokens": 700,
+  "temperature": 0.6,
+  "subtalker_temperature": 0.6
+ },
+ "moved_after": true,
+ "formants_pct": 12,
+ "pin_hz": 154.2,
+ "robot": "carrier E2+B2 soft · wet 0.20 · lens off",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "identity": {
+  "min_cosine": 0.82,
+  "f0_hz": [
+   143,
+   167
+  ],
+  "moved_up_semitones": [
+   3.5,
+   6.5
+  ],
+  "why": "WeSpeaker cosine against chosen.npy: this route's clips measured 0.857 to 0.92 against the chosen voice's two lines (a different voice is under 0.7); median pitch (pYIN) measured 151 to 156 Hz with the pitch pinned. They were moved up 4.6 to 7.2 semitones to get there; a take that needs more than 6.5 or less than 3.5 was said unusually low or high, and the next seed is tried."
+ },
+ "files": {
+  "prompt.pt": "9eafbe370498ff284f32c9909d6b38f80c9d613fdd350b1cb1104e19ddc5fe30",
+  "reference.wav": "0454f73f8d22326a9ceb3c206f8d29e3ca579ceadfaed8b256230485d6d87790",
+  "reference.txt": "99c99834893396b601897b458c8163c92c79c205a6e394120b3f888ceb26b8c8",
+  "chosen.npy": "3095801ba283b6324995d5485b8ae1c47c6916371a8f2f5b87d619e73a9ab8ed",
+  "spellings.json": "5c838e5f0f0499134fcb6ad8e6ca8e9b65e299fbad83c8f36abca9f09680dac1"
+ }
+}

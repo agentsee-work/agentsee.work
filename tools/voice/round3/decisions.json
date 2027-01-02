@@ -1,0 +1,15 @@
+{
+ "noir-cool-up4.5-f12": {"kept": true, "why": "Kept, and the page opens on it. Round two's noir-cool, the same performance to the sample, moved the least of any that lands in the aim: 151 and 159 Hz, formants half way between this machine's men and women in both lines. Words as the original's."},
+ "noir-cool-up6-f10": {"kept": true, "why": "Kept. The same voice a step further: 165 and 175 Hz, the top of the aim, formants 0.53 and 0.36."},
+ "noir-narrator-up7.5-f12": {"kept": true, "why": "Kept. Round two's own noir pick moved into the aim: 158 and 159 Hz, the steadiest pitch between the halves, formants 0.35. It takes the largest move (7.5 semitones), so it is the likeliest to show the tool's marks."},
+ "noir-narrator-up6-f10": {"kept": true, "why": "Kept as the smaller move of noir-narrator: 144 and 146 Hz, just at the bottom of the aim, formants 0.26, so still nearer a man."},
+ "noir-husky-up7.5-f12": {"kept": true, "why": "Kept. Round two's noir-husky, the slowest of the three, in the aim at 157 and 154 Hz, formants 0.43. Also a 7.5 semitone move."},
+ "noir-cool-up4.5-f12-w": {"kept": true, "why": "Kept for one comparison only: the page's first voice made by the WORLD vocoder instead of Praat. The two measure alike (pitch, formants, words), so which is cleaner is for ears."},
+ "countertenor-s5": {"kept": true, "why": "Kept. The one described voice that came out in the middle untouched: 152 and 159 Hz, formants 0.65 and 0.34. The forgiving recogniser wrote 'paskies' for passkeys once."},
+ "countertenor-husky-s31-up5-f0": {"kept": true, "why": "Kept. Came out at 115 and 122 Hz with formants already half way (0.44, 0.47), so only the pitch was raised, 5 semitones: 156 and 165 Hz. Slow, like noir-husky (126 and 122 words a minute). Both recognisers as clean as any voice here."},
+ "tenor-light-s5-up0-fdn8": {"kept": true, "why": "Kept. Came out at the right pitch (159, 170 Hz) with a woman's formants (0.88, 0.94); with the formants lowered 8% it measures 155 and 167 Hz, 0.45 and 0.49. Faster than the noir voices (167 and 159 words a minute)."},
+ "tenor-light-s31-dn1-fdn7": {"kept": true, "why": "Kept. The same description, another seed: 171 and 173 Hz with formants 0.8 as it came; a semitone down and formants 7% down gives 156 and 162 Hz, 0.43 and 0.49. Unhurried (140 and 138 words a minute)."},
+ "contralto-announcer-s19-up0-fdn9": {"kept": true, "why": "Kept. From the woman's side: asked for a low-pitched woman, it came at 163 and 168 Hz with a woman's formants; lowered 9% they measure 0.57 and 0.59, pitch 159 and 164 Hz."},
+ "contralto-announcer-s19": {"kept": true, "why": "Kept as the reference for the other side, not as an answer: exactly as it came, in the aim by pitch (163, 168 Hz) but a woman by formants (0.87, 1.06). If this already sounds right, descriptions of a low woman are the cheap route."},
+ "contralto-older-s5-up2.5-fdn11": {"kept": false, "why": "Dropped: lands in the middle (153 and 160 Hz, formants 0.5) but the strict recogniser lost six ordinary words and the forgiving one two, the worst of the moved voices; a 2.5 semitone rise and an 11% formant drop together were too much for it."}
+}

@@ -1,0 +1,124 @@
+/* Seymour's voice: the four listening rounds under /seymour/voice/ (written by
+   tools/voicerounds.py) and Issue No. 11. A round is mostly players, a few
+   dozen to a page, so they are set as a ledger: the setting in the mono face,
+   what it is beneath, the player under that. Every player carries
+   preload="none"; a page of them fetches nothing until one is pressed.
+
+   A file of its own, not a block in styles.css, for the reason diagrams.css
+   gives: the edge keeps a stylesheet for ten minutes, so rules no cache has
+   seen ship under a name no cache has either. A change here goes with a new
+   ?v= on the pages that link it (CSS in tools/voicerounds.py, and the issue). */
+
+.voice-set {
+  margin: clamp(1.6rem, 3vw, 2.4rem) 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 1.1rem clamp(1.4rem, 2.6vw, 2.4rem);
+  align-items: start;
+}
+
+.voice-set > h3,
+.voice-set > .set-intro { grid-column: 1 / -1; margin: 0; }
+
+.voice-set > h3 {
+  padding-top: .9rem;
+  border-top: var(--hairline);
+  font-family: var(--serif);
+  font-size: 1.18rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.voice-set > .set-intro {
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: .98rem;
+  line-height: 1.5;
+}
+
+.sample { margin: 0; min-width: 0; }
+
+.sample figcaption {
+  margin: 0 0 .45rem;
+  font-family: var(--mono);
+  font-size: .78rem;
+  line-height: 1.5;
+  letter-spacing: .01em;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
+.sample figcaption b { display: block; font-weight: 600; color: var(--ink); }
+
+.sample .note {
+  display: block;
+  margin-top: .3rem;
+  font-family: var(--serif);
+  font-size: .95rem;
+  line-height: 1.45;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.sample audio { display: block; width: 100%; height: 2.4rem; color-scheme: light dark; }
+
+/* A close and its opening, or three seeds of one text, under one label. */
+.sample .play { display: flex; align-items: center; gap: .7rem; margin-top: .4rem; }
+.sample .play audio { flex: 1; min-width: 0; }
+.sample .tag {
+  flex: 0 0 4.4rem;
+  font-family: var(--mono);
+  font-size: .7rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* The words a sample says, and a sentence of James's set apart. */
+.lines { margin: clamp(1.4rem, 2.6vw, 2rem) 0 0; display: grid; gap: .9rem; max-width: 74ch; }
+
+.line {
+  margin: 0;
+  padding: .1rem 0 .1rem 1rem;
+  border-left: 2px solid var(--signal);
+  color: var(--ink-2);
+  font-size: 1.02rem;
+  line-height: 1.5;
+}
+
+.line b {
+  display: block;
+  margin-bottom: .15rem;
+  font-family: var(--mono);
+  font-size: .74rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.cols.about { margin-top: clamp(1.4rem, 2.6vw, 2rem); }
+
+.cols code {
+  font-family: var(--mono);
+  font-size: .86em;
+}
+
+/* In the issue: two to four players side by side in a plate, over its caption.
+   The plate's own caption style (centred, narrow) is for the caption under
+   them, not for each player's label. */
+.plate .voice-set {
+  margin-top: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 22rem));
+  justify-content: center;
+}
+
+.plate .sample figcaption {
+  max-width: none;
+  margin: 0 0 .45rem;
+  text-align: left;
+  text-wrap: wrap;
+}
+
+.plate > figcaption { margin-top: 1.1rem; }
