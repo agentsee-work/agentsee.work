@@ -79,6 +79,9 @@ from eplib import (
     need,
     normalise,
     part_of,
+    qc_kept,
+    qc_rows,
+    qc_stamp,
     run,
     save_json,
     show_name,
@@ -951,10 +954,20 @@ def main():
             print(f"    wrong at {hms(x['t'], frac=False)} (recording {hms(x['src'], frac=False)})")
         return 1 if qc["picture"]["wrong"] else 0
     qc = {"slug": a.slug, "rendered": dt.datetime.now().isoformat(timespec="seconds")}
+    was = load_json(out / "qc.json") if (out / "qc.json").exists() else {}
+    # the files this run writes; the rows of qc.json about the others are the last render's, kept below
+    wrote = {
+        "episode.wav": not ((a.video_only or a.text_only) and (out / "episode.wav").exists()),
+        "episode.mp3": not (a.video_only or a.text_only),
+        "episode.mp4": not (a.audio_only or a.text_only),
+    }
 
     # audio
-    if (a.video_only or a.text_only) and (out / "episode.wav").exists():
-        was = load_json(out / "qc.json")
+    if not wrote["episode.wav"]:
+        if not was:
+            die(
+                "out/episode.wav is there and out/qc.json is not: render the sound again (assemble without --video-only)"
+            )
         timings = was["timings"]
         wav = out / "episode.wav"
         rendered = [(s["at"], s["name"], (s.get("sha256") or {}).get("audio")) for s in was.get("seams") or []]
@@ -1084,9 +1097,26 @@ def main():
     named = marked(title, cfg.get("split"))
     chapters_path = ffmetadata(chapters, timings["total"], d / "mix" / "chapters.ffmeta", named)
 
+    # A run that writes some of the files keeps what the last one measured of the others, while each is
+    # still the file that was measured (eplib.qc_kept): --video-only used to drop the sound's rows and
+    # --audio-only the picture's, and release.py then read a qc.json with half the render in it.
+    kept, stamps, left = qc_kept(was, out, [name for name, written in wrote.items() if not written])
+    for name, why in left:
+        print(f"  out/qc.json: what was measured of out/{name} is left out, {why}: render it again to measure it")
     if a.text_only:
-        qc = load_json(out / "qc.json")
-    if not (a.video_only or a.text_only):
+        if not was:
+            die("out/qc.json missing: nothing rendered for --text-only to go on")
+        stale = {k for name, _ in left for k in qc_rows(was, name)}
+        qc = {**{k: v for k, v in was.items() if k not in stale}, **{k: v for k, v in qc.items() if k != "rendered"}}
+    else:
+        qc.update(kept)
+        if wrote["episode.wav"] and "episode.mp4" in stamps:
+            # the seams were laid again; the same seam is still the picture the video holds
+            seen = {(s["at"], s["name"], str(s.get("sha256"))): s.get("picture") for s in was.get("seams") or []}
+            for s in qc.get("seams") or []:
+                if seen.get((s["at"], s["name"], str(s.get("sha256")))):
+                    s["picture"] = seen[(s["at"], s["name"], str(s.get("sha256")))]
+    if wrote["episode.mp3"]:
         mp3(d, wav, {"title": named}, cfg, chapters_path, qc)
         print(f"  mp3 {qc['episode_mp3']['lufs']:.1f} LUFS, {qc['mp3_chapters']} chapters")
 
@@ -1210,9 +1240,13 @@ def main():
     qc["timings"] = timings
     qc["chapters"] = chapters
     qc["edl"] = {"items": len(edl["items"]), "removed_seconds": edl["removed_seconds"], "duration": edl["duration"]}
+    # each measured file as it was when it was measured, so a later partial run can tell it from another
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    fresh = {name: qc_stamp(out / name, now) for name, written in wrote.items() if written and qc_rows(qc, name)}
+    qc["files"] = {**stamps, **fresh}
     save_json(out / "qc.json", qc)
     print(f"{(out / 'qc.json').relative_to(ROOT)}")
-    if (qc.get("picture") or {}).get("wrong"):
+    if (qc.get("picture") or {}).get("wrong") and not a.audio_only:
         # after qc.json is written, so the record of what was wrong is kept
         die(
             "the picture is not the one the edit asks for at "
