@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seymour's voice, round three: the noir voices, of no clear gender (AGE-173)</title>
+<style>
+:root { color-scheme: light dark; --bg:#faf8f4; --ink:#1a1816; --ink2:#5c554d; --line:#d9d2c7; --sig:#9a5a17; --card:#ffffff; --on:#9a5a17; --onink:#ffffff; --warn:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0a0a0b; --ink:#efe9e0; --ink2:#a89e91; --line:#2b2825; --sig:#e0923f; --card:#131314; --on:#e0923f; --onink:#0a0a0b; --warn:#ff8a80; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width:1080px; margin:0 auto; padding:28px 20px 90px; }
+h1 { font-size:27px; margin:0 0 6px; font-weight:600; }
+h2 { font-size:20px; margin:40px 0 10px; padding-top:18px; border-top:1px solid var(--line); font-weight:600; }
+h3 { font-size:16px; margin:0 0 4px; font-weight:600; }
+p { margin:6px 0; }
+a { color:var(--sig); }
+.dim, .num, .small { color:var(--ink2); }
+.num, .small { font-size:13.5px; }
+.num { font-variant-numeric: tabular-nums; }
+.tag { font-size:12.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink2); margin:10px 0 3px; }
+.warn { border-left:3px solid var(--sig); padding:6px 12px; background:var(--card); }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:14px 0; }
+.row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:4px 0 10px; }
+button, select { font:inherit; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:7px; padding:6px 11px; cursor:pointer; }
+button:hover { border-color:var(--sig); }
+button[aria-pressed="true"] { background:var(--on); color:var(--onink); border-color:var(--on); }
+button.big { padding:9px 20px; font-weight:600; min-width:96px; }
+button .sub { display:block; font-size:11.5px; opacity:.8; }
+#bases button { text-align:left; }
+.slider { position:relative; padding:4px 0 8px; }
+input[type=range] { width:100%; margin:0; accent-color:var(--sig); }
+#wet { height:28px; }
+.scale { display:flex; justify-content:space-between; font-size:12.5px; color:var(--ink2); margin-top:26px; }
+#lossmark { position:absolute; top:27px; width:2px; height:12px; background:var(--warn); display:none; }
+#lossmark span { position:absolute; top:11px; left:-4px; white-space:nowrap; font-size:12px; line-height:14px; color:var(--warn); }
+#lossmark.right span { left:auto; right:-4px; }
+#lossnote { font-size:13.5px; color:var(--ink2); min-height:20px; }
+#setting { width:100%; font:15px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; padding:10px 12px; border:1px solid var(--sig); border-radius:8px; background:var(--bg); color:var(--ink); }
+.settingrow { display:flex; gap:8px; align-items:center; }
+.settingrow button { white-space:nowrap; }
+#status { font-size:13.5px; color:var(--ink2); min-height:20px; }
+#time { font-variant-numeric: tabular-nums; font-size:13.5px; color:var(--ink2); min-width:92px; }
+.transport { display:flex; gap:10px; align-items:center; margin:6px 0 2px; }
+.transport input { flex:1; }
+.picks { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:10px 18px; }
+.pick { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+audio { width:100%; height:38px; }
+table { border-collapse:collapse; width:100%; font-size:13.5px; }
+th, td { text-align:left; vertical-align:top; padding:6px 10px 6px 0; border-bottom:1px solid var(--line); }
+thead th { font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink2); }
+svg.pitch { width:100%; max-width:760px; height:auto; display:block; margin:8px 0; }
+svg.pitch text { fill:var(--ink2); font:11px system-ui, sans-serif; }
+svg.pitch text.tick { text-anchor:middle; }
+svg.pitch text.name { text-anchor:end; fill:var(--ink); font-size:12px; }
+svg.pitch .grid { stroke:var(--line); stroke-width:1; }
+svg.pitch .between { fill:var(--sig); opacity:.13; }
+svg.pitch .dot { fill:var(--sig); }
+svg.pitch .dot.open { fill:none; stroke:var(--sig); stroke-width:1.6; }
+svg.pitch .span { stroke:var(--sig); stroke-width:1.4; }
+.films { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; }
+.films video { width:100%; border-radius:6px; background:#000; }
+code { font:13px ui-monospace, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<main>
+<h1>Seymour's voice, round three: the noir voices, of no clear gender</h1>
+<p class="dim">AGE-173 · made on this machine · nothing here is published, and nothing was sent anywhere</p>
+<p class="warn">Nobody has listened to any of this. Whoever made this page cannot hear: every voice is measured for pitch, for the resonances that tell a man's voice from a woman's, for level and pace, and two speech recognisers wrote down what each says. Whether a voice is still the noir narrator, and whether it reads as neither a man nor a woman, is for ears. When you have one, copy the line under the mixer and paste it back.</p>
+
+<h2>The mixer</h2>
+<div class="panel">
+  <p class="tag">Line (seam A's words, unchanged)</p>
+  <div class="row" id="lines"></div>
+
+  <p class="tag">Voice underneath</p>
+  <div class="row" id="bases"></div>
+  <p class="small" id="baseinfo"></p>
+
+  <p class="tag">The robot's note (the bed is in E)</p>
+  <div class="row" id="notes"></div>
+  <p class="small">E3 is 165 Hz, which is where a voice at about 160 Hz speaks: the robot then sits on the voice instead of above it. B3 (247 Hz) and E4 (330 Hz) are the next two notes up in the bed's key; E4 is as far above a 160 Hz voice as round one's robot was above Lewis.</p>
+  <p class="tag">The robot's kind</p>
+  <div class="row" id="waves"></div>
+
+  <p class="tag">How much robot</p>
+  <div class="slider">
+    <input type="range" id="wet" min="0" max="1" step="0.01" value="0.5" aria-label="wet">
+    <div class="scale"><span>voice only</span><span id="wetval">wet 0.50</span><span>robot only</span></div>
+    <div id="lossmark"><span>a strict recogniser starts mishearing here</span></div>
+  </div>
+  <p id="lossnote"></p>
+  <p class="small">The mark is where a deliberately weak recogniser (Whisper tiny) starts writing down something other than the line, and the sentence above says what. Round three tried fewer places than round two: <!--SWEPT-->.</p>
+
+  <div class="row">
+    <button id="lens" aria-pressed="false">Lens on the voice: off</button>
+    <span class="small">The lens is round one's: the voice two semitones lower and doubled. It lowers the pitch again, so it works against this round's aim; it is here because the settings line has it.</span>
+  </div>
+
+  <div class="transport">
+    <button class="big" id="play">Play</button>
+    <input type="range" id="seek" min="0" max="1" step="0.001" value="0" aria-label="position">
+    <span id="time">0.0 / 0.0 s</span>
+  </div>
+  <div class="row">
+    <button id="ab" aria-pressed="false">A/B</button>
+    <span class="small" id="abnote"></span>
+  </div>
+  <p id="status">Loading…</p>
+
+  <p class="tag">This setting, to paste back</p>
+  <div class="settingrow"><input id="setting" readonly><button id="copy">Copy</button></div>
+</div>
+<p class="small">Each layer is at the show's dialogue level on its own (−16 LUFS) and the slider is an equal-power mix, so loudness barely moves as you slide: across every voice, robot and the lens it measured <!--SLIDER--> LUFS. Everything plays 3 dB under full level so that two layers together cannot clip. The A/B button plays round two's own voice through the same robot at the same place on the slider, so the only thing that changes is the voice. Space bar: play and pause. To make a full seam of a setting: <code>round3/seam_render3.py</code> takes the line as it is copied here.</p>
+
+<h2>Fixed picks, as plain files</h2>
+<p>For a phone or headphones away from this page: <code>picks/</code>, each at −16 LUFS with peaks under −1 dBTP. Best guess first; <code>picks/picks.md</code> says the same.</p>
+<div class="picks"><!--PICKS--></div>
+
+<h2>Where each voice sits</h2>
+<p>Median pitch of the voice with no robot: filled dot the close, open dot the opening. The shaded strip, 145 to 175 Hz, is the aim: above most men's speaking pitch and below most women's.</p>
+<!--PITCH-->
+<p>Pitch is half of it. The other half is the resonances of the mouth and throat (formants), which say how long the vocal tract is; a man's are lower and closer together. The column “between” puts each voice on a scale from this machine's own men (0.0: Kokoro's Lewis, George and Daniel saying these same lines) to its women (1.0: Emma and Isabella); 0.5 is half way. It is a rough measure, good to about ±0.1: <!--ANCHORS-->.</p>
+<table><thead><tr><th>Voice</th><th>What it is</th><th>Pitch, close / opening</th><th>Pitch spread</th><th>Formant spacing</th><th>Between men (0) and women (1)</th><th>Length</th><th>Words a minute</th><th>Words the recognisers wrote differently (forgiving; strict)</th></tr></thead><tbody><!--BASES--></tbody></table>
+
+<h2>What was tried, and what measurement found</h2>
+<ul><!--FINDINGS--></ul>
+<p class="small">Everything tried, kept or not, with its description or settings, seed and measurements: <code>candidates.json</code>.</p>
+</main>
+
+<script>
+"use strict";
+const DATA = /*DATA*/;
+const MASTER = 0.708; // -3 dB
+const R2 = {
+  pending: {}, refData: null,
+  loaded(base, tag, blob) { const k = base + "/" + tag; if (R2.pending[k]) R2.pending[k](blob); },
+  ref(blob) { R2.refData = blob; },
+};
+const S = {
+  line: DATA.tags[0], base: DATA.defaults.base, note: DATA.defaults.note, wave: DATA.defaults.wave,
+  wet: DATA.defaults.wet, lens: DATA.defaults.lens, ab: false,
+  playing: false, pos: 0, started: 0, buffers: null, refs: {}, refBuffers: null, nodes: null, loading: false, loadId: 0,
+};
+let ctx = null, master = null, analyser = null;
+const $ = (id) => document.getElementById(id);
+
+function audio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = MASTER;
+    analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+    master.connect(analyser); analyser.connect(ctx.destination);
+  }
+  return ctx;
+}
+function b64buf(b64) {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u.buffer;
+}
+function decode(buf) {
+  return new Promise((ok, no) => { const p = audio().decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); });
+}
+function script(src) {
+  return new Promise((ok, no) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = () => { s.remove(); ok(); }; s.onerror = () => { s.remove(); no(new Error("could not load " + src)); };
+    document.head.appendChild(s);
+  });
+}
+async function fetchLayers(base, tag) {
+  const k = base + "/" + tag;
+  let blob = null;
+  R2.pending[k] = (b) => { blob = b; };
+  await script("page-data/" + encodeURIComponent(base) + "__" + tag + ".js");
+  delete R2.pending[k];
+  if (!blob) throw new Error("no layers in " + k);
+  const out = {};
+  for (const [name, b64] of Object.entries(blob)) out[name] = await decode(b64buf(b64));
+  return out;
+}
+function refName() { return DATA.bases.find((x) => x.name === S.base).ref; }
+async function loadRef() {
+  // round two's voice this one is set against: all its layers, so it can be heard at the same setting
+  const name = refName(), k = name + "/" + S.line;
+  if (name === S.base) return null;
+  if (!S.refs[k]) { S.refs = {}; S.refs[k] = await fetchLayers(name, S.line); }  // one at a time: each is about 100 MB decoded
+  return S.refs[k];
+}
+
+function duration() { return S.buffers ? S.buffers.dry.duration : 0; }
+function now() { return S.playing ? Math.min(duration(), ctx.currentTime - S.started) : S.pos; }
+function robotKey() { return S.note + " " + S.wave; }
+function b0() { return DATA.bases.find((x) => x.name === S.base); }
+function targets() {
+  const t = {}, v = Math.cos(S.wet * Math.PI / 2), r = Math.sin(S.wet * Math.PI / 2);
+  for (const name of Object.keys(S.buffers || {})) t[name] = 0;
+  const pre = S.ab && S.refBuffers ? "ref:" : "";
+  for (const name of Object.keys(S.refBuffers || {})) t["ref:" + name] = 0;
+  t[pre + (S.lens ? "lens" : "dry")] = v; t[pre + robotKey()] = r;
+  return t;
+}
+function applyGains(immediate) {
+  if (!S.nodes) return;
+  const t = targets();
+  for (const [name, n] of Object.entries(S.nodes)) {
+    const v = t[name] || 0;
+    n.want = v;
+    if (immediate) n.g.gain.setValueAtTime(v, ctx.currentTime); else n.g.gain.setTargetAtTime(v, ctx.currentTime, 0.012);
+  }
+}
+function stopNodes() {
+  if (!S.nodes) return;
+  for (const n of Object.values(S.nodes)) { try { n.src.onended = null; n.src.stop(); } catch (e) {} n.src.disconnect(); n.g.disconnect(); }
+  S.nodes = null;
+}
+function start(offset) {
+  stopNodes();
+  const dur = duration();
+  offset = Math.max(0, Math.min(offset, dur - 0.05));
+  const t0 = ctx.currentTime + 0.06;
+  S.nodes = {};
+  const add = (name, buf, at) => {
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buf; g.gain.value = 0; src.connect(g); g.connect(master);
+    src.start(t0, Math.max(0, Math.min(at, buf.duration - 0.02)));
+    S.nodes[name] = { src, g, want: 0 };
+  };
+  for (const [name, buf] of Object.entries(S.buffers)) add(name, buf, offset);
+  for (const [name, buf] of Object.entries(S.refBuffers || {})) add("ref:" + name, buf, offset / dur * buf.duration);
+  S.nodes.dry.src.onended = () => { if (S.playing && now() >= duration() - 0.1) { S.playing = false; S.pos = 0; stopNodes(); paint(); } };
+  S.started = t0 - offset; S.playing = true;
+  applyGains(true);
+}
+async function play() {
+  await audio().resume();
+  if (!S.buffers) return;
+  start(S.pos >= duration() - 0.1 ? 0 : S.pos); paint();
+}
+function pause() { S.pos = now(); S.playing = false; stopNodes(); paint(); }
+
+async function load(keepFraction) {
+  const id = ++S.loadId, was = S.playing, frac = duration() ? now() / duration() : 0;
+  if (was) pause();
+  S.loading = true; status("Loading " + S.base + "…");
+  try {
+    const layers = await fetchLayers(S.base, S.line);
+    const ref = await loadRef();
+    if (id !== S.loadId) return;
+    S.buffers = layers; S.refBuffers = ref; if (!ref) S.ab = false;
+    S.pos = keepFraction ? frac * duration() : 0;
+    S.loading = false; status("");
+    if (was) { start(S.pos); }
+  } catch (err) { S.loading = false; status("Could not load: " + err.message); }
+  paint();
+}
+function status(t) { $("status").textContent = t; }
+
+function settingString() {
+  return [S.base, "carrier " + S.note + " " + S.wave, "wet " + S.wet.toFixed(2), "lens " + (S.lens ? "on" : "off")].join(" · ");
+}
+function pressed(box, value) { for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.v === value)); }
+function paint() {
+  pressed($("lines"), S.line); pressed($("bases"), S.base); pressed($("notes"), S.note); pressed($("waves"), S.wave);
+  $("wet").value = S.wet; $("wetval").textContent = "wet " + S.wet.toFixed(2);
+  $("lens").setAttribute("aria-pressed", String(S.lens)); $("lens").textContent = "Lens on the voice: " + (S.lens ? "on" : "off");
+  const rn = refName(), own = rn === S.base;
+  $("ab").disabled = own; $("ab").setAttribute("aria-pressed", String(S.ab));
+  $("ab").textContent = own ? "A/B: this is round two's voice itself" : S.ab ? "A/B: you are hearing round two's " + rn : "A/B: hear round two's " + rn + " instead";
+  $("abnote").textContent = own ? "" : b0().same ? "The same performance before it was moved, so it switches at the same instant. Same robot, same place on the slider, same level." : "Another performance of the same line, so it switches at the nearest place in the line, not the same instant. Same robot, same place on the slider, same level.";
+  $("play").textContent = S.playing ? "Pause" : "Play";
+  $("setting").value = settingString();
+  const b = b0();
+  $("baseinfo").textContent = b.what + ". Median pitch " + b.pitch[0] + " Hz in the close, " + b.pitch[1] + " Hz in the opening; formants " + b.between[0].toFixed(2) + " and " + b.between[1].toFixed(2) + " of the way from this machine's men to its women; " + b.wpm[0] + " and " + b.wpm[1] + " words a minute.";
+  // where the recogniser starts losing words, for this base and robot (lens off)
+  const mark = $("lossmark"), note = $("lossnote");
+  const L = (DATA.loss[S.base] || {})[robotKey()];
+  const tried = L ? "Tried at wet " + Object.keys(L.counts).map(Number).sort((a, b) => a - b).join(", ") + ", lens off." : "";
+  if (!L || !L.alone) { mark.style.display = "none"; note.textContent = "This voice with this robot has not been through the recognisers along the slider."; }
+  else {
+    const alone = L.alone ? " Robot alone: the strict one lost " + L.alone[0] + " and the forgiving one " + L.alone[1] + " of the two lines' 104 words." : "";
+    if (L.strict == null) { mark.style.display = "none"; note.textContent = "With this voice and this robot neither recogniser lost a word anywhere on the slider. " + tried; }
+    else {
+      const from = L.strict <= L.lowest ? "already at wet " + L.strict.toFixed(2) + ", the lowest place tried" : "from wet " + L.strict.toFixed(2);
+      mark.style.display = "block"; mark.style.left = "calc(8px + (100% - 16px) * " + L.strict + ")"; mark.classList.toggle("right", L.strict > 0.6);
+      note.textContent = "The strict recogniser loses words " + from + (L.what ? ": it wrote " + L.what : "") + ". The forgiving one " + (L.forgiving == null ? "loses none anywhere" : "loses words from wet " + L.forgiving.toFixed(2)) + "." + alone + " " + tried;
+    }
+  }
+}
+function tick() {
+  if (S.buffers) {
+    const t = now(), d = duration();
+    if (document.activeElement !== $("seek") || !S.seeking) $("seek").value = d ? t / d : 0;
+    $("time").textContent = Math.max(0, t).toFixed(1) + " / " + d.toFixed(1) + " s";
+  }
+  requestAnimationFrame(tick);
+}
+function buttons(box, items, label, on) {
+  for (const it of items) {
+    const b = document.createElement("button");
+    b.dataset.v = it; b.innerHTML = label(it);
+    b.addEventListener("click", () => on(it));
+    box.appendChild(b);
+  }
+}
+
+buttons($("lines"), DATA.tags, (t) => t.endsWith("close") ? "Close of part 1" : "Opening of part 2", (t) => { if (t !== S.line) { S.line = t; load(false); } });
+buttons($("bases"), DATA.bases.map((b) => b.name), (n) => { const b = DATA.bases.find((x) => x.name === n); return n + '<span class="sub">' + b.pitch[0] + " Hz</span>"; }, (n) => { if (n !== S.base) { S.base = n; load(true); } });
+buttons($("notes"), DATA.notes, (n) => n + '<span class="sub">' + DATA.noteWords[n] + "</span>", (n) => { S.note = n; applyGains(false); paint(); });
+buttons($("waves"), DATA.waves, (w) => DATA.waveWords[w].split(":")[0] + '<span class="sub">' + DATA.waveWords[w].split(": ")[1] + "</span>", (w) => { S.wave = w; applyGains(false); paint(); });
+$("wet").addEventListener("input", (ev) => { S.wet = parseFloat(ev.target.value); applyGains(false); paint(); });
+$("lens").addEventListener("click", () => { S.lens = !S.lens; applyGains(false); paint(); });
+$("ab").addEventListener("click", () => { if (!S.refBuffers) return; S.ab = !S.ab; applyGains(false); paint(); });
+$("play").addEventListener("click", () => { if (S.playing) pause(); else play(); });
+$("seek").addEventListener("input", (ev) => { S.seeking = true; const t = parseFloat(ev.target.value) * duration(); if (S.playing) start(t); else S.pos = t; });
+$("seek").addEventListener("change", () => { S.seeking = false; });
+$("copy").addEventListener("click", async () => {
+  const el = $("setting");
+  try { await navigator.clipboard.writeText(el.value); $("copy").textContent = "Copied"; }
+  catch (e) { el.focus(); el.select(); try { document.execCommand("copy"); $("copy").textContent = "Copied"; } catch (e2) { $("copy").textContent = "Select and copy"; } }
+  setTimeout(() => { $("copy").textContent = "Copy"; }, 1500);
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.code === "Space" && !["INPUT", "BUTTON", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) { ev.preventDefault(); if (S.playing) pause(); else play(); }
+});
+document.addEventListener("play", (ev) => { if (S.playing) pause(); document.querySelectorAll("audio").forEach((m) => { if (m !== ev.target) m.pause(); }); }, true);
+
+// For checking the page from a script: what is loaded, what each gain is set to, and how loud the output is now.
+R2.state = () => ({
+  setting: settingString(), line: S.line, playing: S.playing, position: S.buffers ? now() : 0, duration: duration(), ab: S.ab,
+  layers: S.buffers ? Object.fromEntries(Object.entries(S.buffers).map(([k, b]) => [k, [b.duration, b.sampleRate, b.numberOfChannels]])) : null,
+  ref: refName(), refLayers: S.refBuffers ? Object.keys(S.refBuffers).length : 0, refDuration: S.refBuffers ? S.refBuffers.dry.duration : 0,
+  gains: S.nodes ? Object.fromEntries(Object.entries(S.nodes).map(([k, n]) => [k, [n.want, n.g.gain.value]])) : null,
+  contextState: ctx ? ctx.state : null, sampleRate: ctx ? ctx.sampleRate : null,
+});
+R2.level = () => { if (!analyser) return 0; const a = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(a); let s = 0; for (const v of a) s += v * v; return Math.sqrt(s / a.length); };
+
+paint(); tick(); load(false);
+</script>
+</body>
+</html>

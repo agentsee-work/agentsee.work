@@ -1,0 +1,14 @@
+[
+ {"setting": "noir-cool-up4.5-f12 · carrier E3 saw · wet 0.35 · lens off",
+  "why": "Best guess. Round two's noir-cool, the same performance, 4.5 semitones up with formants 12% up: 151 and 159 Hz, formants half way between this machine's men and women, the smallest move of any that lands in the aim. The robot is round two's noir pick's own (a vocoder on the bed's E at wet 0.35), which now sits on the voice's pitch."},
+ {"setting": "noir-narrator-up7.5-f12 · carrier E3 saw · wet 0.35 · lens off",
+  "why": "Round two's noir pick itself, moved into the aim: noir-narrator 7.5 semitones up with formants 12% up, 158 and 159 Hz, the steadiest pitch across the seam. A large move, so the likeliest to show the tool's marks."},
+ {"setting": "noir-husky-up7.5-f12 · carrier E3 saw · wet 0.35 · lens off",
+  "why": "Round two's noir-husky, the slowest of the three, 7.5 semitones up with formants 12% up: 157 and 154 Hz."},
+ {"setting": "countertenor-s5 · carrier E3 saw · wet 0.35 · lens off",
+  "why": "A new described voice exactly as the model gave it, the only one of 28 that came out in the middle untouched: asked for a countertenor speaking quietly, 152 and 159 Hz."},
+ {"setting": "contralto-announcer-s19-up0-fdn9 · carrier E3 saw · wet 0.35 · lens off",
+  "why": "From the woman's side: a new described voice asked for as a low-pitched woman announcer at midnight, pitch as it came (159 and 164 Hz), formants lowered 9% to just past half way."},
+ {"setting": "noir-cool-up4.5-f12 · carrier E4 phase · wet 0.30 · lens off",
+  "why": "The first voice again with the robot an octave above it instead of on it: round one's robot (the one under 45) at E4 and at 45's level, which is the relation it had to Lewis."}
+]

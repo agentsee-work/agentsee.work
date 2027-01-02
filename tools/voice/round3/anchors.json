@@ -1,0 +1,150 @@
+{
+ "men": {
+  "12-kokoro-lewis/A1-close": {
+   "F1": 409,
+   "F2": 1437,
+   "F3": 2425,
+   "F4": 3385,
+   "F123_mean": 1424,
+   "dF": 965,
+   "vtl_cm": 18.13,
+   "formant_ceiling": 4625,
+   "formant_frames": 743,
+   "f0_hz": 91
+  },
+  "12-kokoro-lewis/A2-open": {
+   "F1": 385,
+   "F2": 1406,
+   "F3": 2431,
+   "F4": 3410,
+   "F123_mean": 1407,
+   "dF": 967,
+   "vtl_cm": 18.09,
+   "formant_ceiling": 4625,
+   "formant_frames": 956,
+   "f0_hz": 84
+  },
+  "10-kokoro-george/A1-close": {
+   "F1": 326,
+   "F2": 1467,
+   "F3": 2456,
+   "F4": 3180,
+   "F123_mean": 1416,
+   "dF": 935,
+   "vtl_cm": 18.72,
+   "formant_ceiling": 4250,
+   "formant_frames": 996,
+   "f0_hz": 139
+  },
+  "10-kokoro-george/A2-open": {
+   "F1": 322,
+   "F2": 1471,
+   "F3": 2466,
+   "F4": 3164,
+   "F123_mean": 1420,
+   "dF": 934,
+   "vtl_cm": 18.74,
+   "formant_ceiling": 4250,
+   "formant_frames": 1274,
+   "f0_hz": 137
+  },
+  "13-kokoro-daniel/A1-close": {
+   "F1": 384,
+   "F2": 1390,
+   "F3": 2318,
+   "F4": 3186,
+   "F123_mean": 1364,
+   "dF": 915,
+   "vtl_cm": 19.12,
+   "formant_ceiling": 4375,
+   "formant_frames": 797,
+   "f0_hz": 121
+  },
+  "13-kokoro-daniel/A2-open": {
+   "F1": 379,
+   "F2": 1407,
+   "F3": 2420,
+   "F4": 3397,
+   "F123_mean": 1402,
+   "dF": 964,
+   "vtl_cm": 18.16,
+   "formant_ceiling": 4875,
+   "formant_frames": 1001,
+   "f0_hz": 121
+  }
+ },
+ "women": {
+  "14-kokoro-emma/A1-close": {
+   "F1": 470,
+   "F2": 1776,
+   "F3": 2849,
+   "F4": 4010,
+   "F123_mean": 1698,
+   "dF": 1146,
+   "vtl_cm": 15.28,
+   "formant_ceiling": 5375,
+   "formant_frames": 718,
+   "f0_hz": 179
+  },
+  "14-kokoro-emma/A2-open": {
+   "F1": 466,
+   "F2": 1756,
+   "F3": 2844,
+   "F4": 4017,
+   "F123_mean": 1689,
+   "dF": 1145,
+   "vtl_cm": 15.29,
+   "formant_ceiling": 5250,
+   "formant_frames": 942,
+   "f0_hz": 181
+  },
+  "15-kokoro-isabella/A1-close": {
+   "F1": 443,
+   "F2": 1830,
+   "F3": 3084,
+   "F4": 4229,
+   "F123_mean": 1786,
+   "dF": 1213,
+   "vtl_cm": 14.42,
+   "formant_ceiling": 5625,
+   "formant_frames": 666,
+   "f0_hz": 199
+  },
+  "15-kokoro-isabella/A2-open": {
+   "F1": 449,
+   "F2": 1815,
+   "F3": 3122,
+   "F4": 4058,
+   "F123_mean": 1795,
+   "dF": 1188,
+   "vtl_cm": 14.73,
+   "formant_ceiling": 6000,
+   "formant_frames": 881,
+   "f0_hz": 198
+  }
+ },
+ "A1-close": {
+  "men": {
+   "dF": 938,
+   "F123_mean": 1401,
+   "f0_hz": 117
+  },
+  "women": {
+   "dF": 1180,
+   "F123_mean": 1742,
+   "f0_hz": 189
+  }
+ },
+ "A2-open": {
+  "men": {
+   "dF": 955,
+   "F123_mean": 1410,
+   "f0_hz": 114
+  },
+  "women": {
+   "dF": 1166,
+   "F123_mean": 1742,
+   "f0_hz": 190
+  }
+ }
+}
