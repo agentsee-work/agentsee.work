@@ -15459,5 +15459,45 @@ class TidyTest(unittest.TestCase):
         self.assertEqual([(w["t0"], w["t1"], w["spk"]) for w in got], [(w["t0"], w["t1"], w["spk"]) for w in kept])
 
 
+class VoiceRoundsTest(unittest.TestCase):
+    """The listening rounds for Seymour's voice on the site (tools/voicerounds.py, AGE-173): every sound a
+    round names is in public/ and is what a page plays. No audio is made and nothing is written."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = pathlib.Path(__file__).resolve().parent.parent
+        spec = importlib.util.spec_from_file_location("tools_voicerounds", root / "tools" / "voicerounds.py")
+        cls.vr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.vr)
+
+    def test_every_sound_a_round_names_is_on_the_site(self):
+        names = self.vr.samples()
+        self.assertGreater(len(names), 0)
+        missing = [n for n in names if not (self.vr.SOUNDS / f"{n}.mp3").is_file()]
+        self.assertEqual(missing, [], "run tools/voicerounds.py --audio and commit what it makes")
+        unused = sorted(p.stem for p in self.vr.SOUNDS.glob("*.mp3") if p.stem not in names)
+        self.assertEqual(unused, [], "a sound in public/ that no round plays")
+
+    def test_each_round_page_plays_its_sounds_and_no_others(self):
+        for r in self.vr.ROUNDS:
+            page = (self.vr.PAGES / r["slug"] / "index.html").read_text(encoding="utf-8")
+            want = sorted(
+                name
+                for sec in r["sections"]
+                for g in sec.get("sets", ())
+                for x in g["samples"]
+                for _, name, _ in x["plays"]
+            )
+            got = sorted(re.findall(r'<source src="/media/audio/seymour-voice/([^"]+)\.mp3"', page))
+            self.assertEqual(got, want, f"{r['slug']}: run tools/voicerounds.py and commit what it writes")
+
+    def test_a_player_fetches_nothing_until_pressed_and_no_page_carries_script_of_its_own(self):
+        for r in self.vr.ROUNDS:
+            page = (self.vr.PAGES / r["slug"] / "index.html").read_text(encoding="utf-8")
+            self.assertEqual(page.count("<audio "), page.count('<audio controls preload="none">'))
+            self.assertNotIn("style=", page.split("</head>", 1)[1])
+            self.assertEqual(re.findall(r"<script[^>]*>", page), ['<script src="/assets/eye.js" defer>'])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
