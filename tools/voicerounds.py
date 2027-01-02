@@ -422,9 +422,7 @@ ROUNDS = [
                     "approaches, and how it looks in the video.",
                     "Every voice says the same draft, called seam A, so they compare like for like. Each is "
                     "levelled to the show's dialogue level (−16 LUFS), so a difference you hear is the voice and "
-                    "not the volume. All of them were made on James's workstation. Scripts for seven hosted "
-                    "services were written and never run, because running one sends lines that name a guest to "
-                    "that service.",
+                    "not the volume. All of them were made on James's workstation.",
                     "Whoever made the round cannot hear. Every file was measured for level, pitch and pace and "
                     "put through a speech recogniser to check the words. Whether a voice is right for Seymour was "
                     "left to ears.",
@@ -965,8 +963,8 @@ def index_page(st, parts):
         "his own words, and says what changed next. The sounds are the files that were played on the day, as "
         "mp3. Nothing is fetched until you press play.</p>\n"
         "      <p>Most samples say a draft of the seam for the first episode that went out in parts, so they "
-        "name its guest and say what the episode covers. Every one was made on James's workstation: no words "
-        f'and no sound were sent to any service. The reasoning is in <a href="{ISSUE}">Issue No.&nbsp;11</a>, '
+        "name its guest and say what the episode covers. Every one was made on James's workstation. "
+        f'The reasoning is in <a href="{ISSUE}">Issue No.&nbsp;11</a>, '
         f'and the scripts that made every round are <a href="{TOOLS}">in the repository</a>.</p>\n'
         "    </div>\n\n"
         '    <p class="backlink-row trail">\n'

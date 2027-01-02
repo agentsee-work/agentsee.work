@@ -65,10 +65,8 @@ imported first.
   `build/episodes/ep11` for the picture and sound either side of the seam. A
   seam piece on its own needs none.
 
-Everything runs on the one machine. The loader for the described voices asks
-Hugging Face for a model's file list; `say.py` sets `HF_HUB_OFFLINE` and loads
-from disk. No words and no sound are sent anywhere. The scripts in `hosted/`
-are the exception by design and have never been run: see below.
+Everything runs on the one machine. The scripts in `hosted/` are the
+exception and have never been run.
 
 ## What is not here
 
@@ -107,7 +105,7 @@ Each script's docstring says what it reads and writes and how it was run.
 | `seam_render.py` | A seam as film and as a piece to hand on: Seymour full screen moving with the voice, the words lighting as said; also the caption-only and tones treatments. Uses `tools/eyeanim.py`. |
 | `check_renders.py` | Each film measured: format, loudness, captions against the words, the voice's place. |
 | `make_index.py` | The round's page. |
-| `hosted/` | One script per hosted service (ElevenLabs, Gemini, Cartesia, Polly, Inworld, Azure, Deepgram), written from their documentation and **never run**. Running one sends the seam's lines, which name a guest, to that service, and needs a key in the environment. `make_index.py` reads `hosted/services.json`, which is not here. |
+| `hosted/` | One script per hosted service (ElevenLabs, Gemini, Cartesia, Polly, Inworld, Azure, Deepgram), written from their documentation and **never run**. Each needs a key in the environment. `make_index.py` reads `hosted/services.json`, which is not here. |
 
 **Round two** (`round2/`): the robot under the voice, in the bed's key.
 
