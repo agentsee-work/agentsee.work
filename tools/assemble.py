@@ -42,7 +42,8 @@ comes in where the dialogue would, at --dialogue-in, with the title card
 crossfading into its picture and the bed under it, and the bed runs on by
 the seam's length so it fades under the first words as it always does. At
 the end it follows the last word, and the outro and the end card follow it
-as they would have followed the word. Its sound is measured and given a
+as they would have followed the word; the bed comes back under it, in under
+the last words and out under the first of the outro. Its sound is measured and given a
 plain gain to the loudness the cut dialogue measured, before the mix is
 mastered; then its stretch of the finished mix is measured beside the
 dialogue's, and qc.json holds both ("seams"). Its words go into the
@@ -95,6 +96,7 @@ from eplib import (
 CUE = {"sting": "01-sting.wav", "bed": "bed-loop.wav", "button": "04-button.wav", "outro": "02-outro.wav"}
 XF_IN, XF_END = 0.6, 1.0  # crossfades: card -> two-up, two-up -> end card
 OUTRO_GAP = 0.5  # silence between the last word and the outro
+CLOSE_BED = (2.0, 2.0)  # the bed under a seam at the end: seconds in before the seam, and out after the outro starts
 SEAM_LU = 1.0  # how far a seam's speech may sit from the dialogue's loudness in the finished mix
 
 
@@ -382,6 +384,7 @@ def music_and_mix(d, edl, dialogue, args, qc, seams=None):
     bed_out = args.bed_out + seam.lead(edl["items"])
 
     add(mix, cues["sting"], 0.0)
+    close_bed = None
     if not args.no_bed:
         loop = cues["bed"]
         reps = int(math.ceil((bed_out - args.bed_in) / (len(loop) / RATE))) + 1
@@ -390,6 +393,20 @@ def music_and_mix(d, edl, dialogue, args, qc, seams=None):
         fade(bed, 0.5, True)
         fade(bed, args.bed_fade, False)
         add(mix, bed, args.bed_in)
+        # a seam after the talk has the bed under it as well, so its pauses are not dead air before the outro:
+        # in under the last words, out under the first of the outro
+        close = seam.tail(edl["items"])
+        if close:
+            t0 = max(din + close[0] - CLOSE_BED[0], bed_out)
+            t1 = min(max(din + close[1], outro_start) + CLOSE_BED[1], total)
+            if t1 > t0:
+                reps = int(math.ceil((t1 - t0) / (len(loop) / RATE))) + 1
+                bed = np.tile(loop, (reps, 1))[: int((t1 - t0) * RATE)].copy()
+                bed *= 10 ** (args.bed_gain / 20)
+                fade(bed, CLOSE_BED[0], True)
+                fade(bed, CLOSE_BED[1] + OUTRO_GAP, False)
+                add(mix, bed, t0)
+                close_bed = {"in": round(t0, 3), "out": round(t1, 3)}
     buttons = []
     for it in edl["items"]:
         if it["type"] == "card":
@@ -414,6 +431,8 @@ def music_and_mix(d, edl, dialogue, args, qc, seams=None):
         "buttons": buttons,
         "bed": None if args.no_bed else {"in": args.bed_in, "out": bed_out, "fade": args.bed_fade},
     }
+    if close_bed:
+        timings["close_bed"] = close_bed
     print(
         f"  mix {meas['lufs']:.1f} LUFS, {meas['tp']:.1f} dBTP, {total:.1f}s "
         f"(dialogue in at {din}s, outro at {outro_start:.1f}s)"
