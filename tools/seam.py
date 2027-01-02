@@ -154,6 +154,20 @@ def lead(items):
     return secs
 
 
+def tail(items):
+    """Where the seam after an edit's last words sits in it, as (start, end) in the edit's own seconds; None
+    when the edit ends on its words."""
+    after = []
+    for it in items:
+        if it.get("type") == "src":
+            after = []
+        elif it.get("type") == "seam":
+            after.append(it)
+    if not after:
+        return None
+    return float(after[0]["out"]), float(after[-1]["out"]) + float(after[-1].get("dur") or 0.0)
+
+
 def into_edl(edl, records):
     """An edit with these seams laid into it, and no others: a seam at the start goes first, one at the end
     last, every item's `out` is worked out again and the chapters after the first move with the words they

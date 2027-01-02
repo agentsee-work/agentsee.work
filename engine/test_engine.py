@@ -14862,6 +14862,19 @@ class SeamTest(unittest.TestCase):
             self.assertIn("<v Seymour>That is part one.", (out / "transcript.vtt").read_text())
             self.assertEqual(segs[0]["speaker"], "Ann")
 
+    def test_the_seam_after_the_last_words_is_where_the_bed_comes_back(self):
+        """assemble.py puts the bed under a seam at the end and nowhere else: an edit that ends on its words
+        has none, and a seam at the start is not one."""
+        tail = self.seam.tail
+        talk = {"type": "src", "out": 21.5, "dur": 100.0}
+        opening = {"type": "seam", "at": "start", "name": "o", "out": 0.0, "dur": 21.5}
+        close = {"type": "seam", "at": "end", "name": "c", "out": 121.5, "dur": 16.7}
+        self.assertIsNone(tail([]))
+        self.assertIsNone(tail([talk]))
+        self.assertIsNone(tail([opening, talk]))
+        self.assertEqual(tail([opening, talk, close]), (121.5, 138.2))
+        self.assertEqual(tail([talk, {"type": "card", "out": 100.0, "dur": 3.0}, talk, close]), (121.5, 138.2))
+
     def test_a_marked_seam_is_a_chapter_and_the_part_still_counts_from_nought(self):
         """With no seam the chapters are what they always were. A seam at the start that is marked takes
         nought, and the part's first chapter begins at its first words; one at the end is marked only when
