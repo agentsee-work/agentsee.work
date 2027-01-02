@@ -6187,6 +6187,11 @@ class EngineTest(unittest.TestCase):
         flat = lambda m: " ".join(m.get_content().split())  # noqa: E731 — the letters are wrapped at 72
         now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
         sunday = dt.datetime(2026, 11, 15, 9, 35, tzinfo=ledger.ZONE)
+        # the guests below are dated from today, so today stands for a weekday whatever day the suite runs
+        # on: the weekday rule itself is read on `sunday` alone
+        hours = remind.office_hours
+        remind.office_hours = lambda when=None: hours(when) if when is sunday else True
+        self.addCleanup(setattr, remind, "office_hours", hours)
         # the guests the earlier tests made keep their addresses out of this, and get them back after
         had = {r["id"]: r["address"] for r in c.execute("SELECT id, address FROM guest WHERE address IS NOT NULL")}
         c.execute("UPDATE guest SET address=NULL")
