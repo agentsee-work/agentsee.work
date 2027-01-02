@@ -790,7 +790,8 @@ archive, and the part's verdict is `slice`. Such a part is shown as
 unchanged, with that round and the date it was approved, its clips
 from that round keep the choice made then, and the guest ticks what is
 new, one by one: where the part begins and ends, its title, its
-summary, each join (a generated voice is labelled as one), and each
+summary, each join (a generated voice is labelled as one; what made it
+stays in the seam's record and is not shown), and each
 new clip to use or not. Any other part (`fresh`, or `unreviewed` for a
 recording split before its guest reviewed it) is shown in full. Words
 of the reviewed round that are in no part (the proof's `whole.dropped`)

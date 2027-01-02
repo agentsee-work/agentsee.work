@@ -1782,9 +1782,7 @@ def part_section(c, g, p, urls, asking, host=None):
         if x.get("generated"):
             voice = (
                 f'<p class="generated"><b>A generated voice.</b> {esc(x.get("speaker") or "The voice")} here is not a '
-                "person speaking: the voice is made by a computer"
-                + (f" ({esc(x['voice'])})" if x.get("voice") else "")
-                + ", from words James and Abrar wrote.</p>"
+                "person speaking: the voice is made by a computer, from words James and Abrar wrote.</p>"
             )
         if window:
             play = _player(g, row, urls, host, window, "episode seam-player") + (

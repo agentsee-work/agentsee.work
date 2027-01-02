@@ -8837,6 +8837,7 @@ class SplitPageTest(unittest.TestCase):
             "Approve both parts as James",
         ):
             self.assertIn(want, body, want)
+        self.assertNotIn("a made voice", body, "what made the voice is on record, not on the page")
         self.assertNotIn('name="ok:', body, "the hosts' page asks for no ticks")
         self.assertNotIn("AGE-170", body)
         self.assertIn("ep60 in two parts: held, not sent", req("GET", f"/guests/{gid}")[2])
@@ -8910,7 +8911,8 @@ class SplitPageTest(unittest.TestCase):
             'name="ok:seam:ep60-1:0"',
             'name="ok:seam:ep60-2:0"',
             '<b class="isnew">New</b>',
-            "<b>A generated voice.</b> Seymour here is not a person speaking",
+            "<b>A generated voice.</b> Seymour here is not a person speaking: the voice is made by a computer, "
+            "from words James and Abrar wrote.</p>",
             "That is where part 1 ends.",
             "Approved before: you allowed it.",
             "Refused before: it stays unused.",
