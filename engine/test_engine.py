@@ -15165,6 +15165,156 @@ class TidyTest(unittest.TestCase):
         words += self.said("far away", "a", start=90.0)
         self.assertEqual(eplib.said_around(words, 52.0), [(50.0, "a", "one two three"), (53.0, "b", "four five")])
 
+    # ── a clip's captions where two people talk at once (AGE-172) ──
+
+    @staticmethod
+    def together(*lines):
+        """Lines that may run over each other, as a transcript holds them: in the order the words began."""
+        words = [w for text, spk, start in lines for w in TidyTest.said(text, spk, start=start)]
+        return sorted(words, key=lambda w: w["t0"])
+
+    @staticmethod
+    def as_before(words):
+        """A clip's cues as they were made before clip_cues: the words as they come, cue by cue."""
+        eplib = sys.modules["eplib"]
+        return eplib.caption_cues(eplib.caption_words(words), max_chars=26, max_lines=2, max_dur=5.0, gap=1.0, fill=0.7)
+
+    def on_screen(self, cues):
+        """Every lit word of every cue as (from, to, cue, word), having checked that no two are up at once."""
+        eplib = sys.modules["eplib"]
+        events = [(a, b, k, cue[i]["w"]) for k, cue in enumerate(cues) for i, a, b in eplib.cue_events(cue)]
+        for one, two in zip(events, events[1:]):
+            self.assertLessEqual(one[1], two[0], f"{one} is still up when {two} comes on")
+            self.assertLessEqual(one[0], two[0])
+        return events
+
+    def test_a_clip_with_nobody_talked_over_is_captioned_as_it_always_was(self):
+        eplib = sys.modules["eplib"]
+        turns = self.together(
+            ("literally just saying does not equal rather than", "a", 0.0),
+            ("yeah", "b", 3.1),
+            ("equals or", "a", 3.6),
+            ("yeah", "b", 4.4),
+            ("something like that and someone would just come along.", "a", 4.9),
+            ("And then what happened to it um in the end?", "b", 9.5),
+            ("Nothing. Nothing at all happened for a year", "a", 14.0),
+            ("right", "b", 17.2),
+            ("and then one day it was gone", "a", 19.0),
+        )
+        self.assertEqual(eplib.one_at_a_time(turns), turns, "the very words, in the very order")
+        self.assertEqual(eplib.clip_cues(turns), self.as_before(turns))
+        self.assertEqual(eplib.clip_cues(turns, tidy=True), self.as_before(eplib.tidy_words(turns)))
+        self.on_screen(eplib.clip_cues(turns))
+        self.assertEqual(eplib.clip_cues([]), [])
+
+    def test_words_said_under_the_speaker_do_not_break_the_speakers_cues(self):
+        """Episode 11: "depending on how many you want to remember" with "Lots of entropy, yeah." said
+        under it. Word by word the two alternate, and the clip drew a cue for each fragment, one on top of
+        another while both were up."""
+        eplib = sys.modules["eplib"]
+        words = self.together(
+            ("just four random words could be five depending on how many you want to remember", "a", 0.0),
+            ("lots of entropy yeah", "b", 3.1),
+        )
+        self.assertGreater(len({w["spk"] for w in words[9:14]}), 1, "the two alternate in the transcript")
+        old = self.as_before(words)
+        clash = [(x, y) for x, y in zip(old, old[1:]) if y[0]["t0"] < x[-1]["t1"]]
+        self.assertTrue(clash, "as it was: cues up at the same time")
+        cues = eplib.clip_cues(words)
+        self.assertEqual(
+            " ".join(w["w"] for cue in cues for w in cue),
+            "just four random words could be five depending on how many you want to remember",
+            "the speaker's sentence whole, and the words said wholly under it left out",
+        )
+        self.assertEqual({w["spk"] for cue in cues for w in cue}, {"a"})
+        self.assertEqual(len(self.on_screen(cues)), 15, "every word lit in its turn, none over another")
+        self.assertTrue(all("lit" not in w for cue in cues for w in cue), "and no time of theirs touched")
+
+    def test_a_line_begun_over_the_speakers_last_words_keeps_all_its_words(self):
+        """Episode 11: "are we using MVC" with "We need to put it in the backlog" begun over "using MVC".
+        The fragments "We need" and "MVC" looked like interjections and were dropped, so the captions read
+        "are we using" and "to put it in the backlog"."""
+        eplib = sys.modules["eplib"]
+        words = self.together(
+            ("conversation with someone about are we using MVC", "a", 0.0),
+            ("we need to put it in the backlog okay", "b", 2.0),
+            ("what design patterns are we using", "a", 5.1),
+        )
+        was = " ".join(w["w"] for cue in self.as_before(words) for w in cue)
+        self.assertNotIn("MVC", was, "as it was")
+        self.assertNotIn("we need", was)
+        cues = eplib.clip_cues(words)
+        self.assertEqual(
+            [(cue[0]["spk"], " ".join(w["w"] for w in cue)) for cue in cues],
+            [
+                ("a", "conversation with someone about are we using MVC"),
+                ("b", "we need to put it in the backlog okay"),
+                ("a", "what design patterns are we using"),
+            ],
+        )
+        events = self.on_screen(cues)
+        # the first cue stays until its last word has been lit a quarter of a second, then gives way
+        mvc = next(e for e in events if e[3] == "MVC")
+        self.assertEqual((mvc[0], mvc[1]), (2.31, 2.56))
+        # and the second comes in then, on the word being said: "we" was said while the first was up
+        first = next(e for e in events if e[2] == 1)
+        self.assertEqual((first[0], first[3]), (2.56, "need"))
+        self.assertEqual([w.get("lit") for w in cues[1]][:3], [False, None, None], "read in the cue, never lit")
+        self.assertEqual((cues[0][-1]["t1"], cues[1][0]["t0"]), (2.56, 2.56), "the cue's own times meet there")
+        self.assertEqual(cues[2], self.as_before(words)[-1], "a cue nothing overlaps is the one it was")
+        # the captions beside the clip are the same cues, tidied: no two of them on screen at once either
+        tidy = eplib.clip_cues(words, tidy=True)
+        self.assertEqual([c[0]["w"] for c in tidy], ["Conversation", "we", "what"])
+        self.assertTrue(all(x[-1]["t1"] <= y[0]["t0"] for x, y in zip(tidy, tidy[1:])))
+
+    def test_of_two_talking_over_each_other_the_one_with_the_floor_is_captioned(self):
+        eplib = sys.modules["eplib"]
+
+        def word(w, spk, t0, t1):
+            return {"w": w, "spk": spk, "t0": t0, "t1": t1}
+
+        # an interjection that runs on over the start of the speaker's next sentence: each is mostly
+        # under the other, the sentence the more so, and it is the interjection that goes
+        aside = [word("yeah", "b", 4.4, 4.9), word("precisely", "b", 5.0, 5.6), word("precisely", "b", 5.7, 6.3)]
+        words = sorted(
+            self.said("the job that I do did not exist when I was your age", "a")
+            + aside
+            + self.said("so the idea that you", "a", start=4.9)
+            + self.said("and the idea that it carries on for a good while yet", "a", start=7.2),
+            key=lambda w: w["t0"],
+        )
+        self.assertEqual(
+            " ".join(w["w"] for w in eplib.one_at_a_time(words)),
+            "the job that I do did not exist when I was your age so the idea that you "
+            "and the idea that it carries on for a good while yet",
+        )
+        # said in the speaker's pause and not over anybody, the same words are a turn and stay
+        clear = [{**w, "t0": w["t0"] + 20, "t1": w["t1"] + 20} for w in aside]
+        alone = self.said("the job that I do", "a", start=20.0) + clear + self.said("so it goes", "a", start=27.0)
+        self.assertEqual(eplib.one_at_a_time(alone), alone)
+        # a stretch talked over for less than most of its length stays, whoever has the floor
+        part = self.together(("one two three four five six", "a", 0.0), ("seven eight nine ten", "b", 1.6))
+        self.assertEqual(len(eplib.one_at_a_time(part)), 10)
+
+    def test_cues_never_share_the_screen(self):
+        eplib = sys.modules["eplib"]
+        one, yes, nxt = (
+            self.said("one two three four", "a"),
+            self.said("yes", "b", start=0.2),
+            self.said("next", "a", start=1.5),
+        )
+        cues = eplib.unlapped([one, yes, nxt])
+        self.assertEqual([" ".join(w["w"] for w in c) for c in cues], ["one two three four", "next"])
+        self.assertIs(cues[0], one, "a cue that gives way to one with no time left gives way to nothing")
+        self.assertIs(cues[1], nxt)
+        # the same person's next cue begun a moment early: the first ends where the second begins
+        early = self.said("and five", "a", start=1.2)
+        cues = eplib.unlapped([one, early])
+        self.assertEqual((cues[0][-1]["t1"], cues[1][0]["t0"]), (1.2, 1.2))
+        self.assertEqual([e[:2] for e in self.on_screen(cues)][3:5], [(0.99, 1.2), (1.2, 1.53)])
+        self.assertEqual(one[-1]["t1"], 1.29, "on copies: the words handed in are not changed")
+        self.assertEqual(eplib.unlapped([]), [])
+
     def test_a_clip_captions_the_speakers_own_words_between_two_interjections(self):
         """Episode 11's clip: "rather than [yeah] equals or [yeah] something like that". The two yeahs are the
         other person's and are not captioned; "equals or" is the speaker's, however short, and is."""

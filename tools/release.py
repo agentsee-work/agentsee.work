@@ -80,7 +80,7 @@ from eplib import (
     cap_first,
     capitalised_inside,
     caption_cues,
-    caption_words,
+    clip_cues,
     die,
     ep_dir,
     ffprobe,
@@ -249,7 +249,7 @@ def transcript_files(out, mapped, names, show_name):
 
 
 def clip_vtt(path, ws):
-    cues = caption_cues(caption_words(ws), max_chars=26, max_lines=2, max_dur=5.0, gap=1.0, fill=0.7)
+    cues = clip_cues(ws, tidy=True)
     lines = ["WEBVTT", ""]
     for cue in cues:
         lines += [f"{hms(cue[0]['t0'])} --> {hms(cue[-1]['t1'])}", esc_vtt(" ".join(w["w"] for w in cue)), ""]
@@ -269,7 +269,8 @@ def clips_out(d, out, edl, words, din, clips, show, ep, names, prev, warn):
         t0, t1 = c["t0"], c["t1"]
         cw = [w for w in words if t0 <= w["t0"] < t1]
         local = sub_edl(edl, t0, t1)
-        ws = tidy_words(map_words(local, cw))
+        said = map_words(local, cw)
+        ws = tidy_words(said)
         in_ep = map_words(edl, cw, shift=din)
         at = in_ep[0]["t0"] if in_ep else None
         end = in_ep[-1]["t1"] if in_ep else None
@@ -278,7 +279,7 @@ def clips_out(d, out, edl, words, din, clips, show, ep, names, prev, warn):
         text = " ".join(w["w"] for w in ws)
         _, finfo = file_info(mp4, prev)
         dur = finfo.get("duration", local["duration"])
-        n_cues = clip_vtt(mp4.with_suffix(".vtt"), ws)
+        n_cues = clip_vtt(mp4.with_suffix(".vtt"), said)
         cast = " and ".join(n for n in names.values())
         # A review render has no number yet (it is minted at approval, AGE-112).
         which = f", episode {ep['number']}" if ep.get("number") is not None else ""
