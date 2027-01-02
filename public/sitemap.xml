@@ -36,6 +36,9 @@
     <loc>https://agentsee.work/issues/10-shortform</loc>
   </url>
   <url>
+    <loc>https://agentsee.work/issues/11-voice</loc>
+  </url>
+  <url>
     <loc>https://agentsee.work/privacy/</loc>
   </url>
   <url>
@@ -46,6 +49,21 @@
   </url>
   <url>
     <loc>https://agentsee.work/seymour/</loc>
+  </url>
+  <url>
+    <loc>https://agentsee.work/seymour/voice/</loc>
+  </url>
+  <url>
+    <loc>https://agentsee.work/seymour/voice/round-1/</loc>
+  </url>
+  <url>
+    <loc>https://agentsee.work/seymour/voice/round-2/</loc>
+  </url>
+  <url>
+    <loc>https://agentsee.work/seymour/voice/round-3/</loc>
+  </url>
+  <url>
+    <loc>https://agentsee.work/seymour/voice/round-4/</loc>
   </url>
   <url>
     <loc>https://agentsee.work/shortformbegone/</loc>
